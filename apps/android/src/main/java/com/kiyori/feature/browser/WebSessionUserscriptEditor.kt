@@ -1,5 +1,7 @@
 package com.kiyori.feature.browser
 
+import com.kiyori.ui.components.KiyoriPopupMenu
+import com.kiyori.ui.components.KiyoriCompactTopBar
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -21,7 +23,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Description
@@ -29,8 +30,6 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -303,48 +302,27 @@ private fun UserscriptEditorHeader(
     onMetadata: () -> Unit,
     onReview: () -> Unit,
 ) {
-    val mist = kiyoriMistBackdropColors()
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = mist.chromeFill,
-        tonalElevation = 0.dp,
-    ) {
-        Column {
-        Row(
-            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(R.string.back),
-                )
-            }
-            Row(
-                modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
+    KiyoriCompactTopBar(
+        title = title,
+        windowInsets = WindowInsets(0, 0, 0, 0),
+        onBack = onBack,
+        backContentDescription = stringResource(R.string.back),
+        titleContent = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
+                    title,
+                    modifier = Modifier.weight(1f, fill = false),
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (changed) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .padding(top = 2.dp)
-                                .background(
-                                    KiyoriSemanticTone.ORANGE.resolveColors().icon,
-                                    CircleShape,
-                                )
-                                .padding(4.dp),
-                    )
+                    Box(Modifier.background(KiyoriSemanticTone.ORANGE.resolveColors().icon, CircleShape).size(8.dp))
                 }
             }
+        },
+        actions = {
             IconButton(onClick = onSearch, modifier = Modifier.size(48.dp)) {
                 Icon(
                     imageVector = Icons.Outlined.Search,
@@ -382,13 +360,9 @@ private fun UserscriptEditorHeader(
                         contentDescription = stringResource(R.string.more),
                     )
                 }
-                DropdownMenu(
+                KiyoriPopupMenu(
                     expanded = overflowExpanded,
                     onDismissRequest = { onOverflowExpandedChange(false) },
-                    shape = WebSessionBrowserPopupShape,
-                    containerColor = mist.sheetFallbackFill,
-                    border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.sheetHairline),
-                    shadowElevation = WebSessionBrowserPopupElevation,
                 ) {
                     WebSessionBrowserDropdownItem(
                         title =
@@ -418,13 +392,8 @@ private fun UserscriptEditorHeader(
                     )
                 }
             }
-        }
-        androidx.compose.material3.HorizontalDivider(
-            thickness = KiyoriSurfaceTokens.outlineWidth,
-            color = mist.chromeHairline,
-        )
-        }
-    }
+        },
+    )
 }
 
 @Composable

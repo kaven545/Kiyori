@@ -362,11 +362,8 @@ fun HomeScreen(
         )
     }
 
-    val pageBackground = if (currentTab == WorkbenchTab.PROJECTS) {
-        MaterialTheme.colorScheme.background
-    } else {
-        WebToAppDesign.groupedPageBackgroundColor()
-    }
+    val pageBackground = WebToAppDesign.groupedPageBackgroundColor()
+    val hasProjects = allSummaries.isNotEmpty()
 
     // 逐级回退：先关闭搜索栏 → 非首页 Tab 回到“项目” → 首页退出工坊回到工具箱。
     BackHandler(enabled = isSearchActive || currentTab != WorkbenchTab.PROJECTS) {
@@ -408,7 +405,7 @@ fun HomeScreen(
         containerColor = pageBackground,
         snackbarHostState = snackbarHostState,
         actions = {
-            if (activeTab == WorkbenchTab.PROJECTS) {
+            if (activeTab == WorkbenchTab.PROJECTS && (hasProjects || isSearchActive)) {
                 WebToAppDesign.TopBarIconButton(
                     onClick = { WebToAppDesign.openAiChat(context = context) },
                 ) {
@@ -457,7 +454,7 @@ fun HomeScreen(
             }
         },
         floatingActionButton = {
-            if (activeTab == WorkbenchTab.PROJECTS && !WebToAppDesign.isInstalled) {
+            if (activeTab == WorkbenchTab.PROJECTS && hasProjects && !WebToAppDesign.isInstalled) {
                 ExtendedFloatingActionButton(
                     modifier = Modifier.padding(bottom = 0.dp),
                     onClick = { showCreateDrawer = true },
@@ -618,7 +615,7 @@ fun HomeScreen(
                                 overlayHeightDp = with(density) { size.height.toDp() }
                             },
                     ) {
-                        if (activeTab == WorkbenchTab.PROJECTS) {
+                        if (activeTab == WorkbenchTab.PROJECTS && hasProjects) {
                             WebToAppDesign.ExtendedFab(
                                 icon = Icons.Default.Add,
                                 label = "新建项目",
@@ -1569,7 +1566,7 @@ private fun ProjectsEmptyState(
             text = if (hasAnyProjects) {
                 "可以调整搜索关键字或切换到“全部”分类查看所有项目。"
             } else {
-                "将网址、本地 HTML 或前端工程封装为独立 Android APK / Windows 应用，或直接让 Kiyori AI 后台生成并一键打包。"
+                "将网站或本地项目打包为 Android 或 Windows 应用。"
             },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1586,85 +1583,44 @@ private fun ProjectsEmptyState(
                 Text("清除筛选")
             }
         } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(
-                    onClick = onCreate,
-                    shape = RoundedCornerShape(WtaRadius.Control),
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("新建项目")
+            Column(Modifier.widthIn(max = 420.dp).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Surface(onClick = onOpenAi, shape = RoundedCornerShape(WtaRadius.Card),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier.fillMaxWidth()) {
+                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Icon(Icons.Outlined.AutoAwesome, null)
+                        Column(Modifier.weight(1f)) {
+                            Text("使用 AI 创建应用", style = MaterialTheme.typography.titleSmall)
+                            Text("描述你的想法，由 Kiyori 协助制作", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                 }
-                FilledTonalButton(
-                    onClick = onOpenAi,
-                    shape = RoundedCornerShape(WtaRadius.Control),
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) {
-                    Icon(Icons.Outlined.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("AI 帮我制作")
+                Text("从现有内容创建", style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp))
+                Surface(shape = RoundedCornerShape(WtaRadius.Card),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.68f)) {
+                    Column {
+                        CreationRow(Icons.Outlined.Language, "网站地址", onQuickCreateWeb)
+                        CreationRow(Icons.Outlined.Code, "本地 HTML", onQuickCreateHtml)
+                        CreationRow(Icons.Outlined.Web, "前端工程", onQuickCreateFrontend)
+                        CreationRow(Icons.Default.Add, "更多项目类型", onCreate)
+                    }
                 }
-            }
-            Spacer(Modifier.height(24.dp))
-            Row(
-                modifier = Modifier.widthIn(max = 340.dp).fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                QuickStartChip(
-                    icon = Icons.Outlined.Language,
-                    label = "网址转应用",
-                    onClick = onQuickCreateWeb,
-                    modifier = Modifier.weight(1f),
-                )
-                QuickStartChip(
-                    icon = Icons.Outlined.Code,
-                    label = "离线 HTML",
-                    onClick = onQuickCreateHtml,
-                    modifier = Modifier.weight(1f),
-                )
-                QuickStartChip(
-                    icon = Icons.Outlined.Web,
-                    label = "前端工程",
-                    onClick = onQuickCreateFrontend,
-                    modifier = Modifier.weight(1f),
-                )
             }
         }
     }
 }
 
 @Composable
-private fun QuickStartChip(
-    icon: ImageVector,
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        onClick = onClick,
-        modifier = modifier.heightIn(min = 64.dp),
-        shape = RoundedCornerShape(WtaRadius.Control),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp),
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+private fun CreationRow(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Surface(onClick = onClick, color = androidx.compose.ui.graphics.Color.Transparent) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
+            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            Text("›", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

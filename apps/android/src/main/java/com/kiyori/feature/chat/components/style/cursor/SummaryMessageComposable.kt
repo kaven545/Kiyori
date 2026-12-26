@@ -1,5 +1,7 @@
 package com.kiyori.feature.chat.components.style.cursor
 
+import com.kiyori.ui.components.KiyoriModalDialog
+import com.kiyori.ui.components.kiyoriModalDialogSurface
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -98,11 +100,10 @@ fun SummaryMessageComposable(
 
     // 显示详细内容的对话框 - 仅在启用弹窗时显示
     if (showSummaryDialog && enableDialog) {
-        Dialog(onDismissRequest = { showSummaryDialog = false }) {
-            Surface(
-                shape = KiyoriUiShapes.card,
-                color = MaterialTheme.colorScheme.surface,
-                shadowElevation = 8.dp
+        KiyoriModalDialog(onDismissRequest = { showSummaryDialog = false }) {
+            Box(
+                modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth()
+                    .kiyoriModalDialogSurface(shape = KiyoriUiShapes.dialog),
             ) {
                 Column(modifier = Modifier.padding(16.dp).widthIn(max = 480.dp)) {
                     Text(

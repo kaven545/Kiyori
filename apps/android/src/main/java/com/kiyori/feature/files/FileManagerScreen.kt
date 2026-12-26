@@ -488,14 +488,16 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
         } else {
             fileBgBackdrop ?: filePaneBackdrop
         }
+        val fileOverlayHost = remember { com.kiyori.ui.components.KiyoriOverlayHostState() }
+        CompositionLocalProvider(com.kiyori.ui.components.LocalKiyoriOverlayHost provides fileOverlayHost) {
         Box(modifier = Modifier.fillMaxSize()) {
             // 兄弟层级晨雾基底：确保文件管理器顶栏与双栏下方悬浮底栏同时获得实时液态玻璃采样。
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .then(if (fileBgBackdrop != null) Modifier.layerBackdrop(fileBgBackdrop) else Modifier)
                     .background(MaterialTheme.colorScheme.background)
-                    .kiyoriMistBackdrop(kiyoriMistBackdropColors())
-                    .then(if (fileBgBackdrop != null) Modifier.layerBackdrop(fileBgBackdrop) else Modifier),
+                    .kiyoriMistBackdrop(kiyoriMistBackdropColors()),
             )
             FileManagerPaneScrollEffect(viewModel, FileManagerPane.LEFT, leftListState)
             FileManagerPaneScrollEffect(viewModel, FileManagerPane.RIGHT, rightListState)
@@ -633,7 +635,13 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
                     }
                 }
             }
-
+            CompositionLocalProvider(LocalLiquidGlassBackdrop provides fileCombinedBackdrop) {
+                com.kiyori.ui.components.KiyoriOverlayHostLayer(
+                    state = fileOverlayHost,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
         }
     }
 

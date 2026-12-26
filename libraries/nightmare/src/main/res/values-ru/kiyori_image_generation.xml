@@ -161,4 +161,12 @@
     <string name="kiyori_gen_log_row_collapse">Свернуть</string>
     <string name="kiyori_gen_log_row_expand">Развернуть (%1$d симв.)</string>
     <string name="kiyori_gen_log_row_copy">Копировать запись</string>
+    <string name="kiyori_canvas_view">Вид холста</string>
+    <string name="kiyori_canvas_locked">Вид холста, управление заблокировано</string>
+    <string name="kiyori_canvas_zoom">Зафиксировать масштаб</string>
+    <string name="kiyori_canvas_pan">Зафиксировать положение</string>
+    <string name="kiyori_canvas_unlock">Разблокируйте для обзора</string>
+    <string name="kiyori_canvas_fit">Показать весь граф</string>
+    <string name="kiyori_canvas_selection">Показать выбранный узел</string>
+    <string name="kiyori_canvas_focus">Узел %1$d · %2$s</string>
 </resources>

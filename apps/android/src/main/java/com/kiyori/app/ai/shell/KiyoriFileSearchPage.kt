@@ -6,6 +6,8 @@ import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.text.BasicTextField
@@ -112,8 +114,9 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var query by rememberSaveable { mutableStateOf("") }
     var type by rememberSaveable { mutableStateOf<String?>(null) }
-    var sort by rememberSaveable { mutableStateOf(FileManagerSortMode.NAME) }
-    var descending by rememberSaveable { mutableStateOf(false) }
+    var sort by rememberSaveable { mutableStateOf(FileManagerSortMode.MODIFIED) }
+    var customSort by rememberSaveable { mutableStateOf(false) }
+    var descending by rememberSaveable { mutableStateOf(true) }
     var grid by rememberSaveable { mutableStateOf(false) }
     var filterDraft by rememberSaveable(stateSaver = fileSearchStateSaver<FileManagerFilterDraft>()) { mutableStateOf(FileManagerFilterDraft()) }
     // 确认时冻结的时间边界随页面恢复，不能返回时重新计算“最近七天”。
@@ -157,14 +160,19 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
     BackHandler(foreground, ::close)
     val snapshot = catalog.allIndex
     // 查询代际由 key 管理：条件或索引改变立即撤下旧结果，取消尚未完成的投影。
-    val results by key(ReferentialKey(snapshot), query, type, filter, sort, descending, documentSearch) {
+    val results by key(ReferentialKey(snapshot), query, type, filter, sort, descending, documentSearch, customSort) {
         produceState<List<FileItem>?>(null) {
             delay(180)
             value = withContext(Dispatchers.Default) {
                 val source = if (documentSearch) snapshot.copy(files = documentSearchFiles(snapshot.files,
                     type?.let(DocumentSearchCategory::valueOf)) { ensureActive() })
                 else type?.let { kind -> snapshot.copy(files = snapshot.byCategory[FileManagerCategory.valueOf(kind)].orEmpty()) } ?: snapshot
-                fileManagerCategoryProjection(source, null, query, sort, descending, filter) { ensureActive() }.files
+                val matches = fileManagerCategoryProjection(source, null, query, sort, descending, filter) { ensureActive() }.files
+                val term = query.trim()
+                if (customSort || term.isEmpty()) matches else matches.sortedBy {
+                    ensureActive()
+                    searchMatchRank(it.displayName, term)
+                }
             }
         }
     }
@@ -181,7 +189,7 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
         }
     }
     val listState = rememberLazyGridState()
-    val requestKey = "$scopeKey|${sort.name}|$descending"
+    val requestKey = "$scopeKey|${sort.name}|$descending|$customSort"
     var previousRequestKey by rememberSaveable { mutableStateOf(requestKey) }
     LaunchedEffect(requestKey) {
         if (previousRequestKey != requestKey) { listState.scrollToItem(0); previousRequestKey = requestKey }
@@ -214,6 +222,17 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
     }
     val formatLabel = fileHomeSearchFormatLabel(filter)
     val mist = kiyoriMistBackdropColors()
+    var showScope by remember { mutableStateOf(false) }
+    if (showScope && snapshot.unreadableCount > 0) {
+        com.kiyori.ui.components.KiyoriModalBottomDrawer(onDismissRequest = { showScope = false }) { dismiss ->
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("搜索范围", style = MaterialTheme.typography.titleMedium)
+                Text("内部存储中有 ${snapshot.unreadableCount} 处无法读取。结果仅包含当前可访问的文件，授权变化后可刷新索引。")
+                TextButton(onClick = dismiss, modifier = Modifier.align(Alignment.End)) { Text("知道了") }
+            }
+        }
+    }
     if (foreground) KiyoriStatusBarAppearanceOverride(darkIcons = MaterialTheme.colorScheme.background.luminance() > 0.5f)
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
     Box(
@@ -230,9 +249,12 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
             else KiyoriFileSearchTopBar(onBack = ::close,
                 backLabel = if (documentSearch) "返回文档工作台" else "返回文件管理",
                 trailingAction = {
-                    KiyoriToolbarAction(Icons.Outlined.Refresh, "刷新文件索引", KiyoriActionRole.NAVIGATE,
-                        enabled = !writing, loading = catalog.loading,
-                        iconSize = KiyoriSearchGeometry.icon.dp) { focus.clearFocus(); catalog.refresh() }
+                    if (catalog.loading) Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    } else com.kiyori.ui.components.KiyoriGlassIconButton(
+                        icon = Icons.Outlined.Refresh, contentDescription = "刷新文件索引",
+                        enabled = !writing, onClick = { focus.clearFocus(); catalog.refresh() },
+                    )
                 }) {
                 Row(Modifier.heightIn(min = KiyoriSearchGeometry.fieldHeight.dp).padding(start = 11.dp), verticalAlignment = Alignment.CenterVertically) {
                     BasicTextField(query, { query = it }, Modifier.weight(1f).padding(vertical = 8.dp).focusRequester(requester)
@@ -240,7 +262,7 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
                         singleLine = true, textStyle = MaterialTheme.typography.bodySmall.copy(color = MaterialTheme.colorScheme.onSurface),
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }), decorationBox = { inner -> Box {
-                            if (query.isEmpty()) Text("搜索文件名称或路径", style = MaterialTheme.typography.bodySmall,
+                            if (query.isEmpty()) Text(if (documentSearch) "搜索本机文档名称或路径" else "搜索文件名称或路径", style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                             inner()
                         } })
@@ -252,22 +274,33 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
             val tabs = listOf<String?>(null) + if (documentSearch) DocumentSearchCategory.entries.map { it.name }
             else listOf(FileManagerCategory.IMAGE, FileManagerCategory.VIDEO, FileManagerCategory.DOCUMENT,
                 FileManagerCategory.AUDIO, FileManagerCategory.PACKAGE, FileManagerCategory.ARCHIVE).map { it.name }
-            CompositionLocalProvider(LocalRippleConfiguration provides null) {
+            val browsing by remember(listState) { derivedStateOf { listState.firstVisibleItemIndex > 2 } }
+            androidx.compose.animation.AnimatedVisibility(visible = !browsing && !selecting) {
                 PrimaryScrollableTabRow(tabs.indexOf(type).coerceAtLeast(0), edgePadding = 8.dp, minTabWidth = 52.dp,
-                    containerColor = MaterialTheme.colorScheme.background, divider = {}) {
+                    containerColor = androidx.compose.ui.graphics.Color.Transparent, divider = {}) {
                     tabs.forEach { value -> Tab(type == value, { type = value; focus.clearFocus() }, enabled = !writing, text = {
                         Text(typeLabel(value), maxLines = 1,
+                            color = if (type == value) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodySmall, fontWeight = if (type == value) FontWeight.SemiBold else FontWeight.Normal)
                     }) }
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(when {
-                    catalog.loading -> "扫描中 · $formatLabel"
-                    results == null -> "查找中 · $formatLabel"
-                    else -> "${files.size} 项 · $formatLabel"
-                }, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    Text(when {
+                        catalog.loading -> "扫描中 · $formatLabel"
+                        results == null -> "查找中 · $formatLabel"
+                        else -> listOfNotNull("${files.size} 项", type?.takeIf { browsing }?.let(::typeLabel),
+                            formatLabel.takeIf { filter.formats.isNotEmpty() || filter.noExtension }).joinToString(" · ")
+                    }, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (snapshot.unreadableCount > 0) {
+                        IconButton({ focus.clearFocus(); showScope = true }, Modifier.size(48.dp)) {
+                            Icon(Icons.Outlined.Info, "有目录无法访问，查看搜索范围", Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
                 KiyoriToolbarAction(Icons.Outlined.Checklist, if (selecting) "退出选择" else "选择文件", KiyoriActionRole.SELECT,
                     enabled = selecting || canSelect, selected = selecting, showSelectionBackground = false) { focus.clearFocus(); if (selecting) leaveSelection() else selecting = true }
                 KiyoriToolbarAction(Icons.Outlined.Tune, "筛选文件", KiyoriActionRole.ORGANIZE, enabled = !writing,
@@ -286,15 +319,11 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
                 if (catalog.loading || results == null) LinearProgressIndicator(Modifier.fillMaxSize())
                 else HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
             }
-            // 提示和空态属于结果区域；顶栏始终三行，选择动作固定在底部。
+            // 仅在空结果中补充范围说明，避免正常浏览时额外占用一整行。
             LazyVerticalGrid(columns = GridCells.Fixed(if (grid) 4 else 1), state = listState,
                 modifier = Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(3.dp),
                 horizontalArrangement = Arrangement.spacedBy(1.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 item(key = "search_notice", span = { GridItemSpan(maxLineSpan) }) { notice() }
-                if (snapshot.unreadableCount > 0) item(span = { GridItemSpan(maxLineSpan) }) {
-                    Text("部分目录不可读取，结果仅包含已有访问权限的文件。", Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
                 if (files.isNotEmpty() && catalog.error != null) item(span = { GridItemSpan(maxLineSpan) }) {
                     Text(catalog.error.orEmpty(), Modifier.padding(20.dp), color = MaterialTheme.colorScheme.error)
                 }
@@ -311,6 +340,7 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
                         if (!catalog.loading && results != null) {
                             Text(catalog.error ?: "试试更短的关键词，或切换类型、清除筛选。",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (snapshot.unreadableCount > 0) TextButton({ showScope = true }) { Text("部分目录无法访问 · 查看范围") }
                             if (catalog.error != null) TextButton({ catalog.refresh() }, enabled = !writing) { Text("重新扫描") }
                             if (filter.active) TextButton({ filterDraft = FileManagerFilterDraft(); filter = FileManagerFilter() }) { Text("清除筛选") }
                         }
@@ -408,7 +438,7 @@ internal fun KiyoriFileSearchPage(manager: FileManagerViewModel, active: Boolean
         if (sortOpen) FileManagerBrowseDrawer("排序文件", "当前搜索结果", { sortOpen = false }, footer = { dismiss ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedButton({ dismiss() }, Modifier.weight(1f)) { Text("取消") }
-                Button({ sort = sortDraft; descending = descendingDraft; dismiss() }, Modifier.weight(1f)) { Text("应用排序") }
+                Button({ customSort = true; sort = sortDraft; descending = descendingDraft; dismiss() }, Modifier.weight(1f)) { Text("应用排序") }
             }
         }) { FileManagerSortOptions(sortDraft, descendingDraft, { sortDraft = it }, { descendingDraft = it }) }
         if (busyExit) KiyoriAlertDialog(onDismissRequest = { busyExit = false }, title = { Text("文件操作进行中") },
@@ -432,9 +462,9 @@ internal fun KiyoriFileSearchTopBar(onBack: () -> Unit, backLabel: String, backE
                 Box(
                     Modifier
                         .matchParentSize()
+                        .layerBackdrop(selfBackdrop)
                         .background(MaterialTheme.colorScheme.background)
-                        .kiyoriMistBackdrop(mist, glow = false)
-                        .layerBackdrop(selfBackdrop),
+                        .kiyoriMistBackdrop(mist, glow = false),
                 )
             }
             CompositionLocalProvider(
@@ -464,6 +494,13 @@ internal fun fileHomeSearchSelection(results: List<FileItem>?, selected: Set<Str
     if (results == null) return null
     if (selected.isEmpty()) return emptyList()
     return results.filter { it.name in selected }.takeIf { it.size == selected.size }
+}
+
+internal fun searchMatchRank(name: String, query: String): Int = when {
+    name.equals(query, true) -> 0
+    name.startsWith(query, true) -> 1
+    name.contains(query, true) -> 2
+    else -> 3
 }
 
 internal fun fileHomeSearchFormatLabel(filter: FileManagerFilter): String {

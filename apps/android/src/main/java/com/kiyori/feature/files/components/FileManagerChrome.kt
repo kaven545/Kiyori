@@ -1,5 +1,7 @@
 package com.kiyori.feature.files.components
 
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriPopupMenu
 import android.os.Environment
 import android.os.StatFs
 import androidx.compose.foundation.BorderStroke
@@ -68,7 +70,6 @@ import com.kiyori.design.theme.KiyoriTopBarGeometry
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.kiyoriPressScale
-import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.design.theme.rememberKiyoriUiTokens
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.feature.files.models.*
@@ -228,23 +229,21 @@ fun FileManagerTopBar(
                                     loading = refreshing,
                                     onClick = { overflowMenuExpanded = true },
                                 )
-                                DropdownMenu(
+                                KiyoriPopupMenu(
                                     expanded = overflowMenuExpanded,
                                     onDismissRequest = { overflowMenuExpanded = false },
-                                    shape = KiyoriUiShapes.card,
-                                    containerColor = kiyoriSurfaceColors().popup,
                                 ) {
-                                    DropdownMenuItem(
+                                    KiyoriMenuItem(
                                         text = { Text(if (hasFilter) "筛选当前列（已启用）" else "筛选当前列") },
                                         leadingIcon = { Icon(Icons.Outlined.Tune, contentDescription = null, modifier = Modifier.size(18.dp)) },
                                         onClick = { overflowMenuExpanded = false; onShowFilter() },
                                     )
-                                    DropdownMenuItem(
+                                    KiyoriMenuItem(
                                         text = { Text("排序当前列") },
                                         leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Sort, contentDescription = null, modifier = Modifier.size(18.dp)) },
                                         onClick = { overflowMenuExpanded = false; onShowSort() },
                                     )
-                                    DropdownMenuItem(
+                                    KiyoriMenuItem(
                                         text = { Text(if (refreshing) "正在刷新…" else "刷新当前列") },
                                         leadingIcon = { Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp)) },
                                         onClick = { overflowMenuExpanded = false; onRefresh() },
@@ -651,15 +650,13 @@ fun FileManagerStorageDrawer(
                 // 操作按钮保留完整触摸区，但不撑高标题行、改变标题的顶部基线。
                 Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
                     IconButton(onClick = { showAdd = true }, modifier = Modifier.requiredSize(48.dp)) { Icon(Icons.Outlined.MoreVert, "添加存储或分组") }
-                    DropdownMenu(
+                    KiyoriPopupMenu(
                         expanded = showAdd,
                         onDismissRequest = { showAdd = false },
-                        shape = KiyoriUiShapes.card,
-                        containerColor = kiyoriSurfaceColors().popup,
                     ) {
-                        DropdownMenuItem(text = { Text("本地存储") }, onClick = { showAdd = false; onAddBookmark() })
-                        DropdownMenuItem(text = { Text("网络存储") }, onClick = { showAdd = false; onAddNetwork() })
-                        DropdownMenuItem(text = { Text("网络分组") }, onClick = { showAdd = false; onAddNetworkGroup() })
+                        KiyoriMenuItem(text = { Text("本地存储") }, onClick = { showAdd = false; onAddBookmark() })
+                        KiyoriMenuItem(text = { Text("网络存储") }, onClick = { showAdd = false; onAddNetwork() })
+                        KiyoriMenuItem(text = { Text("网络分组") }, onClick = { showAdd = false; onAddNetworkGroup() })
                     }
                 }
             }

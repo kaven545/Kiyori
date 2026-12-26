@@ -71,6 +71,8 @@ Promise，脚本模式直接编译异步函数体、支持多行、`await` 与�
 支持 LibreTranslate、百度签名文本接口、DeepL Free/Pro、Microsoft、DeepSeek 与自定义 Chat Completions。源语言可自动检测，目标不可自动；供应商语种显式映射，DeepL 当前不将通用 `ZH` 冒充繁体中文目标。
 从 AI 对话设置只主动复制兼容协议的 endpoint/model/key，不共享历史、系统提示词、工具或轮换池。配置文档、字段与验收边界见[用户指南](../../user-guide/browser_page_tools.md)。
 
+书签、历史和下载从底部菜单直接进入，各抽屉不提供跨功能切换。书签根目录隐藏路径，标题行加号可直接新建书签。下载内部保留已下载和下载中筛选。
+
 书签、历史、下载、资源嗅探、网络日志、诊断日志与扩展的操作固定在标题同一行最右侧；下载管理菜单
 紧邻标题文字。历史、嗅探、网络、诊断及扩展头部不再显示总数，批量选择和分类计数保留原义。
 扩展的加号菜单复用原有新增与导入入口。
@@ -217,6 +219,8 @@ SPA 的 `#/` 路由保留，URL 身份、查询值、敏感路径片段、Cookie
 
 ## 脚本、凭据与 Cookie
 
+- 扩展中心、网页 Cookie 和油猴管理共用抽屉底色与标题操作布局。油猴列表保留当前网页、已安装、更新与日志。详情将规则、权限、依赖和源码、日志、版本分组，子页先返回详情概览，再返回原列表，保留检索和滚动位置。
+- 网页 Cookie 首先展示域名，完整网址按需展开。敏感提示在复制入口之前，列表默认遮挡值，单次仅展示一项，刷新或切换网址后恢复遮挡。单项及全部复制保留原始格式，复制按钮将内容标记为敏感。
 - `WebSessionUserscriptManager` 以 WebView identity 和单调 generation 登记 attach；主线程消费、旧 binding 清理、bridge/document-start 注册与发布均在 `pendingSessionAttachmentLock` 内。
 - detach 先推进 generation、撤销 pending，再清理 binding；晚到 attach 不能为已关闭会话重新注册脚本。
 - `BrowserCredentialVault` 仅对普通 Profile 的 HTTP(S) 登录捕获非空账户与唯一非空密码，按精确 origin 与账户建立记录；自动填写使用原字段选择器，不自动提交。

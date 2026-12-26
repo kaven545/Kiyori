@@ -83,30 +83,42 @@ private fun ProfileSelector(
                 }
                 Icon(Icons.Default.ArrowDropDown, null)
             }
-            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            com.kiyori.ui.components.KiyoriPopupMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 profileList.forEach { profileId ->
-                    DropdownMenuItem(text = { Text(profileNameMap[profileId] ?: profileId, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-                        trailingIcon = { if (profileId == selectedProfileId) Icon(Icons.Default.Check, null) },
-                        onClick = { onProfileSelected(profileId); expanded = false })
+                    com.kiyori.ui.components.KiyoriMenuItem(
+                        text = { Text(profileNameMap[profileId] ?: profileId, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                        selected = profileId == selectedProfileId,
+                        onClick = { onProfileSelected(profileId); expanded = false },
+                    )
                 }
             }
         }
         Box {
             IconButton(onClick = { manageExpanded = true }, enabled = enabled) { Icon(Icons.Outlined.MoreVert, stringResource(R.string.library_manage_spaces)) }
-            DropdownMenu(expanded = manageExpanded, onDismissRequest = { manageExpanded = false }) {
-                DropdownMenuItem(text = { Text(stringResource(R.string.memory_space_create)) }, leadingIcon = { Icon(Icons.Outlined.Add, null) },
-                    onClick = { manageExpanded = false; editedName = ""; showCreateDialog = true })
-                DropdownMenuItem(text = { Text(stringResource(R.string.memory_space_rename)) }, leadingIcon = { Icon(Icons.Outlined.Edit, null) },
-                    onClick = { manageExpanded = false; editedName = selectedProfileName; showRenameDialog = true })
-                if (selectedProfileId != "default") DropdownMenuItem(text = { Text(stringResource(R.string.memory_space_delete), color = MaterialTheme.colorScheme.error) },
-                    leadingIcon = { Icon(Icons.Outlined.Delete, null) }, onClick = { manageExpanded = false; showDeleteDialog = true })
+            com.kiyori.ui.components.KiyoriPopupMenu(expanded = manageExpanded, onDismissRequest = { manageExpanded = false }) {
+                com.kiyori.ui.components.KiyoriMenuItem(
+                    text = { Text(stringResource(R.string.memory_space_create)) },
+                    leadingIcon = { Icon(Icons.Outlined.Add, null, Modifier.size(20.dp)) },
+                    onClick = { manageExpanded = false; editedName = ""; showCreateDialog = true },
+                )
+                com.kiyori.ui.components.KiyoriMenuItem(
+                    text = { Text(stringResource(R.string.memory_space_rename)) },
+                    leadingIcon = { Icon(Icons.Outlined.Edit, null, Modifier.size(20.dp)) },
+                    onClick = { manageExpanded = false; editedName = selectedProfileName; showRenameDialog = true },
+                )
+                if (selectedProfileId != "default") com.kiyori.ui.components.KiyoriMenuItem(
+                    text = { Text(stringResource(R.string.memory_space_delete)) },
+                    leadingIcon = { Icon(Icons.Outlined.Delete, null, Modifier.size(20.dp)) },
+                    destructive = true,
+                    onClick = { manageExpanded = false; showDeleteDialog = true },
+                )
             }
         }
     }
 
     if (showCreateDialog || showRenameDialog) {
         val creating = showCreateDialog
-        AlertDialog(
+        com.kiyori.ui.components.KiyoriAlertDialog(
             onDismissRequest = {
                 showCreateDialog = false
                 showRenameDialog = false
@@ -116,15 +128,16 @@ private fun ProfileSelector(
                 Text(stringResource(if (creating) R.string.memory_space_create else R.string.memory_space_rename))
             },
             text = {
-                OutlinedTextField(
+                com.kiyori.ui.components.KiyoriOutlinedTextField(
                     value = editedName,
                     onValueChange = { editedName = it },
                     label = { Text(stringResource(R.string.memory_space_name)) },
-                    singleLine = true
+                    singleLine = true,
                 )
             },
             confirmButton = {
-                TextButton(
+                com.kiyori.ui.components.KiyoriDialogConfirmButton(
+                    text = stringResource(R.string.confirm),
                     onClick = {
                         val name = editedName.trim()
                         if (creating) onMemorySpaceCreate(name)
@@ -133,37 +146,34 @@ private fun ProfileSelector(
                         showRenameDialog = false
                         editedName = ""
                     },
-                    enabled = editedName.isNotBlank()
-                ) { Text(stringResource(R.string.confirm)) }
+                    enabled = editedName.isNotBlank(),
+                )
             },
             dismissButton = {
-                TextButton(onClick = {
-                    showCreateDialog = false
-                    showRenameDialog = false
-                    editedName = ""
-                }) { Text(stringResource(R.string.cancel_action)) }
-            }
+                com.kiyori.ui.components.KiyoriDialogDismissButton(
+                    text = stringResource(R.string.cancel_action),
+                    onClick = {
+                        showCreateDialog = false
+                        showRenameDialog = false
+                        editedName = ""
+                    },
+                )
+            },
         )
     }
 
     if (showDeleteDialog) {
-        AlertDialog(
-            onDismissRequest = { showDeleteDialog = false },
-            title = { Text(stringResource(R.string.memory_space_delete)) },
-            text = { Text(stringResource(R.string.memory_space_delete_warning, selectedProfileName)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onMemorySpaceDelete(selectedProfileId)
-                        showDeleteDialog = false
-                    }
-                ) { Text(stringResource(R.string.confirm_delete), color = MaterialTheme.colorScheme.error) }
+        com.kiyori.ui.components.KiyoriConfirmDialog(
+            title = stringResource(R.string.memory_space_delete),
+            message = stringResource(R.string.memory_space_delete_warning, selectedProfileName),
+            confirmText = stringResource(R.string.confirm_delete),
+            dismissText = stringResource(R.string.cancel_action),
+            destructive = true,
+            onDismiss = { showDeleteDialog = false },
+            onConfirm = {
+                onMemorySpaceDelete(selectedProfileId)
+                showDeleteDialog = false
             },
-            dismissButton = {
-                TextButton(onClick = { showDeleteDialog = false }) {
-                    Text(stringResource(R.string.cancel_action))
-                }
-            }
         )
     }
 }
@@ -627,7 +637,7 @@ private fun FolderDeleteDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit
 ) {
-    androidx.compose.material3.AlertDialog(
+    com.kiyori.ui.components.KiyoriAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.memory_confirm_delete_folder)) },
         text = {

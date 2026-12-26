@@ -1,5 +1,6 @@
 package com.kiyori.feature.browser
 
+import com.kiyori.ui.components.KiyoriPopupMenu
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -37,7 +38,6 @@ import androidx.compose.material.icons.outlined.FindReplace
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -721,13 +721,9 @@ private fun PageSourceEditorHeader(
                     modifier = Modifier.size(48.dp),
                     onClick = { onOverflowExpandedChange(true) },
                 )
-                DropdownMenu(
+                KiyoriPopupMenu(
                     expanded = overflowExpanded,
                     onDismissRequest = { onOverflowExpandedChange(false) },
-                    shape = WebSessionBrowserPopupShape,
-                    containerColor = mist.sheetFallbackFill,
-                    border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.sheetHairline),
-                    shadowElevation = WebSessionBrowserPopupElevation,
                 ) {
                     WebSessionBrowserDropdownItem(
                         title = stringResource(R.string.web_session_copy_source),

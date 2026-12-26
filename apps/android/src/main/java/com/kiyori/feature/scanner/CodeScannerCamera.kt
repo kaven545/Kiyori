@@ -32,9 +32,11 @@ import java.util.concurrent.atomic.AtomicBoolean
 @Composable
 internal fun CodeScannerCamera(
     context: Context, view: PreviewView, lifecycleOwner: LifecycleOwner,
-    onCamera: (Camera?) -> Unit, onResult: (CodeScannerResult) -> Unit, onError: (String) -> Unit,
+    onCamera: (Camera?) -> Unit, onResult: (CodeScannerResult) -> Boolean, onError: (String) -> Unit,
     onZoom: (Camera, Float) -> Unit,
+    paused: Boolean,
 ) {
+    val pausedState = rememberUpdatedState(paused)
     val latestResult = rememberUpdatedState(onResult)
     val latestError = rememberUpdatedState(onError)
     val latestCamera = rememberUpdatedState(onCamera)
@@ -60,14 +62,16 @@ internal fun CodeScannerCamera(
         analysis.setAnalyzer(executor) { frame ->
             try {
                 val now = SystemClock.elapsedRealtime()
-                if (alive.get() && !published.get() && now - lastFrameAt >= 160) {
+                if (alive.get() && !pausedState.value && !published.get() && now - lastFrameAt >= 160) {
                     lastFrameAt = now
                     val plane = frame.planes[0]
                     val result = decodeScannerLuminance(copyScannerLuminance(plane.buffer, frame.width, frame.height, plane.rowStride, plane.pixelStride), frame.width, frame.height)
                     if (result != null && stability.accept(result, now) && published.compareAndSet(false, true)) main.execute {
                         // 识别与离开/切后台可能交错；只允许仍然可见的本页发布一次。
-                        if (alive.get() && lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) latestResult.value(result)
-                        else published.set(false)
+                        val accepted = alive.get() && !pausedState.value &&
+                            lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+                            latestResult.value(result)
+                        if (!accepted) published.set(false)
                     }
                 }
             } catch (failure: Exception) {

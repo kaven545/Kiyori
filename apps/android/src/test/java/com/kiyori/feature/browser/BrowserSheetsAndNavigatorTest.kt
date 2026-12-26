@@ -1,5 +1,14 @@
 package com.kiyori.feature.browser
 
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.performTextReplacement
+import com.kiyori.runtime.browser.userscript.ui.WebSessionUserscriptUiState
+import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionBrowserPluginRoute
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
+import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.BrowserCookieUiState
 import android.app.Application
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material.icons.Icons
@@ -52,6 +61,66 @@ class BrowserSheetsAndNavigatorTest {
 
     @get:Rule
     val rule = createComposeRule()
+
+    @Test
+    fun userscriptQuerySurvivesDetailButIsClearedWhenLeavingTheWorkbench() {
+        val list = WebSessionBrowserPluginRoute.Userscripts()
+        var route by mutableStateOf<WebSessionBrowserPluginRoute>(list)
+        rule.setContent {
+            WebSessionBrowserPluginSheet(
+                pages = rememberSaveableStateHolder(), route = route,
+                userscriptState = WebSessionUserscriptUiState(), currentPageMenuCommands = emptyList(),
+                currentPageUrl = "", cookieState = BrowserCookieUiState(), cookieReaderEnabled = false,
+                onOpenPlugin = { _, _, _ -> }, onRefreshCookies = {}, onSetCookieReaderEnabled = {},
+                onOpenPluginLibrarySource = {}, onNavigateToOverview = {},
+                onInstallUserscriptFromUrl = {}, onImportUserscript = {}, onConfirmUserscriptInstall = {},
+                onCancelUserscriptInstall = {}, onSetUserScriptsAllowed = {}, onSetUserscriptEnabled = { _, _ -> },
+                onDeleteUserscript = {}, onCheckUserscriptUpdate = {}, onCheckAllUserscriptUpdates = {},
+                onApplyUserscriptUpdate = {}, onApplyAllSafeUserscriptUpdates = {},
+                onSetUserscriptsEnabled = { _, _ -> }, onDeleteUserscripts = {},
+                onOpenUserscriptDetail = {}, onLoadUserscriptDetail = {}, onOpenNewUserscriptEditor = {},
+                onOpenExistingUserscriptEditor = {}, onOpenUserscriptDraftEditor = {}, onInvokeUserscriptMenu = {},
+            )
+        }
+        rule.onNode(hasSetTextAction()).performTextReplacement("sample-filter")
+        rule.onNodeWithText("sample-filter").assertExists()
+        rule.runOnIdle { route = WebSessionBrowserPluginRoute.UserscriptDetail(7L) }
+        rule.onNodeWithText("sample-filter").assertDoesNotExist()
+        rule.runOnIdle { route = list }
+        rule.onNodeWithText("sample-filter").assertExists()
+        rule.runOnIdle { route = WebSessionBrowserPluginRoute.Overview }
+        rule.waitForIdle()
+        rule.runOnIdle { route = list }
+        rule.onNodeWithText("sample-filter").assertDoesNotExist()
+    }
+
+    @Test
+    fun cookieValuesRequireExplicitRevealAndResetOnNavigation() {
+        val initial = "https://example.invalid/path"
+        var url by mutableStateOf(initial)
+        rule.setContent {
+            WebSessionBrowserCookieSheet(
+                state = BrowserCookieUiState(targetUrl = initial, header = "first=sample-one; second=sample-two"),
+                currentPageUrl = url,
+                cookieReaderEnabled = true,
+                onRefresh = {},
+                onNavigateBack = {},
+            )
+        }
+        rule.onNodeWithText("sample-one").assertDoesNotExist()
+        rule.onNodeWithText(initial).assertDoesNotExist()
+        rule.onNodeWithContentDescription("显示 first").performClick()
+        rule.onNodeWithText("sample-one").assertExists()
+        rule.onNodeWithContentDescription("显示 second").performClick()
+        rule.onNodeWithText("sample-one").assertDoesNotExist()
+        rule.onNodeWithText("sample-two").assertExists()
+        rule.runOnIdle { url = "" }
+        rule.onNodeWithContentDescription("复制 second").assertDoesNotExist()
+        rule.runOnIdle { url = "https://other.invalid/" }
+        rule.onNodeWithText("sample-two").assertDoesNotExist()
+        rule.onNodeWithContentDescription("复制 second").assertDoesNotExist()
+    }
+
 
     @Test
     fun `history sheet icon is determined by explicit HistorySheetMode rather than title string`() {
@@ -212,7 +281,6 @@ class BrowserSheetsAndNavigatorTest {
                 onBookmarkMutation = {},
                 onDeleteHistoryEntries = {},
                 mode = HistorySheetMode.HISTORY,
-                onSwitchBrowserSection = {},
             )
         }.use { rendered ->
             val detailIcon = rendered.nodes().first { node ->
@@ -301,7 +369,6 @@ class BrowserSheetsAndNavigatorTest {
                 onTransferDownload = {},
                 onMergeDownloadToMp4 = {},
                 onOpenDownloadSettings = null,
-                onSwitchBrowserSection = {},
             )
         }.use { rendered ->
             val detailLabelNode = rendered.nodes().first { node ->

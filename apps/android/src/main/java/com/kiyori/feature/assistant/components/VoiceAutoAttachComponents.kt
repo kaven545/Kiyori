@@ -1,5 +1,7 @@
 package com.kiyori.feature.assistant.components
 
+import com.kiyori.ui.components.KiyoriExposedDropdownMenu
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -370,12 +372,12 @@ private fun VoiceAutoAttachCreateDialog(
                         colors = kiyoriSettingsOutlinedTextFieldColors(),
                     )
 
-                    ExposedDropdownMenu(
+                    KiyoriExposedDropdownMenu(
                         expanded = expanded,
                         onDismissRequest = { expanded = false }
                     ) {
                         availableTypes.forEach { t ->
-                            DropdownMenuItem(
+                            com.kiyori.ui.components.KiyoriMenuItem(
                                 text = { Text(text = voiceAutoAttachTypeTitle(t)) },
                                 onClick = {
                                     selectedType = t

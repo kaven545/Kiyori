@@ -80,7 +80,13 @@ internal class PhotoWorkbenchViewModel(application: Application, private val sav
         } }
     }
 
-    fun selectTool(value: PhotoTool) { tool = value; saved["tool"] = value.name }
+    val scannerSession = com.kiyori.feature.scanner.ScannerSession()
+
+    fun selectTool(value: PhotoTool) {
+        if (tool == PhotoTool.COUNT && value != tool) scannerSession.clear()
+        tool = value
+        saved["tool"] = value.name
+    }
     fun selectKind(value: QuestionKind) { kind = value; saved["kind"] = value.name }
     fun bindCurrentConversation(id: String?) {
         launchedFromChat = true; saved["launchedFromChat"] = true
@@ -239,6 +245,7 @@ internal class PhotoWorkbenchViewModel(application: Application, private val sav
     }
     private fun ownedPhotoCacheFile(uri: Uri): File? = ownedPhotoCacheFile(getApplication(), uri)
     override fun onCleared() {
+        scannerSession.clear()
         chatId?.let(core::cancelMessage)
         discardOwned(source, cropped)
         super.onCleared()

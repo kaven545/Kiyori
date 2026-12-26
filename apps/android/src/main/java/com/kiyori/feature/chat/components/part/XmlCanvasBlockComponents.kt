@@ -64,8 +64,8 @@ internal fun CanvasExpandableHeaderRow(
     val arrowPainter = rememberVectorPainter(Icons.AutoMirrored.Filled.KeyboardArrowRight)
     val interactionSource = remember { MutableInteractionSource() }
     val arrowTint = MaterialTheme.colorScheme.primary
-    val surfaceFill = MaterialTheme.colorScheme.surfaceContainerLow
-    val surfaceBorder = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+    val surfaceFill = com.kiyori.design.theme.kiyoriMistBackdropColors().cardFill
+    val surfaceBorder = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.32f)
     val shimmerHighlightColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.95f)
     val titleStyle =
         MaterialTheme.typography.labelMedium.copy(
@@ -108,7 +108,7 @@ internal fun CanvasExpandableHeaderRow(
                     constraints = Constraints(maxWidth = textMaxWidth),
                 )
             }
-        val contentHeightPx = max(iconSizePx.toInt(), titleLayout.size.height)
+        val contentHeightPx = max(with(density) { 30.dp.roundToPx() }, titleLayout.size.height)
         val cardHeightPx = contentHeightPx + innerVerticalPx * 2
         val totalHeightPx = cardHeightPx + outerVerticalPx * 2
 

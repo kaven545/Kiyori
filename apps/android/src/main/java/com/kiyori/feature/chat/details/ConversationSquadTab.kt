@@ -201,7 +201,7 @@ private fun isSquadOrchestrationEvent(event: ConversationAuditEventEntity): Bool
     )
 
 /**
- * 顶栏最右侧对话详情页「编队」Tab（参考 DeepSeek Harness 多 Agent 编队面板的移动端卡片化重构）：
+ * 对话详情页「编队」Tab（参考 DeepSeek Harness 多 Agent 编队面板的移动端卡片化重构）：
  * 1. 顶部 4 格编队态势 KPI 卡 + 一键全部中止 / 编队设置；
  * 2. Agent 网络拓扑树卡片（含主控锚点、上下文窗口占比进度条、步数/Token、权限盾牌实时调权、原位待审批）；
  * 3. 跨 Agent 协作泳道图（Canvas 精准连线 + 最早/最新切换 + 点击联动过滤）；
@@ -861,7 +861,7 @@ private fun SquadKpiCell(
     Surface(
         modifier = modifier,
         shape = KiyoriUiShapes.control,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = com.kiyori.design.theme.kiyoriMistBackdropColors().cardFill,
         border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
     ) {
         Column(
@@ -910,7 +910,7 @@ private fun SquadRootNodeCard(
             .clip(KiyoriUiShapes.control)
             .clickable(enabled = !isCurrent, onClick = onOpen),
         shape = KiyoriUiShapes.control,
-        color = if (isSelectedFilter) blue.container.copy(alpha = 0.55f) else MaterialTheme.colorScheme.surfaceContainerLow,
+        color = if (isSelectedFilter) blue.container.copy(alpha = 0.55f) else com.kiyori.design.theme.kiyoriMistBackdropColors().cardFill,
         border = BorderStroke(
             width = if (isSelectedFilter || isCurrent) 1.dp else 0.75.dp,
             color = if (isSelectedFilter || isCurrent) blue.icon.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
@@ -1030,7 +1030,7 @@ private fun SquadChildNodeCard(
                 .clip(KiyoriUiShapes.control)
                 .clickable(enabled = !isCurrent, onClick = onOpen),
             shape = KiyoriUiShapes.control,
-            color = if (isSelectedFilter) memberColors.container.copy(alpha = 0.42f) else MaterialTheme.colorScheme.surfaceContainerLow,
+            color = if (isSelectedFilter) memberColors.container.copy(alpha = 0.42f) else com.kiyori.design.theme.kiyoriMistBackdropColors().cardFill,
             border = BorderStroke(
                 width = if (pendingApproval != null || isSelectedFilter || isCurrent) 1.dp else 0.75.dp,
                 color = when {
@@ -1287,7 +1287,7 @@ private fun SquadSwimlaneCard(
             Surface(
                 onClick = onToggleOrder,
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                color = com.kiyori.design.theme.kiyoriMistBackdropColors().cardFill,
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -1482,7 +1482,7 @@ private fun SquadEventRowCard(
     Surface(
         onClick = onClick,
         shape = KiyoriUiShapes.control,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = com.kiyori.design.theme.kiyoriMistBackdropColors().cardFill,
         border = BorderStroke(0.75.dp, colors.icon.copy(alpha = 0.28f)),
     ) {
         Column(
@@ -1620,7 +1620,7 @@ private fun SquadEventDetailDrawer(
                 // 参与者流向卡
                 Surface(
                     shape = KiyoriUiShapes.card,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    color = com.kiyori.design.theme.kiyoriMistBackdropColors().cardFill,
                     border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
                 ) {
                     Column(
@@ -1802,7 +1802,7 @@ private fun SquadCompactToggleChip(
     Surface(
         onClick = onClick,
         shape = CircleShape,
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else com.kiyori.design.theme.kiyoriMistBackdropColors().cardFill,
         border = BorderStroke(
             0.75.dp,
             if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),

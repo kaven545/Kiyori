@@ -1,5 +1,7 @@
 package com.kiyori.feature.anime
 
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriPopupMenu
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -160,21 +162,21 @@ internal fun AnimeSourcePage(
                         KiyoriTopBarIconButton({ proxyMenu = true }) {
                             Icon(Icons.AutoMirrored.Outlined.AltRoute, "配置代理规则", tint = MaterialTheme.colorScheme.primary)
                         }
-                        DropdownMenu(proxyMenu, { proxyMenu = false }) {
-                            DropdownMenuItem(
+                        KiyoriPopupMenu(proxyMenu, { proxyMenu = false }) {
+                            KiyoriMenuItem(
                                 text = { Text("规则模式：走代理") },
                                 onClick = { proxyMenu = false; onSetHostProxy(host, KiyoriNetworkRuleMode.PROXY) },
-                                trailingIcon = { if (hostRouting == AnimeHostProxyRouting.CUSTOM_PROXY) Icon(Icons.Outlined.Check, null) },
+                                selected = hostRouting == AnimeHostProxyRouting.CUSTOM_PROXY,
                             )
-                            DropdownMenuItem(
+                            KiyoriMenuItem(
                                 text = { Text("规则模式：直连") },
                                 onClick = { proxyMenu = false; onSetHostProxy(host, KiyoriNetworkRuleMode.DIRECT) },
-                                trailingIcon = { if (hostRouting == AnimeHostProxyRouting.CUSTOM_DIRECT) Icon(Icons.Outlined.Check, null) },
+                                selected = hostRouting == AnimeHostProxyRouting.CUSTOM_DIRECT,
                             )
-                            DropdownMenuItem(
+                            KiyoriMenuItem(
                                 text = { Text("规则模式：跟随订阅") },
                                 onClick = { proxyMenu = false; onSetHostProxy(host, null) },
-                                trailingIcon = { if (hostRouting == AnimeHostProxyRouting.SUBSCRIPTION_RULE) Icon(Icons.Outlined.Check, null) },
+                                selected = hostRouting == AnimeHostProxyRouting.SUBSCRIPTION_RULE,
                             )
                         }
                     }

@@ -40,6 +40,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.*
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -439,6 +441,43 @@ fun ChatScreenContent(
     }
 
     val phoneAutomationSessions by PhoneAutomationCoordinator.sessions.collectAsState()
+    val agents = remember(context) {
+        com.kiyori.runtime.extensions.plugins.subagent.SubagentRuntimeCoordinator.getInstance(context)
+    }
+    val approvals by agents.pendingApprovals.collectAsState()
+    val agentPhases by agents.livePhaseByChatId.collectAsState()
+    val ime = WindowInsets.ime
+    // 收起后列表可视区域增高，采用不同的收起和恢复距离，避免在边界反复伸缩。
+    var readingHistory by remember(currentChatId, scrollState) { mutableStateOf(false) }
+    LaunchedEffect(currentChatId, scrollState, density, hasOlderDisplayHistory, hasNewerDisplayHistory) {
+        val hideAt = with(density) { 120.dp.roundToPx() }
+        val restoreAt = with(density) { 16.dp.roundToPx() }
+        snapshotFlow { scrollState.value to scrollState.maxValue }.collect { (offset, limit) ->
+            readingHistory = shouldCollapseChatHeader(
+                offset, limit, hasOlderDisplayHistory, hasNewerDisplayHistory,
+                readingHistory, restoreAt, hideAt,
+            )
+        }
+    }
+    val keyboardOpen by remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }
+    val headerNeeded = showChatHistorySelector || approvals.isNotEmpty() ||
+        agentPhases.isNotEmpty() || phoneAutomationSessions.values.any { it.isActive }
+    val renderSecondaryHeader: @Composable () -> Unit = {
+        androidx.compose.animation.AnimatedVisibility(
+            visible = headerNeeded || (!readingHistory && !keyboardOpen),
+            enter = androidx.compose.animation.expandVertically(),
+            exit = androidx.compose.animation.shrinkVertically(),
+        ) {
+            ChatScreenHeader(
+                actualViewModel = actualViewModel,
+                showChatHistorySelector = showChatHistorySelector,
+                chatHeaderTransparent = chatHeaderTransparent,
+                chatHeaderHistoryIconColor = chatHeaderHistoryIconColor,
+                chatHeaderPipIconColor = chatHeaderPipIconColor,
+                onCharacterSwitcherClick = { onShowCharacterSelectorChange(true) }
+            )
+        }
+    }
     var poppedOutTabletRunId by remember { mutableStateOf<String?>(null) }
     val activeTabletHostedSession = remember(phoneAutomationSessions, currentChatId, poppedOutTabletRunId) {
         if (currentChatId.isNullOrBlank()) null
@@ -481,14 +520,7 @@ fun ChatScreenContent(
                                 headerHeight = with(density) { coordinates.size.height.toDp() }
                             },
                 ) {
-                    ChatScreenHeader(
-                        actualViewModel = actualViewModel,
-                        showChatHistorySelector = showChatHistorySelector,
-                        chatHeaderTransparent = chatHeaderTransparent,
-                        chatHeaderHistoryIconColor = chatHeaderHistoryIconColor,
-                        chatHeaderPipIconColor = chatHeaderPipIconColor,
-                        onCharacterSwitcherClick = { onShowCharacterSelectorChange(true) }
-                    )
+                    renderSecondaryHeader()
                     SubagentBreadcrumbBar(
                         chatId = currentChatId,
                         onNavigateToChat = actualViewModel::switchChat,
@@ -514,14 +546,7 @@ fun ChatScreenContent(
             }
         } else {
             Column(modifier = Modifier.fillMaxSize()) {
-                ChatScreenHeader(
-                    actualViewModel = actualViewModel,
-                    showChatHistorySelector = showChatHistorySelector,
-                    chatHeaderTransparent = chatHeaderTransparent,
-                    chatHeaderHistoryIconColor = chatHeaderHistoryIconColor,
-                    chatHeaderPipIconColor = chatHeaderPipIconColor,
-                    onCharacterSwitcherClick = { onShowCharacterSelectorChange(true) }
-                )
+                renderSecondaryHeader()
                 SubagentBreadcrumbBar(
                     chatId = currentChatId,
                     onNavigateToChat = actualViewModel::switchChat,

@@ -68,6 +68,7 @@ internal fun ExecutionTracePanel(
     modifier: Modifier,
     onToggle: () -> Unit,
     onDetails: (() -> Unit)?,
+    traceOnly: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
     val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
@@ -81,18 +82,22 @@ internal fun ExecutionTracePanel(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = KiyoriUiShapes.control,
-        color = colors.surfaceContainerLow,
+        color = com.kiyori.design.theme.kiyoriMistBackdropColors().cardFill,
         border = BorderStroke(
             width = 0.75.dp,
             color = if (hasFailures) {
                 colors.error.copy(alpha = 0.30f)
             } else {
-                colors.outlineVariant.copy(alpha = 0.55f)
+                colors.outlineVariant.copy(alpha = 0.32f)
             },
         ),
     ) {
         Column {
             TraceSummaryBar(timeline, expanded, onToggle, onDetails)
+            if (traceOnly && timeline != null) {
+                Text("暂无回答正文", modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            }
             if (expanded) {
                 val rows = timeline?.preview.orEmpty()
                 val open = if (onDetails != null) {
@@ -256,7 +261,16 @@ internal fun TraceSummaryBar(
     val heading = if (timeline == null) {
         stringResource(R.string.execution_timeline_title)
     } else {
-        stringResource(R.string.execution_timeline_count, timeline.entries.size)
+        val calls = timeline.toolSteps
+        val summary = timeline.summary
+        when {
+            calls == 0 -> stringResource(R.string.thinking_process)
+            timeline.failures.isNotEmpty() -> "工具调用异常 · 共 $calls 次"
+            timeline.pendingCount > 0 -> "结果待确认 · 共 $calls 次"
+            summary.runningCount > 0 -> "工具执行中 · 共 $calls 次"
+            else -> (if (summary.hasThinking) "思考 · " else "") + "$calls 次工具调用" +
+                if (summary.totalDurationMs > 0) " · ${formatToolDuration(summary.totalDurationMs)}" else ""
+        }
     }
     val action = stringResource(if (expanded) R.string.common_collapse else R.string.common_expand)
     val toggle = if (onToggle == null) Modifier else {
@@ -272,7 +286,7 @@ internal fun TraceSummaryBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
-            Modifier.weight(1f).height(52.dp * scale).then(toggle)
+            Modifier.weight(1f).height(48.dp * scale).then(toggle)
                 .semantics(mergeDescendants = true) { stateDescription = state }
                 .padding(start = 12.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,

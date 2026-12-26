@@ -4,10 +4,13 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -18,12 +21,14 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriTopBarGeometry
@@ -164,10 +169,51 @@ internal fun KiyoriTopBarActionCapsule(
     }
 }
 
+/** 各全屏对话入口共用同一行。只测量一个标题，避免页面名被挤成看似可点的「…」。 */
+@Composable
+internal fun KiyoriChatTopBar(
+    conversationTitle: String,
+    fallbackTitle: String,
+    onNavigate: () -> Unit,
+    showNavigationMenu: Boolean = true,
+    actions: (@Composable RowScope.() -> Unit)?,
+) {
+    val title = conversationTitle.ifBlank { fallbackTitle }
+    var showTitle by remember(title) { mutableStateOf(false) }
+    val style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
+    KiyoriCompactTopBar(
+        title = title,
+        onBack = onNavigate,
+        backIcon = if (showNavigationMenu) Icons.Default.Menu else Icons.AutoMirrored.Outlined.ArrowBack,
+        backContentDescription = stringResource(
+            if (showNavigationMenu) R.string.menu else R.string.app_content_navigate_back,
+        ),
+        titleContent = {
+            Box(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { heading() }
+                    .clickable(onClickLabel = "查看完整标题") { showTitle = true },
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Text(title, style = style, color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        },
+        actions = actions,
+    )
+    if (showTitle) {
+        KiyoriModalBottomDrawer(onDismissRequest = { showTitle = false }) {
+            androidx.compose.foundation.text.selection.SelectionContainer {
+                Text(title, Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
+                    style = style)
+            }
+        }
+    }
+}
+
 /**
  * 全站标准紧凑工作区顶栏（同时承载两套并存规范）：
- * - **样式 B1（默认 `encapsulateActions = true`）**：左侧 40dp 悬浮圆钮 + 右侧等高 40dp 悬浮合并胶囊（供 B 站/番剧/题库/文档/音乐/分类页等使用）；
- * - **样式 B2（`encapsulateActions = false, usePlainNavigationIcon = true`）**：与 AI 对话第一行一致的无底框主题调和线框风格（供双栏文件管理器等 4 按钮高频工作台使用）；
+ * - **样式 B1（默认 `encapsulateActions = true`）**：左侧 40dp 悬浮圆钮 + 右侧等高 40dp 悬浮合并胶囊（供 AI 对话/B 站/番剧/题库/文档/音乐/分类页等使用）；
+ * - **样式 B2（`encapsulateActions = false, usePlainNavigationIcon = true`）**：无底框主题调和线框风格（供双栏文件管理器等 4 按钮高频工作台使用）；
  * - 透明/晨雾背景无缝延伸至状态栏，单次消费 `Top + Horizontal` 安全区，全按钮默认采用主题自适应墨色并支持长按名称提示。
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -207,9 +253,9 @@ internal fun KiyoriCompactTopBar(
             Box(
                 modifier = Modifier
                     .matchParentSize()
+                    .layerBackdrop(selfBackdrop)
                     .background(if (containerColor != Color.Transparent) containerColor else MaterialTheme.colorScheme.background)
-                    .kiyoriMistBackdrop(mist, glow = false)
-                    .layerBackdrop(selfBackdrop),
+                    .kiyoriMistBackdrop(mist, glow = false),
             )
         }
         CompositionLocalProvider(LocalLiquidGlassBackdrop provides effectiveBackdrop) {

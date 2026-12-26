@@ -4303,6 +4303,43 @@ class ChatHistoryManager private constructor(private val context: Context) {
         }
     }
 
+    // Navigation projects visible text only. Paged history and the HTTP protocol retain their own indexes.
+    suspend fun loadVisibleLocatorPreviews(chatId: String, query: String): List<ChatMessageLocatorPreview> =
+        withContext(Dispatchers.Default) {
+            val previews = mutableListOf<ChatMessageLocatorPreview>()
+            val chunk = 32768
+            var afterTime: Long? = null
+            var afterId = 0L
+            var index = 0
+            while (true) {
+                val page = messageDao.locatorPage(chatId, afterTime, afterId, chunk)
+                for (source in page) {
+                    kotlinx.coroutines.yield()
+                    val position = index++
+                    afterTime = source.timestamp
+                    afterId = source.messageId
+                    val hidden = source.sender == "user" && source.displayMode == "HIDDEN_PLACEHOLDER"
+                    if (hidden && query.isNotEmpty()) continue
+                    // SUBSTR offsets count Unicode code points. Read a long message from one snapshot.
+                    val body = if (source.size <= chunk) source.body else database.withTransaction {
+                        buildString {
+                            for (start in 1..source.size step chunk) {
+                                append(checkNotNull(messageDao.locatorChunk(chatId, source.messageId, start, chunk)))
+                            }
+                        }
+                    }
+                    val text = if (hidden) "" else locatorText(source.sender, body, query) ?: continue
+                    previews += ChatMessageLocatorPreview(
+                        messageIndex = position, timestamp = source.timestamp, sender = source.sender,
+                        previewContent = text, contentLength = text.length, displayMode = source.displayMode,
+                        isFavorite = source.isFavorite,
+                    )
+                }
+                if (page.size < 32) break
+            }
+            previews
+        }
+
     suspend fun loadChatMessageLocatorPreviews(
         chatId: String,
         query: String = "",

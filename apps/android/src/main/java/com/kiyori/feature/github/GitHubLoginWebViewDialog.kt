@@ -43,7 +43,7 @@ import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriDialogDismissButton
 import com.kiyori.ui.components.KiyoriDialogOwnsScrim
 import com.kiyori.ui.components.KiyoriOutlinedTextField
-import com.kiyori.ui.components.KiyoriTopBarActions
+import com.kiyori.ui.components.KiyoriCompactTopBar
 import com.kiyori.ui.components.KiyoriTopBarIconButton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
@@ -395,41 +395,22 @@ private fun GitHubEmbeddedLoginWebViewDialog(onDismissRequest: () -> Unit, onLog
         val mist = com.kiyori.design.theme.kiyoriMistBackdropColors()
         Surface(Modifier.fillMaxSize(), color = mist.backdropTop) {
             CustomScaffold(topBar = {
-                Column {
-                TopAppBar(
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = mist.chromeFill,
-                        scrolledContainerColor = mist.chromeFill,
-                    ),
-                    title = {
-                        Column {
-                            Text("登录 GitHub", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                if (completing) "正在验证账号…" else "github.com · 安全授权",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    },
-                    navigationIcon = {
-                        IconButton(
-                            onClick = { if (!completing) onDismissRequest() },
-                            enabled = !completing,
-                        ) {
-                            Icon(Icons.Outlined.Close, "关闭")
-                        }
-                    },
-                    actions = {
-                        KiyoriTopBarActions {
-                            KiyoriTopBarIconButton(onClick = { restart++ }, enabled = !completing && !rendererGone) {
-                                Icon(Icons.Outlined.Refresh, "重新发起授权")
-                            }
-                        }
-                    },
-                )
-                HorizontalDivider(thickness = com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth, color = mist.chromeHairline)
+                // 授权窗口只采样自身顶栏晨雾，不跨窗口读取宿主页或 WebView。
+            androidx.compose.runtime.CompositionLocalProvider(com.kiyori.design.theme.LocalLiquidGlassBackdrop provides null) {
+                KiyoriCompactTopBar(
+                    title = "登录 GitHub",
+                    subtitle = if (completing) "正在验证账号…" else "github.com · 安全授权",
+                    onBack = { if (!completing) onDismissRequest() },
+                    backIcon = Icons.Outlined.Close,
+                    backContentDescription = "关闭",
+                    backEnabled = !completing,
+                ) {
+                    KiyoriTopBarIconButton(onClick = { restart++ }, enabled = !completing && !rendererGone) {
+                        Icon(Icons.Outlined.Refresh, "重新发起授权")
+                    }
                 }
-            }) { padding ->
+            }
+        }) { padding ->
                 Column(
                     Modifier
                         .fillMaxSize()

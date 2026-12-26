@@ -451,7 +451,7 @@ fun ClassicChatSettingsBar(
                     com.kiyori.ui.components.KiyoriGlassCard(
                         modifier = Modifier.width(280.dp),
                         tier = com.kiyori.design.theme.KiyoriSurfaceTier.SHEET,
-                        cornerRadius = 14.dp,
+                        cornerRadius = 22.dp,
                     ) {
                         Column(
                                 modifier =

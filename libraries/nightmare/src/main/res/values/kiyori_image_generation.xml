@@ -161,4 +161,12 @@
     <string name="kiyori_gen_log_row_collapse">Collapse</string>
     <string name="kiyori_gen_log_row_expand">Expand full (%1$d chars)</string>
     <string name="kiyori_gen_log_row_copy">Copy this entry</string>
+    <string name="kiyori_canvas_view">Canvas view</string>
+    <string name="kiyori_canvas_locked">Canvas view, controls locked</string>
+    <string name="kiyori_canvas_zoom">Lock zoom</string>
+    <string name="kiyori_canvas_pan">Lock panning</string>
+    <string name="kiyori_canvas_unlock">Unlock to fit graph</string>
+    <string name="kiyori_canvas_fit">Fit graph</string>
+    <string name="kiyori_canvas_selection">Focus selected node</string>
+    <string name="kiyori_canvas_focus">Focus %1$d · %2$s</string>
 </resources>

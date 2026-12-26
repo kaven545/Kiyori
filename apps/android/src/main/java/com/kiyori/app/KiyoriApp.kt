@@ -981,6 +981,9 @@ fun KiyoriApp(
                 com.kiyori.ui.components.KiyoriDrawerNetworkStatus(isNetworkAvailable, networkType),
             LocalRouteBackGuardRegistry provides routeBackGuardRegistry,
             LocalAccountWeb provides accountWeb,
+            com.kiyori.app.ai.navigation.LocalOpenMusicPlayer provides {
+                updateShellState(shellState.openExternalDestination(KiyoriShellExternalDestination.MUSIC))
+            },
             LocalOpenBrowser provides {
                 updateShellState(
                     shellState.openBrowser(

@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -149,6 +150,10 @@ internal fun <T> KiyoriSegmentedPill(
     enabled: Boolean,
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
+    badge: ((T) -> Boolean)? = null,
+    dragEnabled: Boolean = true,
+    glass: Boolean = false,
+    compactLabels: Boolean = false,
 ) {
     if (segments.isEmpty()) return
     val mist = kiyoriMistBackdropColors()
@@ -163,21 +168,27 @@ internal fun <T> KiyoriSegmentedPill(
     val density = LocalDensity.current
 
     var dragOffsetPx by remember(segments.size) { mutableStateOf<Float?>(null) }
+    val appearance = com.kiyori.design.theme.LocalKiyoriResolvedAppearance.current?.config
+    val useGlass = glass && appearance?.liquidGlass?.enabled != false && appearance?.reduceTransparency != true
+    val track = if (useGlass) {
+        Modifier.kiyoriFloatingLiquidGlass(CircleShape, mist.chromeFallbackFill, shadowElevation = 5.dp)
+    } else Modifier
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
+            .then(track)
             .alpha(if (enabled) 1f else 0.5f),
         shape = KiyoriUiShapes.pill,
-        color = mist.sunkenFill,
+        color = if (useGlass) Color.Transparent else mist.sunkenFill,
     ) {
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(inset)
                 .heightIn(min = 48.dp)
-                .pointerInput(enabled, segments, selectedIndex, layoutDirection) {
-                    if (!enabled || segments.size < 2) return@pointerInput
+                .pointerInput(enabled, dragEnabled, segments, selectedIndex, layoutDirection) {
+                    if (!enabled || !dragEnabled || segments.size < 2) return@pointerInput
                     val segWidthPx = size.width.toFloat() / segments.size
                     detectHorizontalDragGestures(
                         onDragStart = {
@@ -286,18 +297,21 @@ internal fun <T> KiyoriSegmentedPill(
                             ) {
                                 if (value != selected) onSelect(value)
                             }
-                            .padding(horizontal = 6.dp, vertical = 6.dp),
+                            .padding(horizontal = if (compactLabels) 4.dp else 6.dp, vertical = 6.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             text = label,
-                            style = MaterialTheme.typography.labelLarge,
+                            style = if (compactLabels) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
                             textAlign = TextAlign.Center,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             color = textColor,
                             fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium,
                         )
+                    if (badge?.invoke(value) == true) {
+                        Box(Modifier.align(Alignment.TopEnd).size(6.dp).background(scheme.primary, CircleShape))
+                    }
                     }
                 }
             }
@@ -425,58 +439,61 @@ internal fun KiyoriLiquidGlassFab(
     val useLiquidGlass = glassConfig.enabled && resolved?.config?.reduceTransparency != true
     val source = remember { MutableInteractionSource() }
 
-    KiyoriActionTooltip(contentDescription) {
-        if (useLiquidGlass) {
-            Box(
-                modifier = modifier
-                    .size(size)
-                    .kiyoriPressScale(source)
-                    .kiyoriFloatingLiquidGlass(
-                        shape = CircleShape,
-                        containerColor = if (isDark) mist.cardFallbackFill else Color.White,
-                        glassConfig = glassConfig,
-                        shadowElevation = 10.dp,
-                        borderWidth = 0.5.dp,
-                    )
-                    .clip(CircleShape)
-                    .clickable(
-                        interactionSource = source,
-                        indication = ripple(bounded = true, color = tint),
-                        enabled = enabled,
-                        role = Role.Button,
-                        onClick = onClick,
-                    )
-                    .semantics { this.contentDescription = contentDescription },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    modifier = Modifier.size(iconSize),
-                    tint = if (enabled) tint else tint.copy(alpha = 0.38f),
-                )
-            }
-        } else {
-            Surface(
-                onClick = onClick,
-                enabled = enabled,
-                interactionSource = source,
-                modifier = modifier
-                    .size(size)
-                    .kiyoriPressScale(source)
-                    .semantics { this.contentDescription = contentDescription },
-                shape = CircleShape,
-                color = scheme.primaryContainer,
-                contentColor = scheme.onPrimaryContainer,
-                tonalElevation = 2.dp,
-                shadowElevation = 4.dp,
-            ) {
-                Box(contentAlignment = Alignment.Center) {
+    // align / offset 必须交给父布局的直接子项，Tooltip 有自己的布局节点。
+    Box(modifier = modifier.size(size.coerceAtLeast(48.dp)), contentAlignment = Alignment.Center) {
+        KiyoriActionTooltip(contentDescription) {
+            if (useLiquidGlass) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .kiyoriPressScale(source)
+                        .kiyoriFloatingLiquidGlass(
+                            shape = CircleShape,
+                            containerColor = if (isDark) mist.cardFallbackFill else Color.White,
+                            glassConfig = glassConfig,
+                            shadowElevation = 10.dp,
+                            borderWidth = 0.5.dp,
+                        )
+                        .clip(CircleShape)
+                        .clickable(
+                            interactionSource = source,
+                            indication = ripple(bounded = true, color = tint),
+                            enabled = enabled,
+                            role = Role.Button,
+                            onClick = onClick,
+                        )
+                        .semantics { this.contentDescription = contentDescription },
+                    contentAlignment = Alignment.Center,
+                ) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
                         modifier = Modifier.size(iconSize),
+                        tint = if (enabled) tint else tint.copy(alpha = 0.38f),
                     )
+                }
+            } else {
+                Surface(
+                    onClick = onClick,
+                    enabled = enabled,
+                    interactionSource = source,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .kiyoriPressScale(source)
+                        .semantics { this.contentDescription = contentDescription },
+                    shape = CircleShape,
+                    color = scheme.primaryContainer,
+                    contentColor = scheme.onPrimaryContainer,
+                    tonalElevation = 2.dp,
+                    shadowElevation = 4.dp,
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            modifier = Modifier.size(iconSize),
+                        )
+                    }
                 }
             }
         }

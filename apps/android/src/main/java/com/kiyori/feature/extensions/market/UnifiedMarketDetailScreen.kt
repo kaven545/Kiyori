@@ -1,5 +1,7 @@
 package com.kiyori.feature.extensions.market
 
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriPopupMenu
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -36,8 +38,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -1194,11 +1194,11 @@ private fun UnifiedMarketDetailCommentCard(
                 }
             }
 
-            DropdownMenu(
+            KiyoriPopupMenu(
                 expanded = menuExpanded,
                 onDismissRequest = { menuExpanded = false }
             ) {
-                DropdownMenuItem(
+                KiyoriMenuItem(
                     text = { Text(text = stringResource(R.string.reply)) },
                     onClick = {
                         menuExpanded = false
@@ -1206,7 +1206,7 @@ private fun UnifiedMarketDetailCommentCard(
                     }
                 )
                 if (canEditComment) {
-                    DropdownMenuItem(
+                    KiyoriMenuItem(
                         text = { Text(text = stringResource(R.string.edit)) },
                         onClick = {
                             menuExpanded = false
@@ -1215,7 +1215,7 @@ private fun UnifiedMarketDetailCommentCard(
                     )
                 }
                 if (canDeleteComment) {
-                    DropdownMenuItem(
+                    KiyoriMenuItem(
                         text = { Text(text = stringResource(R.string.delete)) },
                         onClick = {
                             menuExpanded = false

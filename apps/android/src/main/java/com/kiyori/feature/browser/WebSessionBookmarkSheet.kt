@@ -1,5 +1,18 @@
 package com.kiyori.feature.browser
 
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriModalBottomDrawer
+import com.kiyori.ui.components.KiyoriPopupMenu
+import androidx.compose.material.icons.automirrored.outlined.Sort
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Checklist
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material.icons.outlined.CreateNewFolder
+import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.FileUpload
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.SwapVert
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -23,6 +36,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -52,7 +66,6 @@ import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -164,7 +177,6 @@ internal fun WebSessionBookmarkSheet(
     onOpenBookmark: (String) -> Unit,
     onOpenBookmarkInTab: (String, Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    onSwitchBrowserSection: ((BrowserSecondarySection) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val mutationScope = rememberCoroutineScope()
@@ -253,6 +265,16 @@ internal fun WebSessionBookmarkSheet(
         if (currentFolderId != null && currentFolderId !in visibleFolderIds) currentFolderId = null
     }
     val currentFolder = folders.firstOrNull { it.id == currentFolderId && it.id in visibleFolderIds }
+    fun newBookmark() {
+        topMenuExpanded = false
+        navigatorBackStack.push(
+            BookmarkSheetStep.Edit(
+                bookmarkId = null,
+                draft = WebSessionBookmarkDraft("", "", "", currentFolderId),
+            ),
+        )
+    }
+
     val breadcrumbs = remember(collection, currentFolder, secretMode) {
         listOf(BookmarkBreadcrumb(null, "根目录")) +
             collection.index.ancestorsIncludingSelf(currentFolder?.id).map { BookmarkBreadcrumb(it.id, it.title) }
@@ -367,7 +389,6 @@ internal fun WebSessionBookmarkSheet(
                         searchQuery = ""
                     }
 
-                    val mist = kiyoriMistBackdropColors()
                     val bookmarkTone = WebSessionBrowserMenuTone.BOOKMARKS.resolveColors()
                     Column(modifier = Modifier.fillMaxSize()) {
                         WebSessionDrawerHeader(
@@ -430,104 +451,177 @@ internal fun WebSessionBookmarkSheet(
                                         },
                                     )
                                 } else {
-                                    Box {
-                                        IconButton(
-                                            onClick = { topMenuExpanded = true },
-                                            modifier = Modifier.size(48.dp),
-                                        ) {
-                                            Icon(Icons.Outlined.MoreVert, contentDescription = "书签更多操作")
-                                        }
-                                        DropdownMenu(
-                                            expanded = topMenuExpanded,
+                                    IconButton(onClick = ::newBookmark, modifier = Modifier.size(48.dp)) {
+                                        Icon(Icons.Outlined.Add, "新建书签")
+                                    }
+                                    IconButton(
+                                        onClick = { topMenuExpanded = true },
+                                        modifier = Modifier.size(48.dp),
+                                    ) {
+                                        Icon(Icons.Outlined.MoreVert, contentDescription = "书签更多操作")
+                                    }
+                                    if (topMenuExpanded) {
+                                        // 书签管理包含 10 项重操作，超过轻量菜单 6-7 项上限，统一改用带图标分组底部动作面板，避免溢出抽屉顶边。
+                                        KiyoriModalBottomDrawer(
                                             onDismissRequest = { topMenuExpanded = false },
-                                            shape = WebSessionBrowserPopupShape,
-                                            containerColor = mist.sheetFallbackFill,
-                                            border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.sheetHairline),
-                                            tonalElevation = 0.dp,
-                                            shadowElevation = WebSessionBrowserPopupElevation,
-                                        ) {
-                                            BookmarkTopMenuItem("新建书签") {
-                                                topMenuExpanded = false
-                                                navigatorBackStack.push(
-                                                    BookmarkSheetStep.Edit(
-                                                        bookmarkId = null,
-                                                        draft = WebSessionBookmarkDraft("", "", "", currentFolderId),
-                                                    ),
+                                            partialVisibleFraction = 0.72f,
+                                        ) { dismissActions ->
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .verticalScroll(rememberScrollState())
+                                                    .navigationBarsPadding()
+                                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                            ) {
+                                                Text(
+                                                    text = "整理与排序",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                                                 )
-                                            }
-                                            BookmarkTopMenuItem("新建文件夹") {
-                                                topMenuExpanded = false
-                                                textDialog = BookmarkTextDialogState.NewFolder
-                                            }
-                                            BookmarkTopMenuItem("批量选择", enabled = shownBookmarks.isNotEmpty()) {
-                                                topMenuExpanded = false
-                                                dragSortMode = false
-                                                selectionMode = true
-                                                selectedBookmarkIds = emptySet()
-                                            }
-                                            BookmarkTopMenuItem("排序方式") {
-                                                topMenuExpanded = false
-                                                optionDialog = BookmarkOptionDialogState.Sort
-                                            }
-                                            BookmarkTopMenuItem("拖拽排序") {
-                                                topMenuExpanded = false
-                                                searchQuery = ""
-                                                sortMode = BookmarkSortMode.MANUAL
-                                                dragSortMode = !dragSortMode
-                                            }
-                                            BookmarkTopMenuItem("导出书签文件", enabled = !archiveFiles.busy) {
-                                                topMenuExpanded = false
-                                                archiveFiles.export(archiveSnapshot())
-                                            }
-                                            BookmarkTopMenuItem("导入书签文件", enabled = !archiveFiles.busy) {
-                                                topMenuExpanded = false
-                                                archiveFiles.importFromFile(secretMode)
-                                            }
-                                            BookmarkTopMenuItem("复制书签备份", enabled = !archiveFiles.busy) {
-                                                topMenuExpanded = false
-                                                archiveFiles.copy(archiveSnapshot()) { text ->
-                                                    copyBookmarkText(context, "Kiyori bookmarks", text)
-                                                }
-                                            }
-                                            BookmarkTopMenuItem("从文本导入") {
-                                                topMenuExpanded = false
-                                                try {
-                                                    val clipboard = readClipboardText(context)
-                                                    val initial = if (clipboard.length <= BookmarkArchiveIO.CLIPBOARD_CHARS) clipboard else ""
-                                                    if (initial.isEmpty() && clipboard.isNotEmpty()) feedback.show("剪贴板内容过长，请从文件导入")
-                                                    textDialog = BookmarkTextDialogState.Import(initial)
-                                                } catch (failure: RuntimeException) {
-                                                    feedback.show("无法读取剪贴板，请手动粘贴")
-                                                    textDialog = BookmarkTextDialogState.Import("")
-                                                }
-                                            }
-                                            BookmarkTopMenuItem("秘密空间") {
-                                                topMenuExpanded = false
-                                                secretMode = !secretMode
-                                                currentFolderId = null
-                                                searchQuery = ""
-                                                dragSortMode = false
-                                                leaveSelectionMode()
-                                                feedback.show(if (secretMode) "已进入秘密空间" else "已返回普通书签")
-                                            }
-                                            BookmarkTopMenuItem("检查地址格式") {
-                                                topMenuExpanded = false
-                                                val space = secretMode
-                                                mutationScope.launch {
-                                                    val (total, invalid) = withContext(Dispatchers.Default) {
-                                                        var total = 0
-                                                        var invalid = 0
-                                                        for (item in bookmarks) {
-                                                            ensureActive()
-                                                            if (item.secret == space) {
-                                                                total++
-                                                                if (normalizeWebSessionBookmarkUrl(item.url) == null) invalid++
-                                                            }
+                                                KiyoriMenuItem(
+                                                    text = { Text("新建文件夹") },
+                                                    leadingIcon = { Icon(Icons.Outlined.CreateNewFolder, null, Modifier.size(20.dp)) },
+                                                    onClick = {
+                                                        dismissActions()
+                                                        textDialog = BookmarkTextDialogState.NewFolder
+                                                    },
+                                                )
+                                                KiyoriMenuItem(
+                                                    text = { Text("批量选择") },
+                                                    leadingIcon = { Icon(Icons.Outlined.Checklist, null, Modifier.size(20.dp)) },
+                                                    enabled = shownBookmarks.isNotEmpty(),
+                                                    onClick = {
+                                                        dismissActions()
+                                                        dragSortMode = false
+                                                        selectionMode = true
+                                                        selectedBookmarkIds = emptySet()
+                                                    },
+                                                )
+                                                KiyoriMenuItem(
+                                                    text = { Text("排序方式") },
+                                                    leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Sort, null, Modifier.size(20.dp)) },
+                                                    onClick = {
+                                                        dismissActions()
+                                                        optionDialog = BookmarkOptionDialogState.Sort
+                                                    },
+                                                )
+                                                KiyoriMenuItem(
+                                                    text = { Text("拖拽排序") },
+                                                    leadingIcon = { Icon(Icons.Outlined.SwapVert, null, Modifier.size(20.dp)) },
+                                                    checked = dragSortMode,
+                                                    onClick = {
+                                                        dismissActions()
+                                                        searchQuery = ""
+                                                        sortMode = BookmarkSortMode.MANUAL
+                                                        dragSortMode = !dragSortMode
+                                                    },
+                                                )
+                                                HorizontalDivider(
+                                                    modifier = Modifier.padding(vertical = 6.dp),
+                                                    thickness = KiyoriSurfaceTokens.outlineWidth,
+                                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                                                )
+                                                Text(
+                                                    text = "备份与迁移",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                                )
+                                                KiyoriMenuItem(
+                                                    text = { Text("导出书签文件") },
+                                                    leadingIcon = { Icon(Icons.Outlined.FileUpload, null, Modifier.size(20.dp)) },
+                                                    enabled = !archiveFiles.busy,
+                                                    onClick = {
+                                                        dismissActions()
+                                                        archiveFiles.export(archiveSnapshot())
+                                                    },
+                                                )
+                                                KiyoriMenuItem(
+                                                    text = { Text("导入书签文件") },
+                                                    leadingIcon = { Icon(Icons.Outlined.FileDownload, null, Modifier.size(20.dp)) },
+                                                    enabled = !archiveFiles.busy,
+                                                    onClick = {
+                                                        dismissActions()
+                                                        archiveFiles.importFromFile(secretMode)
+                                                    },
+                                                )
+                                                KiyoriMenuItem(
+                                                    text = { Text("复制书签备份") },
+                                                    leadingIcon = { Icon(Icons.Outlined.ContentCopy, null, Modifier.size(20.dp)) },
+                                                    enabled = !archiveFiles.busy,
+                                                    onClick = {
+                                                        dismissActions()
+                                                        archiveFiles.copy(archiveSnapshot()) { text ->
+                                                            copyBookmarkText(context, "Kiyori bookmarks", text)
                                                         }
-                                                        total to invalid
-                                                    }
-                                                    feedback.show("已检查 $total 个地址，$invalid 个格式无效，未检测网站可用性")
-                                                }
+                                                    },
+                                                )
+                                                KiyoriMenuItem(
+                                                    text = { Text("从文本导入") },
+                                                    leadingIcon = { Icon(Icons.Outlined.ContentPaste, null, Modifier.size(20.dp)) },
+                                                    onClick = {
+                                                        dismissActions()
+                                                        try {
+                                                            val clipboard = readClipboardText(context)
+                                                            val initial = if (clipboard.length <= BookmarkArchiveIO.CLIPBOARD_CHARS) clipboard else ""
+                                                            if (initial.isEmpty() && clipboard.isNotEmpty()) feedback.show("剪贴板内容过长，请从文件导入")
+                                                            textDialog = BookmarkTextDialogState.Import(initial)
+                                                        } catch (failure: RuntimeException) {
+                                                            feedback.show("无法读取剪贴板，请手动粘贴")
+                                                            textDialog = BookmarkTextDialogState.Import("")
+                                                        }
+                                                    },
+                                                )
+                                                HorizontalDivider(
+                                                    modifier = Modifier.padding(vertical = 6.dp),
+                                                    thickness = KiyoriSurfaceTokens.outlineWidth,
+                                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                                                )
+                                                Text(
+                                                    text = "空间与维护",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                                )
+                                                KiyoriMenuItem(
+                                                    text = { Text("秘密空间") },
+                                                    leadingIcon = { Icon(Icons.Outlined.Lock, null, Modifier.size(20.dp)) },
+                                                    checked = secretMode,
+                                                    onClick = {
+                                                        dismissActions()
+                                                        secretMode = !secretMode
+                                                        currentFolderId = null
+                                                        searchQuery = ""
+                                                        dragSortMode = false
+                                                        leaveSelectionMode()
+                                                        feedback.show(if (secretMode) "已进入秘密空间" else "已返回普通书签")
+                                                    },
+                                                )
+                                                KiyoriMenuItem(
+                                                    text = { Text("检查地址格式") },
+                                                    leadingIcon = { Icon(Icons.Outlined.Link, null, Modifier.size(20.dp)) },
+                                                    onClick = {
+                                                        dismissActions()
+                                                        val space = secretMode
+                                                        mutationScope.launch {
+                                                            val (total, invalid) = withContext(Dispatchers.Default) {
+                                                                var total = 0
+                                                                var invalid = 0
+                                                                for (item in bookmarks) {
+                                                                    ensureActive()
+                                                                    if (item.secret == space) {
+                                                                        total++
+                                                                        if (normalizeWebSessionBookmarkUrl(item.url) == null) invalid++
+                                                                    }
+                                                                }
+                                                                total to invalid
+                                                            }
+                                                            feedback.show("已检查 $total 个地址，$invalid 个格式无效，未检测网站可用性")
+                                                        }
+                                                    },
+                                                )
                                             }
                                         }
                                     }
@@ -535,19 +629,12 @@ internal fun WebSessionBookmarkSheet(
                             },
                         )
 
-                        if (onSwitchBrowserSection != null && !selectionMode) {
-                            BrowserSecondarySectionTabs(
-                                current = BrowserSecondarySection.BOOKMARKS,
-                                onSelect = onSwitchBrowserSection,
-                            )
-                        }
-
                         BookmarkSearchField(
                             value = searchQuery,
                             onValueChange = { searchQuery = it },
                             onClear = { searchQuery = "" },
                         )
-                        BookmarkBreadcrumbRow(breadcrumbs) { folderId ->
+                        if (currentFolder != null) BookmarkBreadcrumbRow(breadcrumbs) { folderId ->
                             currentFolderId = folderId
                             searchQuery = ""
                             dragSortMode = false
@@ -601,11 +688,14 @@ internal fun WebSessionBookmarkSheet(
                                     icon = Icons.Filled.Bookmark,
                                     title = if (normalizedQuery.isBlank()) "当前没有书签" else "没有匹配的书签",
                                     message = if (normalizedQuery.isBlank()) {
-                                        "可从右上角菜单新建书签或文件夹"
+                                        "收藏常用网页，方便下次访问"
                                     } else {
                                         "尝试更换关键词或返回上级目录"
                                     },
                                     tone = WebSessionBrowserMenuTone.BOOKMARKS,
+                                    action = if (normalizedQuery.isBlank() && !selectionMode && !dragSortMode) {
+                                        { KiyoriPrimaryButton(text = "新建书签", onClick = ::newBookmark) }
+                                    } else null,
                                 )
                             }
                         } else {
@@ -1521,14 +1611,9 @@ private fun BookmarkFolderRow(
             }
         }
         Box(modifier = Modifier.align(Alignment.CenterEnd).padding(end = 12.dp)) {
-            DropdownMenu(
+            KiyoriPopupMenu(
                 expanded = menuEnabled && menuExpanded,
                 onDismissRequest = onDismissMenu,
-                shape = WebSessionBrowserPopupShape,
-                containerColor = mist.sheetFallbackFill,
-                border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.sheetHairline),
-                tonalElevation = 0.dp,
-                shadowElevation = WebSessionBrowserPopupElevation,
             ) {
                 listOf("重命名文件夹", "移动文件夹", "发送到主页", "删除文件夹", "批量操作").forEach { action ->
                     WebSessionBrowserDropdownItem(title = action, onClick = { onAction(action) })
@@ -1639,14 +1724,9 @@ private fun BookmarkItemRow(
             }
         }
         Box(modifier = Modifier.align(Alignment.CenterEnd).padding(end = 12.dp)) {
-            DropdownMenu(
+            KiyoriPopupMenu(
                 expanded = menuEnabled && menuExpanded,
                 onDismissRequest = onDismissMenu,
-                shape = WebSessionBrowserPopupShape,
-                containerColor = mist.sheetFallbackFill,
-                border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.sheetHairline),
-                tonalElevation = 0.dp,
-                shadowElevation = WebSessionBrowserPopupElevation,
             ) {
                 listOf("查看详情", "后台打开", "新窗口打开", "编辑书签", "拖拽排序", "加到主页", "删除书签", "批量选择", "批量操作", "复制分享")
                     .forEach { action ->

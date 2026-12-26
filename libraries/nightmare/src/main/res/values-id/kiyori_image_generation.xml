@@ -161,4 +161,12 @@
     <string name="kiyori_gen_log_row_collapse">Ciutkan</string>
     <string name="kiyori_gen_log_row_expand">Luaskan penuh (%1$d karakter)</string>
     <string name="kiyori_gen_log_row_copy">Salin entri ini</string>
+    <string name="kiyori_canvas_view">Tampilan kanvas</string>
+    <string name="kiyori_canvas_locked">Kontrol kanvas terkunci</string>
+    <string name="kiyori_canvas_zoom">Kunci zoom</string>
+    <string name="kiyori_canvas_pan">Kunci pergeseran</string>
+    <string name="kiyori_canvas_unlock">Buka kunci untuk menyesuaikan</string>
+    <string name="kiyori_canvas_fit">Tampilkan seluruh graf</string>
+    <string name="kiyori_canvas_selection">Fokus pada simpul terpilih</string>
+    <string name="kiyori_canvas_focus">Fokus %1$d · %2$s</string>
 </resources>

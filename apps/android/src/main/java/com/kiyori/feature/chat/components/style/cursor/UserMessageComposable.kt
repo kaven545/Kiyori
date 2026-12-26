@@ -1,5 +1,7 @@
 package com.kiyori.feature.chat.components.style.cursor
 
+import com.kiyori.ui.components.KiyoriModalDialog
+import com.kiyori.ui.components.kiyoriModalDialogSurface
 import android.graphics.Bitmap
 import android.util.Base64
 import androidx.compose.foundation.BorderStroke
@@ -427,14 +429,12 @@ fun UserMessageComposable(
 
     // 图片预览对话框
     if (enableDialogs && showImagePreview.value && selectedImageBitmap.value != null) {
-        Dialog(onDismissRequest = { showImagePreview.value = false }) {
-            Surface(
+        KiyoriModalDialog(onDismissRequest = { showImagePreview.value = false }) {
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .wrapContentHeight(),
-                shape = KiyoriUiShapes.control,
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 4.dp
+                    .wrapContentHeight()
+                    .kiyoriModalDialogSurface(shape = KiyoriUiShapes.dialog),
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     // 头部

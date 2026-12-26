@@ -138,9 +138,9 @@ internal fun BiliHubScreen(
                     Box(
                         Modifier
                             .fillMaxSize()
+                            .then(if (biliBgBackdrop != null) Modifier.layerBackdrop(biliBgBackdrop) else Modifier)
                             .background(androidx.compose.material3.MaterialTheme.colorScheme.background)
-                            .kiyoriMistBackdrop(mist)
-                            .then(if (biliBgBackdrop != null) Modifier.layerBackdrop(biliBgBackdrop) else Modifier),
+                            .kiyoriMistBackdrop(mist),
                     )
                     CompositionLocalProvider(
                         com.kiyori.design.theme.LocalLiquidGlassBackdrop provides biliBgBackdrop,

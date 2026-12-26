@@ -1,5 +1,7 @@
 package com.kiyori.feature.toolbox.music
 
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriPopupMenu
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriCompactTextField
 
@@ -72,8 +74,8 @@ private fun MusicLocalMatchDialog(track: MusicTrack, workspace: MusicWorkspace, 
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Box {
                     TextButton(onClick = { platformMenu = true }, enabled = !loading) { Text(MUSIC_PLATFORMS[platform].orEmpty()) }
-                    DropdownMenu(platformMenu, onDismissRequest = { platformMenu = false }) {
-                        MUSIC_PLATFORMS.forEach { (id, name) -> DropdownMenuItem(text = { Text(name) }, onClick = {
+                    KiyoriPopupMenu(platformMenu, onDismissRequest = { platformMenu = false }) {
+                        MUSIC_PLATFORMS.forEach { (id, name) -> KiyoriMenuItem(selected = platform == id, text = { Text(name) }, onClick = {
                             platform = id; platformMenu = false; selected = null; candidates = emptyList(); message = null
                         }) }
                     }

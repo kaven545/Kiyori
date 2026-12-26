@@ -1,5 +1,7 @@
 package com.kiyori.feature.anime
 
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriPopupMenu
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -33,10 +35,10 @@ internal data class AnimeSearchFilters(
         Text(if(loading) "正在搜索…" else "搜索结果：${count}部番剧",Modifier.weight(1f),style = MaterialTheme.typography.titleSmall,fontWeight = FontWeight.SemiBold)
         Box {
             IconButton({ sorting = true }) { Icon(Icons.AutoMirrored.Outlined.Sort,"排序方式") }
-            DropdownMenu(sorting,{ sorting = false }) {
+            KiyoriPopupMenu(sorting,{ sorting = false }) {
                 listOf("heat" to "热度排序","match" to "匹配排序","score" to "评分排序","rank" to "排名排序").forEach { (value,label) ->
-                    DropdownMenuItem(text = { Text(label) },onClick = { sorting = false; onSort(value) },
-                        trailingIcon = { if(sort == value) Icon(Icons.Outlined.Check,"已选择") })
+                    KiyoriMenuItem(text = { Text(label) },onClick = { sorting = false; onSort(value) },
+                        selected = sort == value)
                 }
             }
         }

@@ -1,11 +1,14 @@
 package com.kiyori.feature.browser
 
+import com.kiyori.ui.components.KiyoriSheetBackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.runtime.key
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,7 +26,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Warning
@@ -39,7 +41,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -76,7 +77,6 @@ import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.browser.userscript.UserscriptPageStatusPolicy
 import com.kiyori.runtime.browser.userscript.ui.UserscriptDetailUiState
 import com.kiyori.ui.components.KiyoriAlertDialog
-import com.kiyori.ui.components.KiyoriCapsuleChip
 import com.kiyori.ui.components.KiyoriDialogConfirmButton
 import com.kiyori.ui.components.KiyoriDialogDismissButton
 import com.kiyori.ui.components.KiyoriGlassCard
@@ -125,29 +125,19 @@ internal fun WebSessionUserscriptDetail(
         onLoad(scriptId)
     }
 
-    val mist = kiyoriMistBackdropColors()
-    Box(
-        modifier =
-            modifier
-                .fillMaxSize()
-                .background(mist.sheetFallbackFill),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            WebSessionDrawerHeader(
-                title = script?.name ?: stringResource(R.string.web_session_userscript_detail),
-                leadingIcon = Icons.Filled.Description,
-                tone = WebSessionBrowserMenuTone.PLUGINS,
-                countText = script?.version?.let { version -> "v$version" },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack, modifier = Modifier.size(48.dp)) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.back),
-                        )
-                    }
-                },
+    val overview = selectedTab == UserscriptDetailTab.OVERVIEW
+    fun back() {
+        if (overview) onNavigateBack() else selectedTab = UserscriptDetailTab.OVERVIEW
+    }
+    KiyoriSheetBackHandler(enabled = !overview, onBack = ::back)
+    val overviewScroll = rememberScrollState()
+    val pageScroll = key(selectedTab) { rememberScrollState() }
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            BrowserExtensionBar(
+                title = if (overview) stringResource(R.string.web_session_userscript_detail)
+                    else userscriptDetailTabLabel(selectedTab),
+                onBack = ::back,
                 actions = {
                     IconButton(
                         onClick = { onEdit(scriptId) },
@@ -172,34 +162,12 @@ internal fun WebSessionUserscriptDetail(
                 },
             )
 
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 14.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                UserscriptDetailTab.entries.forEach { tab ->
-                    KiyoriCapsuleChip(
-                        label = userscriptDetailTabLabel(tab),
-                        selected = selectedTab == tab,
-                        compact = true,
-                        onClick = { selectedTab = tab },
-                    )
-                }
-            }
-            HorizontalDivider(
-                thickness = KiyoriSurfaceTokens.outlineWidth,
-                color = mist.rowDivider,
-            )
-
             Column(
                 modifier =
                     Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .verticalScroll(rememberScrollState())
+                        .verticalScroll(if (overview) overviewScroll else pageScroll)
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -244,6 +212,7 @@ internal fun WebSessionUserscriptDetail(
                         ) {
                             UserscriptDetailContent(
                                 tab = currentTab,
+                                openSection = { selectedTab = it },
                                 script = script,
                                 detail = detail,
                                 runtimeStatus = state.currentPageStatuses[scriptId],
@@ -338,6 +307,7 @@ internal fun WebSessionUserscriptDetail(
 @Composable
 private fun UserscriptDetailContent(
     tab: UserscriptDetailTab,
+    openSection: (UserscriptDetailTab) -> Unit,
     script: UserscriptListItem,
     detail: UserscriptDetailUiState,
     runtimeStatus: UserscriptPageRuntimeStatus?,
@@ -454,23 +424,33 @@ private fun UserscriptDetailContent(
                             tone = KiyoriSemanticTone.ORANGE,
                         )
                     }
-                    OutlinedButton(
-                        onClick = onDelete,
-                        shape = KiyoriUiShapes.control,
-                        border = BorderStroke(
-                            KiyoriSurfaceTokens.outlineWidth,
-                            MaterialTheme.colorScheme.error.copy(alpha = 0.42f),
-                        ),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = MaterialTheme.colorScheme.error,
-                        ),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    ) {
-                        Icon(Icons.Outlined.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.web_session_userscript_delete), fontWeight = FontWeight.SemiBold)
-                    }
                 }
+            }
+            UserscriptDetailGroup(
+                "脚本信息",
+                listOf(UserscriptDetailTab.RULES, UserscriptDetailTab.PERMISSIONS, UserscriptDetailTab.DEPENDENCIES),
+                openSection,
+            )
+            UserscriptDetailGroup(
+                "开发与管理",
+                listOf(UserscriptDetailTab.SOURCE, UserscriptDetailTab.LOGS, UserscriptDetailTab.VERSIONS),
+                openSection,
+            )
+            OutlinedButton(
+                onClick = onDelete,
+                shape = KiyoriUiShapes.control,
+                border = BorderStroke(
+                    KiyoriSurfaceTokens.outlineWidth,
+                    MaterialTheme.colorScheme.error.copy(alpha = 0.42f),
+                ),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    contentColor = MaterialTheme.colorScheme.error,
+                ),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            ) {
+                Icon(Icons.Outlined.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.web_session_userscript_delete), fontWeight = FontWeight.SemiBold)
             }
         }
 
@@ -556,49 +536,30 @@ private fun UserscriptDetailContent(
 
         UserscriptDetailTab.SOURCE -> {
             val mist = kiyoriMistBackdropColors()
-            KiyoriGlassCard(
-                modifier = Modifier.fillMaxWidth(),
-                cornerRadius = 16.dp,
-                contentPadding = PaddingValues(12.dp),
+            OutlinedButton(
+                onClick = onExportSource,
+                enabled = detail.activeSource?.isNotBlank() == true && !exportingSource,
+                shape = KiyoriUiShapes.control,
+                border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.pillHairline),
+                modifier = Modifier.heightIn(min = 48.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
             ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    OutlinedButton(
-                        onClick = onExportSource,
-                        enabled = detail.activeSource?.isNotBlank() == true && !exportingSource,
-                        shape = KiyoriUiShapes.control,
-                        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.pillHairline),
-                        modifier = Modifier.heightIn(min = 48.dp),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.FileDownload,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.export), fontWeight = FontWeight.Medium)
-                    }
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = KiyoriUiShapes.control,
-                        color = mist.sunkenFill,
-                        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
-                        tonalElevation = 0.dp,
-                        shadowElevation = 0.dp,
-                    ) {
-                        SelectionContainer {
-                            Text(
-                                text = detail.activeSource.orEmpty(),
-                                modifier = Modifier.fillMaxWidth().padding(12.dp),
-                                style = MaterialTheme.typography.bodySmall,
-                                fontFamily = FontFamily.Monospace,
-                            )
-                        }
-                    }
-                }
+                Icon(
+                    imageVector = Icons.Outlined.FileDownload,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.export), fontWeight = FontWeight.Medium)
+            }
+            SelectionContainer {
+                Text(
+                    text = detail.activeSource.orEmpty(),
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 8.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                    softWrap = false,
+                )
             }
         }
 
@@ -669,6 +630,32 @@ private fun UserscriptDetailContent(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UserscriptDetailGroup(
+    title: String,
+    pages: List<UserscriptDetailTab>,
+    onOpen: (UserscriptDetailTab) -> Unit,
+) {
+    WebSessionSectionLabel(text = title, tone = WebSessionBrowserMenuTone.PLUGINS)
+    KiyoriGlassCard(Modifier.fillMaxWidth()) {
+        pages.forEachIndexed { index, page ->
+            if (index > 0) HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                thickness = KiyoriSurfaceTokens.outlineWidth,
+                color = kiyoriMistBackdropColors().rowDivider,
+            )
+            Row(
+                Modifier.fillMaxWidth().clickable { onOpen(page) }.heightIn(min = 52.dp)
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(userscriptDetailTabLabel(page), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

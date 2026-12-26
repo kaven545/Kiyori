@@ -1,5 +1,7 @@
 package com.kiyori.feature.chat.components
 
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriPopupMenu
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -117,61 +119,16 @@ fun CharacterSelectorPanel(
         }
     }
 
-    val reducedMotion = rememberKiyoriReducedMotion()
-
-    AnimatedVisibility(
+    com.kiyori.ui.components.KiyoriFloatingPanel(
         visible = isVisible,
-        enter = fadeIn(animationSpec = KiyoriMotion.standardEffectsSpec(reducedMotion)),
-        exit = fadeOut(animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion))
+        onDismissRequest = onDismiss,
+        alignment = Alignment.TopCenter,
+        panelPadding = PaddingValues(top = 60.dp, start = 16.dp, end = 16.dp, bottom = 16.dp),
+        maxHeight = 520.dp,
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .pointerInput(Unit) {
-                    detectTapGestures { onDismiss() }
-                }
-                .background(Color.Black.copy(alpha = 0.4f))
+        Column(
+            modifier = Modifier.padding(16.dp)
         ) {
-            AnimatedVisibility(
-                visible = isVisible,
-                enter =
-                    if (reducedMotion) {
-                        fadeIn(animationSpec = KiyoriMotion.standardEffectsSpec(true))
-                    } else {
-                        slideInVertically(
-                            initialOffsetY = { -it },
-                            animationSpec = KiyoriMotion.emphasizedEffectsSpec(false)
-                        )
-                    },
-                exit =
-                    if (reducedMotion) {
-                        fadeOut(animationSpec = KiyoriMotion.fastEffectsSpec(true))
-                    } else {
-                        slideOutVertically(
-                            targetOffsetY = { -it },
-                            animationSpec = KiyoriMotion.standardEffectsSpec(false)
-                        )
-                    },
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .padding(top = 60.dp, start = 20.dp, end = 20.dp)
-            ) {
-                Surface(
-                    shape = KiyoriUiShapes.card,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .shadow(
-                            elevation = 16.dp,
-                            shape = KiyoriUiShapes.card,
-                            spotColor = panelColors.icon.copy(alpha = 0.12f)
-                        )
-                        .clickable(enabled = false) {},
-                    color = MaterialTheme.colorScheme.surface
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp)
-                    ) {
                         // 标题栏
                         Row(
                             modifier = Modifier
@@ -205,50 +162,41 @@ fun CharacterSelectorPanel(
                                     )
                                 }
 
-                                DropdownMenu(
+                                KiyoriPopupMenu(
                                     expanded = sortMenuExpanded,
-                                    onDismissRequest = { sortMenuExpanded = false },
-                                    modifier = Modifier.border(
-                                        width = 0.5.dp,
-                                        color = MaterialTheme.colorScheme.outlineVariant,
-                                        shape = KiyoriUiShapes.control
-                                    ),
-                                    shape = KiyoriUiShapes.control,
-                                    containerColor = MaterialTheme.colorScheme.surface,
-                                    tonalElevation = 0.dp,
-                                    shadowElevation = 0.dp
+                                    onDismissRequest = { sortMenuExpanded = false }
                                 ) {
-                                    DropdownMenuItem(
+                                    KiyoriMenuItem(
                                         text = {
                                             Text(
-                                                text = localizedResources.getString(R.string.character_card_sort_default),
-                                                color = MaterialTheme.colorScheme.onSurface
+                                                text = localizedResources.getString(R.string.character_card_sort_default)
                                             )
                                         },
+                                        selected = sortOptionNameState.value == CharacterSelectorSortOption.DEFAULT.name,
                                         onClick = {
                                             sortOptionNameState.value = CharacterSelectorSortOption.DEFAULT.name
                                             sortMenuExpanded = false
                                         }
                                     )
-                                    DropdownMenuItem(
+                                    KiyoriMenuItem(
                                         text = {
                                             Text(
-                                                text = localizedResources.getString(R.string.character_card_sort_by_name),
-                                                color = MaterialTheme.colorScheme.onSurface
+                                                text = localizedResources.getString(R.string.character_card_sort_by_name)
                                             )
                                         },
+                                        selected = sortOptionNameState.value == CharacterSelectorSortOption.NAME_ASC.name,
                                         onClick = {
                                             sortOptionNameState.value = CharacterSelectorSortOption.NAME_ASC.name
                                             sortMenuExpanded = false
                                         }
                                     )
-                                    DropdownMenuItem(
+                                    KiyoriMenuItem(
                                         text = {
                                             Text(
-                                                text = localizedResources.getString(R.string.character_card_sort_by_created),
-                                                color = MaterialTheme.colorScheme.onSurface
+                                                text = localizedResources.getString(R.string.character_card_sort_by_created)
                                             )
                                         },
+                                        selected = sortOptionNameState.value == CharacterSelectorSortOption.CREATED_DESC.name,
                                         onClick = {
                                             sortOptionNameState.value = CharacterSelectorSortOption.CREATED_DESC.name
                                             sortMenuExpanded = false
@@ -317,9 +265,6 @@ fun CharacterSelectorPanel(
                                 )
                             }
                         }
-                    }
-                }
-            }
         }
     }
 }

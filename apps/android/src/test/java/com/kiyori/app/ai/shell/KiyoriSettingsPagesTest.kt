@@ -115,7 +115,7 @@ class KiyoriSettingsPagesTest {
         assertEquals("广告拦截", KIYORI_AD_BLOCK_SETTINGS_PAGE_TITLE)
         assertEquals("更多功能", KIYORI_MORE_FEATURES_SETTINGS_PAGE_TITLE)
         assertEquals("权限", KIYORI_PERMISSION_SETTINGS_PAGE_TITLE)
-        assertEquals(156, KIYORI_SETTINGS_THEME_MENU_WIDTH_DP)
+        assertEquals(156, com.kiyori.ui.components.KIYORI_MENU_MIN_WIDTH_DP)
         assertEquals(
             0f,
             calculateKiyoriSettingsHeaderCollapseProgress(0, 0, 72f),
@@ -398,7 +398,8 @@ class KiyoriSettingsPagesTest {
             repositoryFile(
                 "apps/android/src/main/java/com/kiyori/feature/chat/components/ChatScreenHeader.kt",
             ).readText()
-        assertTrue(chatHeaderSource.contains("padding(horizontal = 16.dp, vertical = KIYORI_SECONDARY_BAR_VERTICAL_PADDING_DP.dp)"))
+        // 双行对话顶栏为两侧圆钮各留 8dp 边距，窄屏优先保留角色选择器空间。
+        assertTrue(chatHeaderSource.contains("padding(horizontal = 8.dp, vertical = KIYORI_SECONDARY_BAR_VERTICAL_PADDING_DP.dp)"))
         assertEquals(2, com.kiyori.design.theme.KIYORI_SECONDARY_BAR_VERTICAL_PADDING_DP)
 
         val settingsUiSource =

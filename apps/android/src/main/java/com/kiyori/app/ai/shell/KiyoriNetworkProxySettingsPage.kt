@@ -1,5 +1,7 @@
 package com.kiyori.app.ai.shell
 
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriPopupMenu
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
@@ -61,8 +63,6 @@ import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -569,22 +569,18 @@ private fun KiyoriNetworkProxySettingsPageContent(
                             ) {
                                 Icon(Icons.AutoMirrored.Outlined.Sort, contentDescription = "节点排序")
                             }
-                            DropdownMenu(
+                            KiyoriPopupMenu(
                                 expanded = nodeSortMenuVisible,
                                 onDismissRequest = { nodeSortMenuVisible = false },
                             ) {
                                 NetworkProxyNodeSort.entries.forEach { option ->
-                                    DropdownMenuItem(
+                                    KiyoriMenuItem(
                                         text = { Text(option.label) },
                                         onClick = {
                                             nodeSort = option
                                             nodeSortMenuVisible = false
                                         },
-                                        trailingIcon = {
-                                            if (nodeSort == option) {
-                                                Icon(Icons.Default.Check, contentDescription = "当前排序")
-                                            }
-                                        },
+                                        selected = nodeSort == option,
                                     )
                                 }
                             }
@@ -615,11 +611,11 @@ private fun KiyoriNetworkProxySettingsPageContent(
                             ) {
                                 Icon(Icons.Outlined.MoreVert, contentDescription = "代理日志更多操作")
                             }
-                            DropdownMenu(
+                            KiyoriPopupMenu(
                                 expanded = logActionsMenuVisible,
                                 onDismissRequest = { logActionsMenuVisible = false },
                             ) {
-                                DropdownMenuItem(
+                                KiyoriMenuItem(
                                     text = { Text("导出全部日志") },
                                     leadingIcon = { Icon(Icons.Outlined.SaveAlt, contentDescription = null) },
                                     enabled = proxyLogs.isNotEmpty(),
@@ -631,7 +627,7 @@ private fun KiyoriNetworkProxySettingsPageContent(
                                         logExportLauncher.launch("kiyori-network-proxy-$timestamp.txt")
                                     },
                                 )
-                                DropdownMenuItem(
+                                KiyoriMenuItem(
                                     text = { Text(if (logStreamPaused) "恢复实时刷新" else "暂停实时刷新") },
                                     leadingIcon = {
                                         Icon(
@@ -650,7 +646,7 @@ private fun KiyoriNetworkProxySettingsPageContent(
                                         }
                                     },
                                 )
-                                DropdownMenuItem(
+                                KiyoriMenuItem(
                                     text = {
                                         Text(
                                             "清空全部日志",
@@ -1766,22 +1762,18 @@ private fun KiyoriNetworkProxySettingsPageContent(
                             Text(customRuleTypeLabel(customRuleType), modifier = Modifier.weight(1f))
                             Icon(Icons.Outlined.MoreVert, contentDescription = "选择规则类型")
                         }
-                        DropdownMenu(
+                        KiyoriPopupMenu(
                             expanded = customRuleTypeMenuVisible,
                             onDismissRequest = { customRuleTypeMenuVisible = false },
                         ) {
                             customRuleEditorTypes.forEach { type ->
-                                DropdownMenuItem(
+                                KiyoriMenuItem(
                                     text = { Text(customRuleTypeLabel(type)) },
                                     onClick = {
                                         customRuleType = type
                                         customRuleTypeMenuVisible = false
                                     },
-                                    trailingIcon = {
-                                        if (customRuleType == type) {
-                                            Icon(Icons.Default.Check, contentDescription = "当前类型")
-                                        }
-                                    },
+                                    selected = customRuleType == type,
                                 )
                             }
                         }

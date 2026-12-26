@@ -3,6 +3,7 @@ package com.kiyori.feature.browser
 import android.os.SystemClock
 import android.webkit.WebView
 import androidx.activity.compose.BackHandler
+import com.kiyori.ui.components.kiyoriPopupPanelSurface
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -326,19 +327,23 @@ private fun BrowserTranslationBar(
                 browserTranslationMenuOffset(windowSize, popupContentSize, barSize, bottom, center, gap)
         } }
         Popup(popupPositionProvider = position, onDismissRequest = onDismissMenu, properties = PopupProperties(focusable = true)) {
-            Surface(Modifier.width(172.dp).heightIn(max = minOf(260.dp, windowHeight * 0.34f)),
-                shape = KiyoriUiShapes.card, color = MaterialTheme.colorScheme.surface, shadowElevation = 6.dp,
-                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))) {
-                Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 4.dp)) {
+            CompositionLocalProvider(com.kiyori.design.theme.LocalLiquidGlassBackdrop provides null) {
+                Column(
+                    Modifier
+                        .width(184.dp)
+                        .heightIn(max = minOf(280.dp, windowHeight * 0.36f))
+                        .kiyoriPopupPanelSurface()
+                        .verticalScroll(rememberScrollState())
+                        .padding(6.dp),
+                ) {
                     val source = menu == BrowserTranslationLanguageMenu.SOURCE
                     val selected = if (source) config?.source else config?.target
                     browserTranslationLanguages.filterKeys { if (source) it != config?.target else it != "auto" && it != config?.source }.forEach { (code, title) ->
-                        Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).clickable { onSelect(source, code) }.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(if (code == "auto") "自动" else title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
-                                color = if (selected == code) accent.icon else MaterialTheme.colorScheme.onSurface)
-                            if (selected == code) Icon(Icons.Outlined.Check, "已选择", Modifier.size(18.dp), tint = accent.icon)
-                        }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                        com.kiyori.ui.components.KiyoriMenuItem(
+                            text = { Text(if (code == "auto") "自动" else title) },
+                            selected = selected == code,
+                            onClick = { onSelect(source, code) },
+                        )
                     }
                 }
             }

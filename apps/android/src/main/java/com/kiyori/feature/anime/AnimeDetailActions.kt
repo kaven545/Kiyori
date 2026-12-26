@@ -1,5 +1,7 @@
 package com.kiyori.feature.anime
 
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriPopupMenu
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -13,8 +15,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.Icon
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
@@ -38,18 +38,18 @@ import kotlinx.coroutines.withContext
     }
     Box {
         KiyoriTopBarIconButton({ expanded = true }) { Icon(Icons.Outlined.MoreVert,"番剧详情操作") }
-        DropdownMenu(expanded,{ expanded = false }) {
-        DropdownMenuItem(text = { Text("复制标题") },onClick = {
+        KiyoriPopupMenu(expanded,{ expanded = false }) {
+        KiyoriMenuItem(text = { Text("复制标题") },onClick = {
             expanded = false
             (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
                 .setPrimaryClip(ClipData.newPlainText("番剧标题",subject.name))
             notice("标题已复制")
         })
-        DropdownMenuItem(text = { Text("外部打开") },onClick = { run("打开 Bangumi 条目") {
+        KiyoriMenuItem(text = { Text("外部打开") },onClick = { run("打开 Bangumi 条目") {
             expanded = false
             context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://bangumi.tv/subject/${subject.id}")))
         } })
-        DropdownMenuItem(text = { Text("保存封面") },onClick = { run("准备番剧封面") {
+        KiyoriMenuItem(text = { Text("保存封面") },onClick = { run("准备番剧封面") {
             expanded = false
             val result = context.imageLoader.execute(ImageRequest.Builder(context).data(subject.cover).allowHardware(false).build())
             require(result is SuccessResult && result.drawable is BitmapDrawable) { "封面加载失败，请重试" }

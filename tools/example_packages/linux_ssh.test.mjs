@@ -161,6 +161,30 @@ test('UI prevents double submission, never retries an exception under another to
     assert.match(ui.state.get('output'), /response unknown/);
 });
 
+test('UI keeps acknowledged input final when capture fails', async () => {
+    const calls = [];
+    const ui = loadUi(async tool => {
+        calls.push(tool);
+        if (calls.length === 1) return { success: true };
+        return { success: false, error: 'unavailable' };
+    });
+    ui.render();
+    ui.state.set('tmuxCommand', 'pwd');
+    ui.state.set('tmuxTabs', [{ windowName: 'task1', label: 'task1' }]);
+    const send = () => findNode(ui.render(), n => n.props.text === '发送执行');
+    assert.equal(send().props.enabled, false);
+    await send().props.onClick();
+    assert.equal(calls.length, 0);
+    ui.state.set('selectedTmuxTab', 'task1');
+    assert.equal(send().props.enabled, true);
+    await send().props.onClick();
+    assert.equal(calls.length, 2);
+    assert.equal(ui.state.get('tmuxCommand'), '');
+    assert.match(ui.state.get('tmuxPreview'), /命令已发送/);
+    assert.match(ui.state.get('status'), /命令已发送/);
+    assert.equal(send().props.enabled, false);
+});
+
 test('UI refuses unsaved target edits before tool dispatch', async () => {
     const calls = [];
     const ui = loadUi(async (...args) => calls.push(args));
@@ -170,4 +194,7 @@ test('UI refuses unsaved target edits before tool dispatch', async () => {
     await findNode(ui.render(), n => n.props.text === '测试已保存的连接').props.onClick();
     assert.equal(calls.length, 0);
     assert.match(ui.state.get('output'), /先保存/);
+    findNode(ui.render(), n => n.props.text === '放弃修改').props.onClick();
+    assert.equal(ui.state.get('host'), 'example.test');
+    assert.equal(calls.length, 0);
 });

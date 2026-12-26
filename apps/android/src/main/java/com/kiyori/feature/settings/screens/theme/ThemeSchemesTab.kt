@@ -1,5 +1,7 @@
 package com.kiyori.feature.settings.screens.theme
 
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriPopupMenu
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -32,8 +34,6 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Style
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -757,31 +757,31 @@ private fun ThemeSchemeRow(
                         tint = colors.secondaryText,
                     )
                 }
-                DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                    DropdownMenuItem(
+                KiyoriPopupMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                    KiyoriMenuItem(
                         leadingIcon = { Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(18.dp)) },
                         text = { Text(stringResource(R.string.ki_theme_schemes_apply)) },
                         onClick = { menuExpanded = false; onApply() },
                     )
-                    DropdownMenuItem(
+                    KiyoriMenuItem(
                         leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp)) },
                         text = { Text(stringResource(R.string.ki_theme_schemes_export_json)) },
                         onClick = { menuExpanded = false; onCopyJson() },
                     )
-                    DropdownMenuItem(
+                    KiyoriMenuItem(
                         leadingIcon = { Icon(Icons.Outlined.BookmarkAdd, contentDescription = null, modifier = Modifier.size(18.dp)) },
                         text = { Text(stringResource(R.string.ki_theme_schemes_duplicate)) },
                         onClick = { menuExpanded = false; onDuplicate() },
                     )
                     if (onRename != null) {
-                        DropdownMenuItem(
+                        KiyoriMenuItem(
                             leadingIcon = { Icon(Icons.Outlined.DriveFileRenameOutline, contentDescription = null, modifier = Modifier.size(18.dp)) },
                             text = { Text(stringResource(R.string.ki_theme_schemes_rename)) },
                             onClick = { menuExpanded = false; onRename() },
                         )
                     }
                     if (onDelete != null) {
-                        DropdownMenuItem(
+                        KiyoriMenuItem(
                             leadingIcon = {
                                 Icon(
                                     Icons.Outlined.DeleteOutline,

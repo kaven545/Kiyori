@@ -212,8 +212,7 @@ internal fun WorkspaceOverview(
     main: @Composable ColumnScope.() -> Unit,
     related: @Composable ColumnScope.() -> Unit,
 ) {
-    val surfaces = kiyoriSurfaceColors()
-    Box(Modifier.fillMaxSize().background(surfaces.groupedPage)) {
+    Box(Modifier.fillMaxSize()) {
         BoxWithConstraints(
             Modifier.fillMaxSize().wrapContentWidth().widthIn(max = 1080.dp).fillMaxWidth(),
         ) {
@@ -276,105 +275,44 @@ internal fun WorkspaceSearch(query: String, label: Int, limit: Int = 80, change:
     )
 }
 
-/** 短标题等宽对齐，支持可选红/主色角标圆点。按实际字体量取最长项，窄窗和长译文自动切可滚动页签。 */
-@OptIn(ExperimentalMaterial3Api::class)
+/** 宽度不足时按最长标题扩展整条胶囊，并随页面切换保持选中项可见。 */
 @Composable
 internal fun <T> WorkspaceTabs(
     options: List<T>,
     selected: T,
     label: @Composable (T) -> String,
     badge: ((T) -> Boolean)? = null,
-    compact: Boolean = false,
-    showDivider: Boolean = true,
     select: (T) -> Unit,
 ) {
-    val titles = options.map { label(it) }
-    val index = options.indexOf(selected).coerceAtLeast(0)
-    val style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
-    val measurer = rememberTextMeasurer()
+    if (options.isEmpty()) return
+    val segments = options.map { it to label(it) }
     val density = LocalDensity.current
-    val horizontalPadding = if (compact) 6.dp else 12.dp
-    val textWidths =
-        remember(titles, style, measurer, density) {
-            with(density) {
-                val normal = style.copy(fontWeight = FontWeight.Normal)
-                titles.map { title ->
-                    val width =
-                        maxOf(
-                            measurer.measure(title, style, maxLines = 1).size.width,
-                            measurer.measure(title, normal, maxLines = 1).size.width,
-                        )
-                    width.toDp() + 4.dp
-                }
-            }
-        }
-    val colors = MaterialTheme.colorScheme
     val focus = LocalFocusManager.current
-    val tabs: @Composable () -> Unit = {
-        options.forEachIndexed { i, option ->
-            val hasDot = badge?.invoke(option) == true
-            Tab(
-                selected = i == index,
-                onClick = {
-                    if (i != index) {
-                        focus.clearFocus()
-                        select(option)
-                    }
-                },
-                selectedContentColor = colors.primary,
-                unselectedContentColor = colors.onSurfaceVariant,
-            ) {
-                Row(
-                    modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = horizontalPadding, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
-                ) {
-                    Text(
-                        text = titles[i],
-                        modifier = Modifier.width(textWidths[i]),
-                        textAlign = TextAlign.Center,
-                        style = style,
-                        fontWeight = if (i == index) FontWeight.SemiBold else FontWeight.Normal,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (hasDot) {
-                        Spacer(modifier = Modifier.width(3.dp))
-                        Box(
-                            modifier = Modifier.size(6.dp).clip(CircleShape).background(colors.primary),
-                        )
-                    }
-                }
-            }
-        }
+    val measurer = rememberTextMeasurer()
+    fun labelWidth(style: androidx.compose.ui.text.TextStyle) = with(density) {
+        val bold = style.copy(fontWeight = FontWeight.SemiBold)
+        segments.maxOf { measurer.measure(it.second, bold, maxLines = 1).size.width }.toDp()
     }
-    val dividerContent: @Composable () -> Unit = {
-        if (showDivider) {
-            HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.55f))
-        }
-    }
+    val motionReduced = com.kiyori.design.theme.rememberKiyoriReducedMotion()
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val minWidth = if (compact) 48.dp else 56.dp
-        val extraWidth = if (compact) 8.dp else 12.dp
-        val badgeAllowance = if (badge != null && options.any { badge(it) }) 10.dp else 0.dp
-        val widestTab = (textWidths.max() + horizontalPadding * 2 + extraWidth + badgeAllowance).coerceAtLeast(minWidth)
-        val forceScrollableForDenseFiveTabs =
-            options.size >= 5 && (maxWidth < 360.dp || density.fontScale >= 1.25f)
-        if (!forceScrollableForDenseFiveTabs && widestTab * options.size <= maxWidth) {
-            PrimaryTabRow(
-                selectedTabIndex = index,
-                containerColor = Color.Transparent,
-                divider = dividerContent,
-                tabs = tabs,
-            )
-        } else {
-            PrimaryScrollableTabRow(
-                selectedTabIndex = index,
-                edgePadding = if (compact) 6.dp else 8.dp,
-                minTabWidth = if (compact) 56.dp else 64.dp,
-                containerColor = Color.Transparent,
-                divider = dividerContent,
-                tabs = tabs,
+        val available = (maxWidth - 6.dp) / options.size
+        val compact = labelWidth(MaterialTheme.typography.labelLarge) + 12.dp > available
+        val minimum = if (compact) labelWidth(MaterialTheme.typography.labelMedium) + 8.dp else 48.dp
+        val slot = maxOf(available, minimum, 48.dp)
+        val viewport = maxWidth
+        val scroll = rememberScrollState()
+        val overflow = slot > available
+        val index = options.indexOf(selected).coerceAtLeast(0)
+        androidx.compose.runtime.LaunchedEffect(index, slot, viewport, density) {
+            val target = with(density) { (slot * (index + 0.5f) + 3.dp - viewport / 2).roundToPx() }.coerceAtLeast(0)
+            if (motionReduced) scroll.scrollTo(target) else scroll.animateScrollTo(target)
+        }
+        Box(if (overflow) Modifier.horizontalScroll(scroll) else Modifier.fillMaxWidth()) {
+            com.kiyori.ui.components.KiyoriSegmentedPill(
+                segments = segments, selected = selected, enabled = true, badge = badge, dragEnabled = !overflow,
+                glass = true, compactLabels = compact,
+                modifier = Modifier.width(slot * options.size + 6.dp),
+                onSelect = { focus.clearFocus(); select(it) },
             )
         }
     }

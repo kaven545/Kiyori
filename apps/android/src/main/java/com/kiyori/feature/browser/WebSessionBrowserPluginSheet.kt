@@ -1,5 +1,14 @@
 package com.kiyori.feature.browser
 
+import androidx.compose.runtime.saveable.SaveableStateHolder
+import androidx.compose.runtime.LaunchedEffect
+import com.kiyori.ui.components.KiyoriSegmentedPill
+import com.kiyori.ui.components.KiyoriGlassIconButton
+import com.kiyori.ui.components.KiyoriTopBarActionCapsule
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -13,7 +22,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -43,7 +51,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -58,10 +65,8 @@ import com.ai.assistance.operit.core.tools.defaultTool.websession.userscript.Use
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.design.theme.kiyoriMistBackdrop
 import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.resolveColors
-import com.kiyori.design.theme.resolveKiyoriIsDarkSurface
 import com.kiyori.runtime.browser.browser.BrowserPluginAction
 import com.kiyori.runtime.browser.browser.BrowserPluginAvailability
 import com.kiyori.runtime.browser.browser.BrowserPluginCenterFacade
@@ -86,6 +91,7 @@ private enum class BrowserPluginCenterTab {
 
 @Composable
 internal fun WebSessionBrowserPluginSheet(
+    pages: SaveableStateHolder,
     route: WebSessionBrowserPluginRoute,
     userscriptState: WebSessionUserscriptUiState,
     currentPageMenuCommands: List<UserscriptPageMenuCommand>,
@@ -118,76 +124,90 @@ internal fun WebSessionBrowserPluginSheet(
     onInvokeUserscriptMenu: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    when (route) {
-        WebSessionBrowserPluginRoute.Overview ->
-            BrowserPluginCenterOverview(
-                userscriptState = userscriptState,
-                currentPageMenuCommands = currentPageMenuCommands,
-                currentPageUrl = currentPageUrl,
-                cookieReaderEnabled = cookieReaderEnabled,
-                onOpenPlugin = onOpenPlugin,
-                onOpenPluginLibrarySource = onOpenPluginLibrarySource,
-                onOpenNewUserscriptEditor = onOpenNewUserscriptEditor,
-                onInstallUserscriptFromUrl = onInstallUserscriptFromUrl,
-                onImportUserscript = onImportUserscript,
-                onSetUserScriptsAllowed = onSetUserScriptsAllowed,
-                onSetCookieReaderEnabled = onSetCookieReaderEnabled,
-                modifier = modifier,
-            )
+    val pageKey = when (route) {
+        WebSessionBrowserPluginRoute.Overview -> "overview"
+        is WebSessionBrowserPluginRoute.Userscripts -> "scripts"
+        is WebSessionBrowserPluginRoute.UserscriptDetail -> "detail"
+        is WebSessionBrowserPluginRoute.UserscriptEditor -> return
+        WebSessionBrowserPluginRoute.CookieReader -> "cookies"
+    }
+    LaunchedEffect(pageKey) {
+        // 编辑器临时接管页面时保留来源状态，退回上级后释放已出栈页面。
+        if (route !is WebSessionBrowserPluginRoute.UserscriptDetail) pages.removeState("detail")
+        if (route == WebSessionBrowserPluginRoute.Overview) pages.removeState("scripts")
+    }
+    pages.SaveableStateProvider(pageKey) {
+        when (route) {
+            WebSessionBrowserPluginRoute.Overview ->
+                BrowserPluginCenterOverview(
+                    userscriptState = userscriptState,
+                    currentPageMenuCommands = currentPageMenuCommands,
+                    currentPageUrl = currentPageUrl,
+                    cookieReaderEnabled = cookieReaderEnabled,
+                    onOpenPlugin = onOpenPlugin,
+                    onOpenPluginLibrarySource = onOpenPluginLibrarySource,
+                    onOpenNewUserscriptEditor = onOpenNewUserscriptEditor,
+                    onInstallUserscriptFromUrl = onInstallUserscriptFromUrl,
+                    onImportUserscript = onImportUserscript,
+                    onSetUserScriptsAllowed = onSetUserScriptsAllowed,
+                    onSetCookieReaderEnabled = onSetCookieReaderEnabled,
+                    modifier = modifier,
+                )
 
-        is WebSessionBrowserPluginRoute.Userscripts ->
-            WebSessionUserscriptSheet(
-                state = userscriptState,
-                initialTab = route.initialTab,
-                initialSearchQuery = route.initialSearchQuery,
-                currentPageMenuCommands = currentPageMenuCommands,
-                onInstallFromUrl = onInstallUserscriptFromUrl,
-                onImportLocal = onImportUserscript,
-                onConfirmInstall = onConfirmUserscriptInstall,
-                onCancelInstall = onCancelUserscriptInstall,
-                onSetUserScriptsAllowed = onSetUserScriptsAllowed,
-                onSetScriptEnabled = onSetUserscriptEnabled,
-                onDeleteScript = onDeleteUserscript,
-                onCheckUpdate = onCheckUserscriptUpdate,
-                onCheckAllUpdates = onCheckAllUserscriptUpdates,
-                onApplyUpdate = onApplyUserscriptUpdate,
-                onApplyAllSafeUpdates = onApplyAllSafeUserscriptUpdates,
-                onSetScriptsEnabled = onSetUserscriptsEnabled,
-                onDeleteScripts = onDeleteUserscripts,
-                onOpenScriptDetail = onOpenUserscriptDetail,
-                onOpenNewEditor = onOpenNewUserscriptEditor,
-                onOpenExistingEditor = onOpenExistingUserscriptEditor,
-                onOpenDraftEditor = onOpenUserscriptDraftEditor,
-                onOpenPluginLibrarySource = onOpenPluginLibrarySource,
-                onInvokeMenuCommand = onInvokeUserscriptMenu,
-                onNavigateBack = onNavigateToOverview,
-                modifier = modifier,
-            )
+            is WebSessionBrowserPluginRoute.Userscripts ->
+                WebSessionUserscriptSheet(
+                    state = userscriptState,
+                    initialTab = route.initialTab,
+                    initialSearchQuery = route.initialSearchQuery,
+                    currentPageMenuCommands = currentPageMenuCommands,
+                    onInstallFromUrl = onInstallUserscriptFromUrl,
+                    onImportLocal = onImportUserscript,
+                    onConfirmInstall = onConfirmUserscriptInstall,
+                    onCancelInstall = onCancelUserscriptInstall,
+                    onSetUserScriptsAllowed = onSetUserScriptsAllowed,
+                    onSetScriptEnabled = onSetUserscriptEnabled,
+                    onDeleteScript = onDeleteUserscript,
+                    onCheckUpdate = onCheckUserscriptUpdate,
+                    onCheckAllUpdates = onCheckAllUserscriptUpdates,
+                    onApplyUpdate = onApplyUserscriptUpdate,
+                    onApplyAllSafeUpdates = onApplyAllSafeUserscriptUpdates,
+                    onSetScriptsEnabled = onSetUserscriptsEnabled,
+                    onDeleteScripts = onDeleteUserscripts,
+                    onOpenScriptDetail = onOpenUserscriptDetail,
+                    onOpenNewEditor = onOpenNewUserscriptEditor,
+                    onOpenExistingEditor = onOpenExistingUserscriptEditor,
+                    onOpenDraftEditor = onOpenUserscriptDraftEditor,
+                    onOpenPluginLibrarySource = onOpenPluginLibrarySource,
+                    onInvokeMenuCommand = onInvokeUserscriptMenu,
+                    onNavigateBack = onNavigateToOverview,
+                    modifier = modifier,
+                )
 
-        is WebSessionBrowserPluginRoute.UserscriptDetail ->
-            WebSessionUserscriptDetail(
-                scriptId = route.scriptId,
-                state = userscriptState,
-                onLoad = onLoadUserscriptDetail,
-                onNavigateBack = onNavigateToOverview,
-                onEdit = onOpenExistingUserscriptEditor,
-                onSetEnabled = onSetUserscriptEnabled,
-                onCheckUpdate = onCheckUserscriptUpdate,
-                onDelete = onDeleteUserscript,
-                modifier = modifier,
-            )
+            is WebSessionBrowserPluginRoute.UserscriptDetail ->
+                WebSessionUserscriptDetail(
+                    scriptId = route.scriptId,
+                    state = userscriptState,
+                    onLoad = onLoadUserscriptDetail,
+                    onNavigateBack = onNavigateToOverview,
+                    onEdit = onOpenExistingUserscriptEditor,
+                    onSetEnabled = onSetUserscriptEnabled,
+                    onCheckUpdate = onCheckUserscriptUpdate,
+                    onDelete = onDeleteUserscript,
+                    modifier = modifier,
+                )
 
-        is WebSessionBrowserPluginRoute.UserscriptEditor -> Unit
+            is WebSessionBrowserPluginRoute.UserscriptEditor -> Unit
 
-        WebSessionBrowserPluginRoute.CookieReader ->
-            WebSessionBrowserCookieSheet(
-                state = cookieState,
-                currentPageUrl = currentPageUrl,
-                cookieReaderEnabled = cookieReaderEnabled,
-                onRefresh = onRefreshCookies,
-                onNavigateBack = onNavigateToOverview,
-                modifier = modifier,
-            )
+            WebSessionBrowserPluginRoute.CookieReader ->
+                WebSessionBrowserCookieSheet(
+                    state = cookieState,
+                    currentPageUrl = currentPageUrl,
+                    cookieReaderEnabled = cookieReaderEnabled,
+                    onRefresh = onRefreshCookies,
+                    onNavigateBack = onNavigateToOverview,
+                    modifier = modifier,
+                )
+        }
     }
 }
 
@@ -265,9 +285,6 @@ private fun BrowserPluginCenterOverview(
             }
         }
     val mist = kiyoriMistBackdropColors()
-    val isDark = resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
-    val pluginAccent = WebSessionBrowserMenuTone.PLUGINS.resolveColors().icon
-
     KiyoriSheetBackHandler(enabled = normalizedQuery.isNotBlank()) {
         searchQuery = ""
     }
@@ -275,8 +292,7 @@ private fun BrowserPluginCenterOverview(
     Column(
         modifier =
             modifier
-                .fillMaxSize()
-                .kiyoriMistBackdrop(mist, glow = false),
+                .fillMaxSize(),
     ) {
         WebSessionDrawerHeader(
             title = stringResource(R.string.web_session_plugins),
@@ -305,61 +321,17 @@ private fun BrowserPluginCenterOverview(
                 tone = WebSessionBrowserMenuTone.PLUGINS,
             )
 
-            Surface(
-                modifier = Modifier.fillMaxWidth().height(40.dp),
-                shape = KiyoriUiShapes.pill,
-                color = if (isDark) mist.sunkenFill else Color(0xFFF0F3FA),
-                border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.pillHairline.copy(alpha = 0.72f)),
-                tonalElevation = 0.dp,
-                shadowElevation = 0.dp,
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxSize().padding(3.dp),
-                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val tabs = listOf(
-                        BrowserPluginCenterTab.CURRENT_PAGE to
-                            "${stringResource(R.string.web_session_plugins_tab_current_page)} (${currentPageProviders.size + currentExtensions.size})",
-                        BrowserPluginCenterTab.INSTALLED to
-                            "${stringResource(R.string.web_session_plugins_tab_installed)} (${installedPlugins.size + matchingExtensions.size})",
-                    )
-                    tabs.forEach { (tab, label) ->
-                        val active = selectedTab == tab
-                        Surface(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxSize()
-                                .clip(KiyoriUiShapes.pill)
-                                .clickable { selectedTab = tab },
-                            shape = KiyoriUiShapes.pill,
-                            color = if (active) {
-                                if (isDark) mist.cardFallbackFill else Color.White
-                            } else {
-                                Color.Transparent
-                            },
-                            border = if (active) {
-                                BorderStroke(KiyoriSurfaceTokens.outlineWidth, pluginAccent.copy(alpha = 0.22f))
-                            } else {
-                                null
-                            },
-                            tonalElevation = 0.dp,
-                            shadowElevation = 0.dp,
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                                    color = if (active) pluginAccent else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+            KiyoriSegmentedPill(
+                segments = listOf(
+                    BrowserPluginCenterTab.CURRENT_PAGE to
+                        (stringResource(R.string.web_session_plugins_tab_current_page) + " (" + (currentPageProviders.size + currentExtensions.size) + ")"),
+                    BrowserPluginCenterTab.INSTALLED to
+                        (stringResource(R.string.web_session_plugins_tab_installed) + " (" + (installedPlugins.size + matchingExtensions.size) + ")"),
+                ),
+                selected = selectedTab,
+                enabled = true,
+                onSelect = { selectedTab = it },
+            )
         }
 
         Column(
@@ -952,3 +924,28 @@ private fun pluginSubtitle(kind: BrowserPluginKind): String =
         BrowserPluginKind.COOKIE_READER ->
             stringResource(R.string.web_session_cookie_reader_subtitle)
     }
+
+/** 抽屉已持有安全区及晨雾背景，子页只绘制返回圆钮、标题和操作胶囊。 */
+@Composable
+internal fun BrowserExtensionBar(
+    title: String,
+    onBack: () -> Unit,
+    actions: @Composable RowScope.() -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        KiyoriGlassIconButton(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.back), onBack)
+        Text(
+            title,
+            modifier = Modifier.weight(1f).semantics { heading() },
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        KiyoriTopBarActionCapsule(content = actions)
+    }
+}

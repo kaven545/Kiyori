@@ -439,9 +439,9 @@ internal fun KiyoriFileManagementPage(
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
+                                    .then(if (fileHomeBackdrop != null) Modifier.layerBackdrop(fileHomeBackdrop) else Modifier)
                                     .background(MaterialTheme.colorScheme.background)
-                                    .kiyoriMistBackdrop(mistColors)
-                                    .then(if (fileHomeBackdrop != null) Modifier.layerBackdrop(fileHomeBackdrop) else Modifier),
+                                    .kiyoriMistBackdrop(mistColors),
                             ) {
                                 LazyColumn(
                                     state = homeListState,

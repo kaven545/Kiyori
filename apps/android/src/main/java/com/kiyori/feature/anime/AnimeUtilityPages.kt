@@ -1,5 +1,7 @@
 package com.kiyori.feature.anime
 
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriPopupMenu
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -233,31 +235,29 @@ private fun formatCatalogTimestamp(item: JSONObject): String {
                     var menu by remember { mutableStateOf(false) }
                     Box {
                         IconButton({ menu = true }) { Icon(Icons.Outlined.MoreHoriz,"操作",Modifier.size(20.dp)) }
-                        DropdownMenu(
+                        KiyoriPopupMenu(
                             menu,
                             { menu = false },
-                            shape = KiyoriUiShapes.card,
-                            containerColor = kiyoriSurfaceColors().popup,
                         ) {
-                            DropdownMenuItem(text = { Text("打开官网（内置浏览器）") }, onClick = { menu = false; onOpenSourceWeb(rule, rule.base) })
-                            DropdownMenuItem(text = { Text("编辑") },onClick = { menu = false; editKey = rule.key; edit = rule.json.toString(2) })
-                            DropdownMenuItem(text = { Text("测试") },onClick = { menu = false; testRule = rule; testItems = emptyList(); testReport = "" })
-                            DropdownMenuItem(text = { Text("更新") },onClick = { menu = false; run("更新 ${rule.name}") {
+                            KiyoriMenuItem(text = { Text("打开官网（内置浏览器）") }, onClick = { menu = false; onOpenSourceWeb(rule, rule.base) })
+                            KiyoriMenuItem(text = { Text("编辑") },onClick = { menu = false; editKey = rule.key; edit = rule.json.toString(2) })
+                            KiyoriMenuItem(text = { Text("测试") },onClick = { menu = false; testRule = rule; testItems = emptyList(); testReport = "" })
+                            KiyoriMenuItem(text = { Text("更新") },onClick = { menu = false; run("更新 ${rule.name}") {
                                 val catalogName = catalog.firstOrNull { it.optString("name").equals(rule.name, true) }?.optString("name")?.takeIf(String::isNotBlank) ?: rule.name
                                 if(!updateRule(rule, catalogName)) notice("远程规则版本不高于本地，已跳过更新")
                             } })
                             if (proxySnapshot.isRuleModeActive && rule.host.isNotBlank() && onSetHostProxy != null) {
-                                DropdownMenuItem(text = { Text("规则模式：走代理") }, onClick = { menu = false; onSetHostProxy(rule.host, com.kiyori.platform.network.KiyoriNetworkRuleMode.PROXY) })
-                                DropdownMenuItem(text = { Text("规则模式：直连") }, onClick = { menu = false; onSetHostProxy(rule.host, com.kiyori.platform.network.KiyoriNetworkRuleMode.DIRECT) })
-                                DropdownMenuItem(text = { Text("规则模式：跟随订阅") }, onClick = { menu = false; onSetHostProxy(rule.host, null) })
+                                KiyoriMenuItem(text = { Text("规则模式：走代理") }, onClick = { menu = false; onSetHostProxy(rule.host, com.kiyori.platform.network.KiyoriNetworkRuleMode.PROXY) })
+                                KiyoriMenuItem(text = { Text("规则模式：直连") }, onClick = { menu = false; onSetHostProxy(rule.host, com.kiyori.platform.network.KiyoriNetworkRuleMode.DIRECT) })
+                                KiyoriMenuItem(text = { Text("规则模式：跟随订阅") }, onClick = { menu = false; onSetHostProxy(rule.host, null) })
                             }
-                            DropdownMenuItem(text = { Text("复制分享链接") },onClick = {
+                            KiyoriMenuItem(text = { Text("复制分享链接") },onClick = {
                                 menu = false
                                 val share = "kazumi://" + Base64.getEncoder().encodeToString(rule.raw.toByteArray(Charsets.UTF_8))
                                 (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(rule.name,share))
                                 notice("规则分享链接已复制")
                             })
-                            for(delta in listOf(-1,1)) DropdownMenuItem(text = { Text(if(delta < 0) "上移" else "下移") },
+                            for(delta in listOf(-1,1)) KiyoriMenuItem(text = { Text(if(delta < 0) "上移" else "下移") },
                                 enabled = state.rules.indexOf(rule) + delta in state.rules.indices,onClick = { menu = false; run("调整规则顺序") {
                                     repo.update { s ->
                                         val list = s.rules.toMutableList(); val index = list.indexOfFirst { it.key == rule.key }; val target = index + delta
@@ -265,7 +265,7 @@ private fun formatCatalogTimestamp(item: JSONObject): String {
                                         s.copy(rules = list)
                                     }
                                 } })
-                            DropdownMenuItem(text = { Text("移除") },onClick = { menu = false; remove = rule })
+                            KiyoriMenuItem(text = { Text("移除") },onClick = { menu = false; remove = rule })
                         }
                     }
                     }

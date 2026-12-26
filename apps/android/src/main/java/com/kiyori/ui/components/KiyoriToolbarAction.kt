@@ -1,6 +1,13 @@
 package com.kiyori.ui.components
 
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.Alignment
+import androidx.compose.animation.animateColorAsState
+import com.kiyori.design.theme.KiyoriMotion
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -67,6 +74,13 @@ internal fun KiyoriToolbarAction(
         else -> defaultInk
     }
     val busyDescription = stringResource(R.string.processing)
+    val compact = LocalKiyoriCompactTopBar.current
+    val selection = animateColorAsState(
+        if (compact && selected && showSelectionBackground) MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)
+        else Color.Transparent,
+        animationSpec = KiyoriMotion.fastEffectsSpec(rememberKiyoriReducedMotion()),
+        label = "toolbarSelection",
+    )
     TooltipBox(
         positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
         tooltip = { PlainTooltip { Text(label) } },
@@ -80,15 +94,19 @@ internal fun KiyoriToolbarAction(
                 if (loading) stateDescription = busyDescription
             },
             colors = IconButtonDefaults.iconButtonColors(
-                containerColor = if (selected && showSelectionBackground) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent,
+                containerColor = if (!compact && selected && showSelectionBackground) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent,
                 contentColor = ink,
                 disabledContentColor = ink.copy(alpha = 0.38f),
             ),
         ) {
-            BadgedBox(badge = { if (badge) Badge() }) {
-                // 进行中的动作必须给出可见反馈：只禁用按钮会让人以为点击没有生效。
-                if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = ink)
-                else Icon(icon, contentDescription = label, modifier = Modifier.size(iconSize))
+            Box(
+                if (compact) Modifier.size(34.dp).background(selection.value, CircleShape) else Modifier,
+                contentAlignment = Alignment.Center,
+            ) {
+                BadgedBox(badge = { if (badge) Badge() }) {
+                    if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = ink)
+                    else Icon(icon, contentDescription = label, modifier = Modifier.size(iconSize))
+                }
             }
         }
     }

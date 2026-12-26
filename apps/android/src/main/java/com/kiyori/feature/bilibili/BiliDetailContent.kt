@@ -1,5 +1,7 @@
 package com.kiyori.feature.bilibili
 
+import com.kiyori.ui.components.KiyoriExposedDropdownMenu
+
 import android.content.ClipData
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -354,8 +356,8 @@ private fun <T> BiliChoice(label: String, values: List<T>, selected: T?, text: (
                 Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        ExposedDropdownMenu(expanded, { expanded = false }, modifier = Modifier.heightIn(max = 360.dp)) {
-            values.forEach { value -> DropdownMenuItem(text = { Text(text(value)) }, onClick = { expanded = false; choose(value) }) }
+        KiyoriExposedDropdownMenu(expanded, { expanded = false }, modifier = Modifier.heightIn(max = 360.dp)) {
+            values.forEach { value -> com.kiyori.ui.components.KiyoriMenuItem(text = { Text(text(value)) }, onClick = { expanded = false; choose(value) }) }
         }
     }
 }

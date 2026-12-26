@@ -493,7 +493,7 @@ class ChatHistoryDelegate(
         chatId: String,
         query: String = "",
     ): List<ChatMessageLocatorPreview> =
-        chatHistoryManager.loadChatMessageLocatorPreviews(chatId, query)
+        chatHistoryManager.loadVisibleLocatorPreviews(chatId, query)
 
     suspend fun hasUserMessage(chatId: String): Boolean = chatHistoryManager.hasUserMessage(chatId)
 

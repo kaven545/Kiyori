@@ -161,4 +161,12 @@
     <string name="kiyori_gen_log_row_collapse">收起</string>
     <string name="kiyori_gen_log_row_expand">展开全文（%1$d 字符）</string>
     <string name="kiyori_gen_log_row_copy">复制此条日志</string>
+    <string name="kiyori_canvas_view">画布视野</string>
+    <string name="kiyori_canvas_locked">画布视野，部分操作已锁定</string>
+    <string name="kiyori_canvas_zoom">锁定缩放</string>
+    <string name="kiyori_canvas_pan">锁定平移</string>
+    <string name="kiyori_canvas_unlock">解锁后可适应全图</string>
+    <string name="kiyori_canvas_fit">适应全图</string>
+    <string name="kiyori_canvas_selection">聚焦所选节点</string>
+    <string name="kiyori_canvas_focus">聚焦 %1$d · %2$s</string>
 </resources>

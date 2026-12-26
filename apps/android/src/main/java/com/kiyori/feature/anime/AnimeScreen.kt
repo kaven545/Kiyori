@@ -1,5 +1,7 @@
 package com.kiyori.feature.anime
 
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriPopupMenu
 import com.kiyori.platform.logging.KiyoriLogger
 import com.kiyori.ui.components.KiyoriAlertDialog
 
@@ -50,7 +52,6 @@ import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriMistBackdrop
 import com.kiyori.design.theme.kiyoriMistBackdropColors
-import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.ui.components.*
 import com.kiyori.ui.components.LocalIsCurrentScreen
@@ -490,9 +491,9 @@ internal fun AnimeScreen(offlinePreview: Boolean = false,networkOverride: AnimeN
     Box(
         Modifier
             .fillMaxSize()
+            .then(if (animeBgBackdrop != null) Modifier.layerBackdrop(animeBgBackdrop) else Modifier)
             .background(MaterialTheme.colorScheme.background)
-            .kiyoriMistBackdrop(mist)
-            .then(if (animeBgBackdrop != null) Modifier.layerBackdrop(animeBgBackdrop) else Modifier),
+            .kiyoriMistBackdrop(mist),
     )
     CompositionLocalProvider(com.kiyori.design.theme.LocalLiquidGlassBackdrop provides animeBgBackdrop) {
     Scaffold(
@@ -854,8 +855,8 @@ private val animeBottomTabs: List<KiyoriMediaBottomTab<AnimeTab>> = AnimeTab.ent
     var expanded by remember { mutableStateOf(false) }
     Box {
         TextButton({ expanded = true }, shape = KiyoriUiShapes.control, contentPadding = PaddingValues(horizontal = 8.dp,vertical = 2.dp)) { Text(value,style = MaterialTheme.typography.labelLarge); Icon(Icons.Outlined.ArrowDropDown,"选择$value",Modifier.size(18.dp)) }
-        DropdownMenu(expanded,{ expanded = false }, shape = KiyoriUiShapes.card, containerColor = kiyoriSurfaceColors().popup) { values.forEach { item -> DropdownMenuItem(text = { Text(item) },
-            onClick = { expanded = false; onSelect(item) },trailingIcon = { if(value == item) Icon(Icons.Outlined.Check,"已选择") }) } }
+        KiyoriPopupMenu(expanded,{ expanded = false }) { values.forEach { item -> KiyoriMenuItem(text = { Text(item) },
+            onClick = { expanded = false; onSelect(item) },selected = value == item) } }
     }
 }
 @Composable internal fun AnimeMessage(text: String,onDismiss: (() -> Unit)? = null) {

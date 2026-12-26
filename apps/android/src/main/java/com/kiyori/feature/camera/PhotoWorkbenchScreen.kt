@@ -196,6 +196,29 @@ internal fun PhotoWorkbenchScreen(vm: PhotoWorkbenchViewModel, onClose: () -> Un
             )
             showingResult -> PhotoQuestionResultPage(vm, busy, onBack = ::backFromResult, onClose = ::close, onShowAnswer = { results = true },
                 onNext = { if (vm.floating) onClose() else vm.newImage() })
+            vm.tool == PhotoTool.COUNT -> com.kiyori.feature.scanner.KiyoriCodeScannerPage(
+                session = vm.scannerSession,
+                permission = permission,
+                permissionAsked = permissionAsked,
+                onRequestPermission = { permissionLauncher.launch(Manifest.permission.CAMERA) },
+                onOpenSettings = ::openAppSettings,
+                onClose = ::close,
+                title = { PhotoScannerTitle(::close) },
+                modes = {
+                    PhotoScannerModes(
+                        onToolSelected = { if (!busy) vm.selectTool(it) },
+                        onUnavailable = { feedback.show("「$it」功能暂未开放") },
+                    )
+                },
+                onOpenBrowser = { url ->
+                    val target = Intent(context, com.ai.assistance.operit.ui.main.MainActivity::class.java)
+                        .setAction(Intent.ACTION_VIEW)
+                        .setData(Uri.parse(url))
+                        .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    context.startActivity(target)
+                    onClose()
+                },
+            )
             else -> PhotoCameraScreen(
                 tool = vm.tool, onToolSelected = { if (!busy) vm.selectTool(it) }, onClose = ::close,
                 onAction = { action ->
@@ -409,7 +432,7 @@ private fun PhotoDrawer(
 ) {
     KiyoriModalBottomDrawer(onDismissRequest = onDismiss) { _ ->
         KiyoriAccentTheme {
-            Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.fillMaxSize()) {
                 WebSessionDrawerHeader(title = title, leadingIcon = icon, tone = tone, countText = countText, keepActionsWithTitle = true, actions = actions)
                 content()
             }

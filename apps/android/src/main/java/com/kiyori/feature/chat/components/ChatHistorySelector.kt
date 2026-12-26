@@ -1,5 +1,7 @@
 package com.kiyori.feature.chat.components
 
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriPopupMenu
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -56,8 +58,6 @@ import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
@@ -1665,14 +1665,16 @@ internal fun ChatHistorySelector(
                                                     indication = null
                                             ) { bindingMenuExpanded = !bindingMenuExpanded }
                             )
-                            DropdownMenu(
+                            KiyoriPopupMenu(
                                     expanded = bindingMenuExpanded,
                                     onDismissRequest = { bindingMenuExpanded = false },
                                     modifier = if (bindingMenuWidth > 0.dp) Modifier.width(bindingMenuWidth) else Modifier
                             ) {
                                 bindingOptions.forEach { option ->
-                                    DropdownMenuItem(
+                                    KiyoriMenuItem(
                                             text = { Text(option.label) },
+                                            selected = selectedCharacterCardName == option.characterCardName &&
+                                                selectedCharacterGroupId == option.characterGroupId,
                                             onClick = {
                                                 selectedCharacterCardName = option.characterCardName
                                                 selectedCharacterGroupId = option.characterGroupId

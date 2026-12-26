@@ -26,9 +26,28 @@ def adapt_values(path: Path, text: str) -> str:
         # Paths describe existing user files and must remain truthful; legal model notices
         # retain their original terms. Only current-product prose changes its subject.
         text = re.sub(r'(?<!Download/)(?<!Movies/)Nightmare(?: Mobile)?', "Kiyori", text)
+        if path.parent.name == "values" and 'name="view_nodes"' in text:
+            for before, after in (
+                ('name="view_nodes">Default', 'name="view_nodes">Quick'),
+                ('name="view_graph">Advanced', 'name="view_graph">Graph'),
+                ('name="agent_title">Chat', 'name="agent_title">AI chat'),
+                ("Default shows one step", "Quick shows one step"),
+                ("Advanced shows the whole flow", "Graph shows the whole flow"),
+                ("Open on Default", "Open on Quick"), ("Open on Advanced", "Open on Graph"),
+                ("The view button offers Default and Advanced only", "Show only Quick and Graph"),
+            ):
+                text = once(text, before, after)
+            text = text.replace("Default view top to bottom", "Quick view top to bottom").replace(
+                "how the Default view lays out", "how the Quick view lays out")
         if path.parent.name == "values-zh":
+            text = once(text, "视图按钮只提供默认和高级", "仅显示快捷生成和工作流")
             text = once(text, '<string name="crash_title">上次运行时发生了错误</string>',
                         '<string name="crash_title">图片生成上次异常退出</string>')
+            text = once(text, '<string name="view_nodes">默认</string>', '<string name="view_nodes">快捷生成</string>')
+            text = once(text, '<string name="view_graph">高级</string>', '<string name="view_graph">工作流</string>')
+            text = once(text, '<string name="agent_title">对话</string>', '<string name="agent_title">AI 对话</string>')
+            text = text.replace("默认视图", "快捷生成").replace("高级视图", "工作流视图")
+            text = once(text, "快捷生成一次显示一步", "初次使用推荐快捷生成。一次显示一步")
             text = once(text, '<string name="nav_flows">流程</string>',
                         '<string name="nav_flows">工作流</string>')
             text = once(text, '<string name="nav_results">结果</string>',
@@ -764,7 +783,35 @@ def adapt_workspace_navigation(path: Path, text: str) -> str:
         }}
 """ + text[end:]
         text = once(text, '.padding(start = 4.dp, end = 8.dp, top = if (sideways) 0.dp else 4.dp, bottom = if (sideways) 0.dp else 8.dp)', '.padding(bottom = if (logSelected) 0.dp else 4.dp)')
-        text = once(text, 'if (mainView.isCanvas) Row(', 'if (mainView.isCanvas && !logSelected) Row(')
+        text = once(text, '        ViewSwitch(picked, go, hideChat)\n', '')
+        text = once(text, 'if (mainView.isCanvas) Row(', '''if (mainView.isCanvas && !logSelected) ViewSwitch(picked, go, hideChat)
+        if (mainView.isCanvas && !logSelected) Row(''')
+        text = once(text, "        if (mainView.isCanvas) RunBar(", """        if (graphShown && logContent == null) {
+            com.abrah.nightmare.embedded.CanvasViewMenu(
+                state, types, Modifier.align(Alignment.BottomEnd).padding(bottom = bottomPad + 6.dp, end = 12.dp),
+                onFrame = { id -> onEdit { s ->
+                    s.framedIn(types, canvasSize.width.toFloat(), canvasSize.height.toFloat(), chrome.density,
+                        topBarPx.toFloat(), runBarPx.toFloat(), focus = id)
+                } },
+                onZoomLock = { onEdit { s -> s.toggleZoomLock() } },
+                onPanLock = { onEdit { s -> s.togglePanLock() } },
+            )
+        }
+        if (mainView.isCanvas) RunBar(""")
+        for action, toggle in (("Zoom", "toggleZoomLock"), ("Pan", "togglePanLock")):
+            text = once(text, f"            onToggle{action}Lock = {{ onEdit {{ s -> s.{toggle}() }} }},\n", "")
+            text = once(text, f"    onToggle{action}Lock: () -> Unit,\n", "")
+        start = text.index("            // ⭐ Folded, the run's time takes")
+        end = text.index("            // ⭐ The chevron, at the row's end", start)
+        text = text[:start] + """                if (folded && !runLog.idle) {
+                    Text(formatMs(rememberRunElapsed(runLog)), style = MeasureTextStyle,
+                        fontSize = MaterialTheme.typography.labelSmall.fontSize)
+                }
+            }
+""" + text[end:]
+        start = text.index("/** Which lock a padlock glyph stands for.")
+        end = text.index("/**\n * What the run bar becomes", start)
+        text = text[:start] + text[end:]
         # Preserve the canvas identity and execution owner. Surface blocks sibling hit testing.
         # Consuming Final-pass events here would cancel the children's clicks and scrolling.
         end = text.index('\n}\n\n/**\n * ⭐⭐⭐ The shell')
@@ -784,6 +831,17 @@ def adapt_workspace_navigation(path: Path, text: str) -> str:
 def adapt_refinements(path: Path, text: str) -> str:
     """Quick controls, pinned filters and saved-flow management over the same owners."""
     name = path.name
+    if name == "CanvasState.kt":
+        text = once(text, "topPx: Float = 0f, bottomPx: Float = 0f,", "topPx: Float = 0f, bottomPx: Float = 0f, focus: String? = null,")
+        text = once(text, "val b = boxes(types)", "val b = boxes(types).filter { focus == null || it.id == focus }")
+        text = once(text, "framePending = true,", "framePending = view == null,")
+    elif name == "CanvasModel.kt":
+        text = once(text, "if (n.primary == node.id) n.primary else n.primary.localizedTitle(context),", """when {
+            node.id == "prompt" && node.type.endsWith(".clip_encode") -> context.getString(com.abrah.nightmare.R.string.palette_node_prompt)
+            node.id == "output" && node.type.nodeLabel == "output" -> context.getString(com.abrah.nightmare.R.string.palette_node_output)
+            n.primary == node.id -> n.primary
+            else -> n.primary.localizedTitle(context)
+        },""")
     chrome = "com.abrah.nightmare.embedded.ImageGenerationDesign.requireChrome()"
     if name == "MainActivity.kt":
         text = once(text, "            modelLabel = vm.modelLabel,", """            modelLabel = vm.modelLabel,

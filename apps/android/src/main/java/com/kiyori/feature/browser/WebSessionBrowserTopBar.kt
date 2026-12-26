@@ -3,14 +3,18 @@ package com.kiyori.feature.browser
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
+import androidx.compose.ui.graphics.TransformOrigin
+import com.kiyori.ui.components.kiyoriPopupPanelSurface
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -33,6 +37,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
@@ -77,7 +82,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import com.kiyori.design.theme.kiyoriMistBackdrop
+import com.kiyori.design.theme.LocalLiquidGlassBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -94,6 +101,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -178,7 +186,6 @@ internal fun WebSessionBrowserTopBar(
         animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
         label = "browserLoadProgress",
     )
-    // Surface 本身贴顶全宽绘制，安全区与刘海避让放在内部，避免状态栏背后出现底色断层。
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = mistColors.chromeFallbackFill,
@@ -186,17 +193,8 @@ internal fun WebSessionBrowserTopBar(
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .windowInsetsPadding(
-                            WindowInsets.safeDrawing.only(
-                                WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
-                            ),
-                        ),
-            ) {
+        BrowserChromeLayer(Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth()) {
                 Row(
                     modifier =
                         Modifier
@@ -218,7 +216,7 @@ internal fun WebSessionBrowserTopBar(
                         if (isIncognito) {
                             incognitoColors.container.copy(alpha = 0.28f)
                         } else {
-                            mistColors.sunkenFill
+                            mistColors.chromeFill
                         }
                     val addressBarBorder =
                         if (isIncognito) {
@@ -232,14 +230,14 @@ internal fun WebSessionBrowserTopBar(
                                 .weight(1f)
                                 .height(WEB_SESSION_BROWSER_TOP_SEARCH_HEIGHT_DP.dp)
                                 .kiyoriPressScale(addressBarInteraction)
-                                .clip(KiyoriUiShapes.field)
+                                .clip(KiyoriUiShapes.pill)
                                 .clickable(
                                     interactionSource = addressBarInteraction,
                                     indication = ripple(),
                                     role = Role.Button,
                                     onClick = onOpenSearch,
                                 ),
-                        shape = KiyoriUiShapes.field,
+                        shape = KiyoriUiShapes.pill,
                         color = addressBarFill,
                         border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, addressBarBorder),
                     ) {
@@ -582,6 +580,28 @@ private fun WebSessionQuickSearchEngineChip(
     }
 }
 
+/** 两种地址栏共享同一安全区。采样源只绘制原生晨雾背景，隔离网页、文字与浮动操作。 */
+@Composable
+private fun BrowserChromeLayer(modifier: Modifier, content: @Composable BoxScope.() -> Unit) {
+    val mist = kiyoriMistBackdropColors()
+    val backdrop = if (com.kiyori.design.theme.rememberShouldRenderRealtimeLiquidGlass())
+        com.kiyori.design.theme.rememberKiyoriSolidLayerBackdrop() else null
+    Box(modifier) {
+        Box(Modifier.matchParentSize()
+            .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
+            .background(MaterialTheme.colorScheme.background)
+            .kiyoriMistBackdrop(mist, glow = false))
+        CompositionLocalProvider(LocalLiquidGlassBackdrop provides backdrop) {
+            Box(
+                Modifier.fillMaxWidth().windowInsetsPadding(
+                    WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+                ),
+                content = content,
+            )
+        }
+    }
+}
+
 @Composable
 private fun BrowserChromeIconButton(
     icon: ImageVector,
@@ -592,33 +612,11 @@ private fun BrowserChromeIconButton(
     actionSizeDp: Int = WEB_SESSION_BROWSER_TOP_ACTION_SIZE_DP,
     iconSizeDp: Int = KiyoriSearchGeometry.icon,
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-
-    Box(
-        modifier = modifier
-            .size(actionSizeDp.dp)
-            .kiyoriPressScale(interactionSource, enabled = enabled)
-            .clip(KiyoriUiShapes.control)
-            .alpha(if (enabled) 1f else 0.38f)
-            .clickable(
-                enabled = enabled,
-                interactionSource = interactionSource,
-                indication = ripple(bounded = true),
-                role = Role.Button,
-                onClick = onClick,
-            )
-            .semantics {
-                this.contentDescription = contentDescription
-                role = Role.Button
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            modifier = Modifier.size(iconSizeDp.dp),
-        )
-    }
+    com.kiyori.ui.components.KiyoriGlassIconButton(
+        icon = icon, contentDescription = contentDescription, onClick = onClick,
+        modifier = modifier.size(actionSizeDp.coerceAtLeast(48).dp),
+        enabled = enabled, iconSize = iconSizeDp.dp,
+    )
 }
 
 @Composable
@@ -757,16 +755,7 @@ internal fun WebSessionBrowserSearchScreen(
         color = MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onBackground,
     ) {
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .windowInsetsPadding(
-                        WindowInsets.safeDrawing.only(
-                            WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
-                        ),
-                    ),
-        ) {
+        BrowserChromeLayer(Modifier.fillMaxSize()) {
             Column(modifier = Modifier.fillMaxSize()) {
                 Row(
                     modifier =
@@ -805,8 +794,8 @@ internal fun WebSessionBrowserSearchScreen(
                                 .heightIn(
                                     min = inputMinHeight,
                                 ),
-                        shape = KiyoriUiShapes.field,
-                        color = mistColors.sunkenFill,
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
+                        color = mistColors.chromeFill,
                         border = BorderStroke(
                             KiyoriSurfaceTokens.outlineWidth,
                             MaterialTheme.colorScheme.primary.copy(alpha = 0.42f),
@@ -908,15 +897,11 @@ internal fun WebSessionBrowserSearchScreen(
                                 },
                             )
                             if (draft.isNotBlank()) {
-                                BrowserChromeIconButton(
-                                    icon = Icons.Outlined.Close,
-                                    contentDescription =
-                                        stringResource(R.string.web_session_clear_search),
-                                    onClick = { onDraftChange("") },
-                                    enabled = !savingHistory,
-                                    actionSizeDp = KiyoriSearchGeometry.trailingAction,
-                                    iconSizeDp = 18,
-                                )
+                                androidx.compose.material3.IconButton(
+                                    onClick = { onDraftChange("") }, enabled = !savingHistory,
+                                ) {
+                                    Icon(Icons.Outlined.Close, stringResource(R.string.web_session_clear_search), Modifier.size(18.dp))
+                                }
                             }
                         }
                     }
@@ -1003,28 +988,31 @@ internal fun WebSessionBrowserSearchScreen(
                         .fillMaxWidth()
                         .padding(
                             start = 10.dp,
-                            top = searchHeaderHeight,
+                            top = searchHeaderHeight + 4.dp,
                             end = 10.dp,
                         )
+                        .imePadding()
                         .zIndex(2f),
                 enter =
-                    fadeIn(animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion)) +
-                        slideInVertically(
-                            animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
-                            initialOffsetY = { height -> -height / 10 },
-                        ),
-                exit =
-                    fadeOut(animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion)) +
-                        slideOutVertically(
-                            animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
-                            targetOffsetY = { height -> -height / 12 },
-                        ),
+                    if (reducedMotion) {
+                        EnterTransition.None
+                    } else {
+                        fadeIn(tween(140)) +
+                            scaleIn(
+                                tween(140),
+                                initialScale = 0.94f,
+                                transformOrigin = TransformOrigin(0.5f, 0f),
+                            )
+                    },
+                exit = if (reducedMotion) ExitTransition.None else fadeOut(tween(90)),
             ) {
                 SearchEnginePanel(
                     currentEngine = searchEngine,
                     onSelect = {
                         onEnginePanelVisibleChange(false)
                         onSelectEngine(it)
+                        focusRequester.requestFocus()
+                        keyboardController?.show()
                     },
                 )
             }
@@ -1072,17 +1060,18 @@ private fun SearchEnginePanel(
     currentEngine: WebSessionSearchEngine,
     onSelect: (WebSessionSearchEngine) -> Unit,
 ) {
-    val mistColors = kiyoriMistBackdropColors()
     val blueColors = KiyoriSemanticTone.BLUE.resolveColors()
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = KiyoriUiShapes.card,
-        color = mistColors.sheetFallbackFill,
-        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mistColors.sheetHairline),
-        shadowElevation = 4.dp,
+    Box(
+        modifier = Modifier.fillMaxWidth().kiyoriPopupPanelSurface(),
     ) {
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val columns = when {
+            maxWidth.value / LocalDensity.current.fontScale < 185f -> 1
+            maxWidth.value / LocalDensity.current.fontScale < 355f -> 2
+            else -> 3
+        }
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 9.dp),
+            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 9.dp),
             verticalArrangement = Arrangement.spacedBy(7.dp),
         ) {
             Text(
@@ -1092,7 +1081,7 @@ private fun SearchEnginePanel(
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(horizontal = 2.dp),
             )
-            WebSessionSearchEngine.entries.chunked(3).forEach { row ->
+            WebSessionSearchEngine.entries.chunked(columns).forEach { row ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(7.dp),
@@ -1106,6 +1095,7 @@ private fun SearchEnginePanel(
                                     .weight(1f)
                                     .heightIn(min = maxOf(48, WEB_SESSION_SEARCH_SCREEN_ENGINE_CARD_HEIGHT_DP).dp)
                                     .kiyoriPressScale(cardInteraction)
+                                    .semantics { this.selected = selected }
                                     .clip(KiyoriUiShapes.field)
                                     .clickable(
                                         interactionSource = cardInteraction,
@@ -1118,17 +1108,10 @@ private fun SearchEnginePanel(
                                 if (selected) {
                                     blueColors.container
                                 } else {
-                                    mistColors.cardFill
+                                    androidx.compose.ui.graphics.Color.Transparent
                                 },
-                            border =
-                                BorderStroke(
-                                    KiyoriSurfaceTokens.outlineWidth,
-                                    if (selected) {
-                                        blueColors.icon.copy(alpha = 0.34f)
-                                    } else {
-                                        mistColors.cardHairline
-                                    },
-                                ),
+                            border = if (selected) BorderStroke(KiyoriSurfaceTokens.outlineWidth,
+                                blueColors.icon.copy(alpha = 0.32f)) else null,
                         ) {
                             Row(
                                 modifier =
@@ -1158,14 +1141,16 @@ private fun SearchEnginePanel(
                                             FontWeight.Medium
                                         },
                                     color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f),
                                 )
+                                if (selected) Icon(Icons.Filled.Check, null, Modifier.size(16.dp), tint = blueColors.icon)
                             }
                         }
                     }
-                    repeat(3 - row.size) { Spacer(modifier = Modifier.weight(1f)) }
+                    repeat(columns - row.size) { Spacer(modifier = Modifier.weight(1f)) }
+                }
                 }
             }
         }

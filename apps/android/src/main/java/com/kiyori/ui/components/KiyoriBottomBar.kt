@@ -455,7 +455,7 @@ private fun KiyoriFloatingCapsuleSurface(
 }
 
 @Composable
-private fun KiyoriFloatingGlassChrome(
+internal fun KiyoriFloatingGlassChrome(
     modifier: Modifier,
     content: @Composable () -> Unit,
 ) {
@@ -577,9 +577,9 @@ internal fun KiyoriSafeFloatingBottomBar(
             Box(
                 modifier = Modifier
                     .matchParentSize()
+                    .then(if (barBackdrop != null) Modifier.layerBackdrop(barBackdrop) else Modifier)
                     .background(MaterialTheme.colorScheme.background)
-                    .kiyoriMistBackdrop(mistColors, glow = false)
-                    .then(if (barBackdrop != null) Modifier.layerBackdrop(barBackdrop) else Modifier),
+                    .kiyoriMistBackdrop(mistColors, glow = false),
             ) {
                 if (showTopHairline) {
                     Box(

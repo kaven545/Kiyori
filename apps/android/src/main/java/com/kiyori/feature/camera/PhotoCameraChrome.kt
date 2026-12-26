@@ -405,6 +405,21 @@ internal fun PhotoCameraScreen(
 }
 
 @Composable
+internal fun PhotoScannerTitle(onClose: () -> Unit) = PhotoTitleBar(PhotoTool.COUNT, onClose)
+
+@Composable
+internal fun PhotoScannerModes(onToolSelected: (PhotoTool) -> Unit, onUnavailable: (String) -> Unit) {
+    val tool = PhotoTool.COUNT
+    val spec = tool.spec
+    PhotoChipRow(spec.chips, spec.chipDefault, { index ->
+        if (index != spec.chipDefault) onUnavailable(spec.chips[index].label)
+    }, Modifier)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        PhotoModeTabs(tool, onToolSelected, Modifier, maxWidth)
+    }
+}
+
+@Composable
 private fun PhotoTitleBar(tool: PhotoTool, onClose: () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth().statusBarsPadding().height(82.dp)) {
         val scale = maxWidth / PhotoTokens.REFERENCE_WIDTH

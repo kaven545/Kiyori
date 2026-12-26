@@ -266,9 +266,9 @@ fun UnifiedMarketScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .then(if (marketBgBackdrop != null) Modifier.layerBackdrop(marketBgBackdrop) else Modifier)
                     .background(MaterialTheme.colorScheme.background)
-                    .kiyoriMistBackdrop(mist)
-                    .then(if (marketBgBackdrop != null) Modifier.layerBackdrop(marketBgBackdrop) else Modifier),
+                    .kiyoriMistBackdrop(mist),
             )
             androidx.compose.runtime.CompositionLocalProvider(
                 com.kiyori.design.theme.LocalLiquidGlassBackdrop provides marketBgBackdrop,

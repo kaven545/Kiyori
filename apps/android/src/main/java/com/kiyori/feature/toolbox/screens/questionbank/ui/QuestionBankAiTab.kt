@@ -1,28 +1,10 @@
 package com.kiyori.feature.toolbox.screens.questionbank.ui
 
+import com.kiyori.app.ai.navigation.LocalChatTopBar
 import android.os.Build
 import androidx.annotation.RequiresApi
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -31,16 +13,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.ai.assistance.operit.R
 import com.kiyori.app.ai.components.LocalKiyoriAiDrawerOpen
 import com.kiyori.app.ai.components.LocalKiyoriAiHostSystemBackEnabled
 import com.kiyori.app.ai.components.LocalKiyoriOpenAiDrawer
@@ -49,12 +23,8 @@ import com.kiyori.app.ai.components.LocalSetUseScreenImePadding
 import com.kiyori.app.ai.navigation.LocalTopBarActions
 import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.data.repository.ChatHistoryManager
-import com.kiyori.design.theme.KiyoriSearchGeometry
-import com.kiyori.design.theme.kiyoriMistBackdrop
-import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.feature.chat.screens.AIChatScreen
-import com.kiyori.ui.components.KiyoriGlassIconButton
-import com.kiyori.ui.components.KiyoriTopBarActions
+import com.kiyori.ui.components.KiyoriChatTopBar
 import com.kiyori.ui.components.LocalIsCurrentScreen
 
 /**
@@ -64,7 +34,6 @@ import com.kiyori.ui.components.LocalIsCurrentScreen
  * - 由 [AIChatScreen] 与 [AppContent] 协作使用 `SOFT_INPUT_ADJUST_NOTHING` 局部处理输入法，
  *   避免输入法弹出时把顶栏或整页顶起；退出本页时自动复位窗口软键盘模式。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @RequiresApi(Build.VERSION_CODES.O)
 @Composable
 internal fun QuestionBankAiTab(
@@ -102,65 +71,33 @@ internal fun QuestionBankAiTab(
         }
     }
 
-    val mist = kiyoriMistBackdropColors()
-    val appBarContentColor = MaterialTheme.colorScheme.onSurface
-
-    CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides appBarContentColor) {
-    Column(Modifier.fillMaxSize().kiyoriMistBackdrop(mist)) {
-        com.kiyori.ui.components.KiyoriCompactTopBar(
-            title = customChatTitle?.takeIf { it.isNotBlank() } ?: "AI 助手",
-            onBack = { openAiDrawer?.invoke() },
-            backIcon = Icons.Default.Menu,
-            backContentDescription = stringResource(id = R.string.menu),
-            titleContent = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = customChatTitle?.takeIf { it.isNotBlank() } ?: "AI 助手",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = appBarContentColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false).semantics { heading() },
-                    )
-                    if (currentChatTitle.isNotBlank()) {
-                        Text(
-                            text = " - $currentChatTitle",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = appBarContentColor.copy(alpha = 0.8f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.widthIn(max = 180.dp),
-                        )
-                    }
-                }
-            },
-            actions = { topBarActions() },
+    val aiBackEnabled = LocalIsCurrentScreen.current && !LocalKiyoriAiDrawerOpen.current
+    CompositionLocalProvider(
+        LocalChatTopBar provides {
+            KiyoriChatTopBar(
+                conversationTitle = currentChatTitle,
+                fallbackTitle = customChatTitle?.takeIf { it.isNotBlank() } ?: "AI 助手",
+                onNavigate = { openAiDrawer?.invoke() },
+                actions = topBarActions,
+            )
+        },
+        LocalTopBarActions provides { actions -> topBarActions = actions },
+        // 题库全屏 AI 助手页内，确保 AIChatScreen 内部弹层（历史记录/多选/划词等）可正常响应系统返回键
+        LocalKiyoriAiHostSystemBackEnabled provides aiBackEnabled,
+    ) {
+        AIChatScreen(
+            padding = PaddingValues(0.dp),
+            viewModel = null,
+            isFloatingMode = false,
+            hasBackgroundImage = hasBackgroundImage,
+            onNavigateToSettings = onNavigateToSettings,
+            onNavigateToUserPreferences = onNavigateToUserPreferences,
+            onNavigateToModelConfig = onNavigateToModelConfig,
+            onNavigateToModelPrompts = onNavigateToModelPrompts,
+            onNavigateToPackageManager = onNavigateToPackageManager,
+            onLoading = onLoading,
+            onError = onError,
+            onGestureConsumed = onGestureConsumed,
         )
-
-        val aiBackEnabled = LocalIsCurrentScreen.current && !LocalKiyoriAiDrawerOpen.current
-        Box(Modifier.weight(1f).fillMaxSize()) {
-            CompositionLocalProvider(
-                LocalTopBarActions provides { actions -> topBarActions = actions },
-                // 题库全屏 AI 助手页内，确保 AIChatScreen 内部弹层（历史记录/多选/划词等）可正常响应系统返回键
-                LocalKiyoriAiHostSystemBackEnabled provides aiBackEnabled,
-            ) {
-                AIChatScreen(
-                    padding = PaddingValues(0.dp),
-                    viewModel = null,
-                    isFloatingMode = false,
-                    hasBackgroundImage = hasBackgroundImage,
-                    onNavigateToSettings = onNavigateToSettings,
-                    onNavigateToUserPreferences = onNavigateToUserPreferences,
-                    onNavigateToModelConfig = onNavigateToModelConfig,
-                    onNavigateToModelPrompts = onNavigateToModelPrompts,
-                    onNavigateToPackageManager = onNavigateToPackageManager,
-                    onLoading = onLoading,
-                    onError = onError,
-                    onGestureConsumed = onGestureConsumed,
-                )
-            }
-        }
-    }
     }
 }

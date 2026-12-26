@@ -1,5 +1,7 @@
 package com.kiyori.feature.browser
 
+import androidx.compose.runtime.saveable.SaveableStateHolder
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import android.net.Uri
 import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
@@ -500,6 +502,10 @@ internal fun WebSessionBrowserScreen(
         hostState.currentPluginRoute as? WebSessionBrowserPluginRoute.UserscriptEditor
     var tabOverviewMounted by remember { mutableStateOf(false) }
     var mountedDrawerRoute by remember { mutableStateOf(WebSessionBrowserSheetRoute.NONE) }
+    // 编辑器是独立全屏层，打开时抽屉会离开组合。状态随本次扩展抽屉保留，关闭后释放。
+    val pluginPages = if (mountedDrawerRoute == WebSessionBrowserSheetRoute.PLUGINS || pluginEditorRoute != null) {
+        rememberSaveableStateHolder()
+    } else null
     var profileFeedback by remember { mutableStateOf<String?>(null) }
     val incognitoEnabledMessage = stringResource(R.string.web_session_incognito_enabled)
     val incognitoDisabledMessage = stringResource(R.string.web_session_incognito_disabled)
@@ -1083,17 +1089,6 @@ internal fun WebSessionBrowserScreen(
                         childDrawerBackStack.replaceRoot(mountedDrawerRoute)
                     }
                 }
-                val switchSecondarySection: (BrowserSecondarySection) -> Unit = { section ->
-                    val targetRoute =
-                        when (section) {
-                            BrowserSecondarySection.BOOKMARKS -> WebSessionBrowserSheetRoute.BOOKMARKS
-                            BrowserSecondarySection.HISTORY -> WebSessionBrowserSheetRoute.HISTORY
-                            BrowserSecondarySection.DOWNLOADS -> WebSessionBrowserSheetRoute.DOWNLOADS
-                        }
-                    onHostStateChange { current ->
-                        current.copy(sheetRoute = targetRoute)
-                    }
-                }
                 // 抽屉内统一返回调度：1. 退出搜索/批量选择 -> 2. 退回详情/编辑上一级 -> 3. 退回插件栈或关闭抽屉。
                 BackHandler(
                     enabled = LocalWebSessionBrowserSystemBackEnabled.current && activeSheetRoute.isBrowserChildDrawerRoute(),
@@ -1122,6 +1117,7 @@ internal fun WebSessionBrowserScreen(
                             modifier = Modifier.fillMaxSize(),
                         ) { drawerRoute ->
                             WebSessionBrowserDrawerContent(
+                                pluginPages = pluginPages,
                                 sheetRoute = drawerRoute,
                                 browserState = browserState,
                                 bookmarkState = bookmarkState,
@@ -1131,7 +1127,6 @@ internal fun WebSessionBrowserScreen(
                                 adBlockState = adBlockState,
                                 networkProxyEnabled = networkProxyEnabled,
                                 onDismiss = dismissSheet,
-                                onSwitchBrowserSection = switchSecondarySection,
                                 onBookmarkMutation = onBookmarkMutation,
                                 onOpenBookmarkInTab = ::openBookmarkInTabFromBrowser,
                                 onOpenUrl = onOpenUrl,
@@ -1594,6 +1589,7 @@ private fun PendingDialogOverlay(
 
 @Composable
 private fun WebSessionBrowserDrawerContent(
+    pluginPages: SaveableStateHolder?,
     sheetRoute: WebSessionBrowserSheetRoute,
     browserState: com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionBrowserState,
     bookmarkState: BookmarkReadState,
@@ -1603,7 +1599,6 @@ private fun WebSessionBrowserDrawerContent(
     adBlockState: BrowserAdBlockState,
     networkProxyEnabled: Boolean,
     onDismiss: () -> Unit,
-    onSwitchBrowserSection: (BrowserSecondarySection) -> Unit,
     onBookmarkMutation: suspend (WebSessionBookmarkMutation) -> Unit,
     onOpenBookmarkInTab: (String, Boolean) -> Unit,
     onOpenUrl: (String) -> Unit,
@@ -1690,7 +1685,6 @@ private fun WebSessionBrowserDrawerContent(
                 onMergeDownloadToMp4 = onMergeDownloadToMp4,
                 onOpenDownloadSettings = onOpenDownloadSettings,
                 modifier = Modifier.fillMaxSize(),
-                onSwitchBrowserSection = onSwitchBrowserSection,
                 systemBackEnabled = downloadBackEnabled,
             )
         }
@@ -1714,7 +1708,6 @@ private fun WebSessionBrowserDrawerContent(
                 onDeleteHistoryEntries = onDeleteHistoryEntries,
                 modifier = Modifier.fillMaxSize(),
                 mode = HistorySheetMode.HISTORY,
-                onSwitchBrowserSection = onSwitchBrowserSection,
                 onOpenEntryInNewTab = { url ->
                     onOpenBookmarkInTab(url, true)
                     onDismiss()
@@ -1735,11 +1728,11 @@ private fun WebSessionBrowserDrawerContent(
                     if (active) onDismiss()
                 },
                 modifier = Modifier.fillMaxSize(),
-                onSwitchBrowserSection = onSwitchBrowserSection,
             )
 
         WebSessionBrowserSheetRoute.PLUGINS ->
             WebSessionBrowserPluginSheet(
+                pages = pluginPages ?: rememberSaveableStateHolder(),
                 route = hostState.currentPluginRoute,
                 userscriptState = userscriptUiState,
                 currentPageMenuCommands = browserState.userscriptMenuCommands,

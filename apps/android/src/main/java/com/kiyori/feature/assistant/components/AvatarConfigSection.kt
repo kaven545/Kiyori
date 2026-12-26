@@ -1,5 +1,7 @@
 package com.kiyori.feature.assistant.components
 
+import com.kiyori.ui.components.KiyoriExposedDropdownMenu
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -715,12 +717,12 @@ private fun AnimationSelectionField(
             colors = kiyoriSettingsOutlinedTextFieldColors(),
         )
 
-        ExposedDropdownMenu(
+        KiyoriExposedDropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false }
         ) {
             availableAnimations.forEach { animationName ->
-                DropdownMenuItem(
+                com.kiyori.ui.components.KiyoriMenuItem(
                     text = { Text(text = animationName) },
                     onClick = {
                         onAnimationSelected(animationName)
@@ -950,15 +952,15 @@ fun ModelSelector(
             enabled = models.isNotEmpty(),
             colors = kiyoriSettingsOutlinedTextFieldColors(),
         )
-        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        KiyoriExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             for (model in models) {
-                DropdownMenuItem(
+                com.kiyori.ui.components.KiyoriMenuItem(
                     text = { Text(model.name) },
                     onClick = {
                         onModelSelected(model.id)
                         expanded = false
                     },
-                    trailingIcon = {
+                    trailingContent = {
                         Row {
                             IconButton(
                                 onClick = {

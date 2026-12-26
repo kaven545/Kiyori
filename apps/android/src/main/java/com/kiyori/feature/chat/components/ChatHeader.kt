@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -41,11 +42,32 @@ import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.design.theme.resolveKiyoriIconColors
+import com.kiyori.feature.chat.components.style.input.common.KiyoriComposerActionButton
+import com.kiyori.feature.chat.components.style.input.common.KiyoriComposerMetrics
+import com.kiyori.ui.components.KiyoriActionTooltip
 
-private val CHAT_HEADER_ICON_SIZE = 19.dp
-private val CHAT_HEADER_TOUCH_TARGET = 48.dp
+/** 保留顶栏配色与长按说明，尺寸、描边、选中底色和按压反馈沿用输入框。 */
+@Composable
+internal fun ChatHeaderAction(
+    icon: ImageVector,
+    description: String,
+    tint: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    active: Boolean = false,
+) {
+    KiyoriActionTooltip(description) {
+        KiyoriComposerActionButton(
+            icon = icon,
+            contentDescription = description,
+            onClick = onClick,
+            modifier = modifier,
+            active = active,
+            contentColor = tint,
+        )
+    }
+}
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatHeader(
         showChatHistorySelector: Boolean,
@@ -85,21 +107,15 @@ fun ChatHeader(
 
         Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
                 modifier = modifier
         ) {
-                // 历史按钮：遵循全站无框主题调和线框风格（蓝雾下呈柔和蓝灰），多任务或展开时亮起轻底板 + 长按名称提示。
-                val historySource = remember { MutableInteractionSource() }
-                TooltipBox(
-                        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
-                        tooltip = { PlainTooltip { Text(historyDescription) } },
-                        state = rememberTooltipState(),
-                ) {
                 if (runningTaskCount >= 2) {
+                    val historySource = remember { MutableInteractionSource() }
+                    KiyoriActionTooltip(historyDescription) {
                         Box(
                                 modifier =
                                         Modifier
-                                                .heightIn(min = CHAT_HEADER_TOUCH_TARGET)
+                                                .heightIn(min = KiyoriComposerMetrics.MinTouchTarget)
                                                 .testTag("chat_header_history_button")
                                                 .clip(KiyoriUiShapes.control)
                                                 .kiyoriPressScale(historySource)
@@ -131,7 +147,7 @@ fun ChatHeader(
                                                         imageVector = Icons.Outlined.History,
                                                         contentDescription = null,
                                                         tint = colorScheme.primary,
-                                                        modifier = Modifier.size(CHAT_HEADER_ICON_SIZE),
+                                                        modifier = Modifier.size(KiyoriComposerMetrics.IconSize),
                                                 )
                                                 Text(
                                                         text = runningTaskCount.toString(),
@@ -143,110 +159,33 @@ fun ChatHeader(
                                         }
                                 }
                         }
+                    }
                 } else {
-                        Box(
-                                modifier =
-                                        Modifier
-                                                .width(40.dp)
-                                                .height(44.dp)
-                                                .testTag("chat_header_history_button")
-                                                .clip(KiyoriUiShapes.control)
-                                                .kiyoriPressScale(historySource)
-                                                .clickable(
-                                                        interactionSource = historySource,
-                                                        indication = ripple(bounded = true),
-                                                        role = Role.Button,
-                                                        onClick = onToggleChatHistorySelector,
-                                                )
-                                                .semantics {
-                                                        contentDescription = historyDescription
-                                                        role = Role.Button
-                                                },
-                                contentAlignment = Alignment.Center,
-                        ) {
-                                Surface(
-                                        modifier = Modifier.size(barHeight),
-                                        shape = KiyoriUiShapes.control,
-                                        color = if (showChatHistorySelector) {
-                                                colorScheme.primaryContainer.copy(alpha = 0.72f)
-                                        } else {
-                                                Color.Transparent
-                                        },
-                                        tonalElevation = 0.dp,
-                                        shadowElevation = 0.dp,
-                                ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                                Icon(
-                                                        imageVector = Icons.Outlined.History,
-                                                        contentDescription = null,
-                                                        tint = historyInk,
-                                                        modifier = Modifier.size(CHAT_HEADER_ICON_SIZE),
-                                                )
-                                        }
-                                }
-                        }
+                    ChatHeaderAction(
+                        icon = Icons.Outlined.History,
+                        description = historyDescription,
+                        tint = historyInk,
+                        onClick = onToggleChatHistorySelector,
+                        modifier = Modifier.testTag("chat_header_history_button"),
+                        active = showChatHistorySelector,
+                    )
                 }
-                }
+                ChatHeaderAction(
+                    icon = Icons.Outlined.PictureInPictureAlt,
+                    description = pipDescription,
+                    tint = pipInk,
+                    onClick = onLaunchFloatingWindow,
+                    modifier = Modifier.testTag("chat_header_pip_button"),
+                    active = isFloatingMode,
+                )
 
-                // 悬浮窗按钮：与历史、虚拟屏幕、子智能体保持统一的无框主题调和线框风格 + 长按名称提示。
-                val pipSource = remember { MutableInteractionSource() }
-                TooltipBox(
-                        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
-                        tooltip = { PlainTooltip { Text(pipDescription) } },
-                        state = rememberTooltipState(),
-                ) {
-                Box(
-                        modifier =
-                                Modifier
-                                        .width(40.dp)
-                                        .height(44.dp)
-                                        .testTag("chat_header_pip_button")
-                                        .clip(KiyoriUiShapes.control)
-                                        .kiyoriPressScale(pipSource)
-                                        .clickable(
-                                                interactionSource = pipSource,
-                                                indication = ripple(bounded = true),
-                                                role = Role.Button,
-                                                onClick = onLaunchFloatingWindow,
-                                        )
-                                        .semantics {
-                                                contentDescription = pipDescription
-                                                role = Role.Button
-                                        },
-                        contentAlignment = Alignment.Center,
-                ) {
-                        Surface(
-                                modifier = Modifier.size(barHeight),
-                                shape = KiyoriUiShapes.control,
-                                color = if (isFloatingMode) {
-                                        colorScheme.primaryContainer.copy(alpha = 0.72f)
-                                } else {
-                                        Color.Transparent
-                                },
-                                tonalElevation = 0.dp,
-                                shadowElevation = 0.dp,
-                        ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                                imageVector = Icons.Outlined.PictureInPictureAlt,
-                                                contentDescription = null,
-                                                tint = pipInk,
-                                                modifier = Modifier.size(CHAT_HEADER_ICON_SIZE),
-                                        )
-                                }
-                        }
-                }
-                }
-
-                // 角色切换入口：略微向右延长宽度，配合左 2 右 3 图标形成居中略微偏左的均衡排布；
-                // 保留晨雾玻璃底 + 0.5dp 发丝边，仅移除了原先角色卡右侧的「+」新建对话图标。
+                // 角色切换入口只占剩余空间。窄屏保留头像和完整读屏名称，避免只剩一个省略号。
                 val characterSource = remember { MutableInteractionSource() }
                 Box(
                         modifier =
                                 Modifier
                                         .weight(1f)
-                                        .padding(start = 6.dp, end = 8.dp)
-                                        .heightIn(min = CHAT_HEADER_TOUCH_TARGET)
+                                        .heightIn(min = KiyoriComposerMetrics.MinTouchTarget)
                                         .testTag("chat_header_character_switcher")
                                         .clip(KiyoriUiShapes.pill)
                                         .kiyoriPressScale(characterSource)
@@ -268,13 +207,15 @@ fun ChatHeader(
                                 tonalElevation = 0.dp,
                                 shadowElevation = 0.dp,
                         ) {
-                                Row(
-                                        modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(start = 6.dp, end = 10.dp),
+                                BoxWithConstraints(contentAlignment = Alignment.Center) {
+                                    val compact = maxWidth < 88.dp
+                                    val showArrow = maxWidth >= 44.dp
+                                    val avatarLabel = if (compact) activeCharacterName.ifBlank { avatarDescription } else avatarDescription
+                                    Row(
+                                        modifier = if (compact) Modifier else Modifier.fillMaxWidth().padding(horizontal = 6.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(7.dp),
-                                ) {
+                                    ) {
                                         Box(
                                                 modifier =
                                                         Modifier
@@ -299,20 +240,21 @@ fun ChatHeader(
                                                 if (activeCharacterAvatarUri != null) {
                                                         Image(
                                                                 painter = rememberAsyncImagePainter(model = Uri.parse(activeCharacterAvatarUri)),
-                                                                contentDescription = avatarDescription,
+                                                                contentDescription = avatarLabel,
                                                                 modifier = Modifier.fillMaxSize(),
                                                                 contentScale = ContentScale.Crop,
                                                         )
                                                 } else {
                                                         Icon(
                                                                 imageVector = Icons.Outlined.PersonOutline,
-                                                                contentDescription = avatarDescription,
+                                                                contentDescription = avatarLabel,
                                                                 modifier = Modifier.size(14.dp),
                                                                 tint = characterAvatarInk,
                                                         )
                                                 }
                                         }
-                                        Text(
+                                        if (!compact) {
+                                            Text(
                                                 text = activeCharacterName,
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 fontWeight = FontWeight.Medium,
@@ -320,13 +262,17 @@ fun ChatHeader(
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                                 modifier = Modifier.weight(1f),
-                                        )
-                                        Icon(
+                                            )
+                                        }
+                                        if (showArrow) {
+                                            Icon(
                                                 imageVector = Icons.Outlined.KeyboardArrowDown,
                                                 contentDescription = null,
                                                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
                                                 modifier = Modifier.size(15.dp),
-                                        )
+                                            )
+                                        }
+                                    }
                                 }
                         }
                 }

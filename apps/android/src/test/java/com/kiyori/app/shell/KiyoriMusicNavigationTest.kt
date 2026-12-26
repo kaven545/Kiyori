@@ -6,6 +6,7 @@ import org.junit.Test
 class KiyoriMusicNavigationTest {
     @Test fun `listening back reveals exact browser file downloads and settings sources`() {
         val sources = listOf(
+            KiyoriShellState(softwareHomePage = SoftwareHomePage.AI_HOME),
             KiyoriShellState(primaryDestination = PrimaryDestination.BROWSER_HOME, browserReturnTarget = KiyoriBrowserReturnTarget.AI_HOME),
             KiyoriShellState(child = KiyoriShellChild.FILE_MANAGER, fileManagerSessionOpen = true,
                 fileManagerPendingPath = "/storage/emulated/0/Movies", fileManagerShortcutId = "videos"),

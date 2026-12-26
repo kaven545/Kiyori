@@ -1,5 +1,7 @@
 package com.kiyori.feature.knowledge.screens.dialogs
 
+import com.kiyori.ui.components.KiyoriExposedDropdownMenu
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -410,16 +412,16 @@ private fun FolderSelector(
                 .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable),
             shape = KiyoriUiShapes.field,
         )
-        ExposedDropdownMenu(
+        KiyoriExposedDropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false }
         ) {
-            DropdownMenuItem(
+            com.kiyori.ui.components.KiyoriMenuItem(
                 text = { Text(stringResource(R.string.library_folder_root)) },
                 onClick = { onPathSelected(""); expanded = false }
             )
             allFolderPaths.forEach { path ->
-                DropdownMenuItem(
+                com.kiyori.ui.components.KiyoriMenuItem(
                     text = { Text(path) },
                     onClick = {
                         onPathSelected(path)

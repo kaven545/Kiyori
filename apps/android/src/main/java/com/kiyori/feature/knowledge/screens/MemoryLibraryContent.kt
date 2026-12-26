@@ -1,5 +1,7 @@
 package com.kiyori.feature.knowledge.screens
 
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriPopupMenu
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
@@ -72,8 +74,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
@@ -675,34 +675,34 @@ internal fun MemoryLibraryContent(
                             icon = { Icon(Icons.Outlined.Add, null) },
                             text = { Text(stringResource(R.string.library_add)) },
                         )
-                        DropdownMenu(expanded = addMenu, onDismissRequest = { addMenu = false }) {
+                        KiyoriPopupMenu(expanded = addMenu, onDismissRequest = { addMenu = false }) {
                             if (isAll || state.libraryKind == MemoryLibraryPolicy.MEMORY) {
-                                DropdownMenuItem(
+                                KiyoriMenuItem(
                                     text = { Text(stringResource(R.string.library_new_memory)) },
                                     leadingIcon = { Icon(Icons.Outlined.Psychology, null) },
                                     onClick = { addMenu = false; viewModel.startEditing(null, MemoryLibraryPolicy.MEMORY) },
                                 )
                             }
                             if (isAll || diary) {
-                                DropdownMenuItem(
+                                KiyoriMenuItem(
                                     text = { Text(stringResource(R.string.library_new_diary)) },
                                     leadingIcon = { Icon(Icons.AutoMirrored.Outlined.EventNote, null) },
                                     onClick = { addMenu = false; viewModel.startEditing(null, MemoryLibraryPolicy.DIARY) },
                                 )
                             }
                             if (isAll || knowledge) {
-                                DropdownMenuItem(
+                                KiyoriMenuItem(
                                     text = { Text(stringResource(R.string.library_import)) },
                                     leadingIcon = { Icon(Icons.Outlined.UploadFile, null) },
                                     onClick = { addMenu = false; onImport() },
                                 )
-                                DropdownMenuItem(
+                                KiyoriMenuItem(
                                     text = { Text(stringResource(R.string.library_new_note)) },
                                     leadingIcon = { Icon(Icons.Outlined.EditNote, null) },
                                     onClick = { addMenu = false; viewModel.startEditing(null, MemoryLibraryPolicy.KNOWLEDGE) },
                                 )
                             }
-                            DropdownMenuItem(
+                            KiyoriMenuItem(
                                 text = { Text(stringResource(R.string.foldernav_new_folder)) },
                                 leadingIcon = { KiyoriFolderIcon(Icons.Outlined.CreateNewFolder, null) },
                                 onClick = { addMenu = false; showCreateFolder = true },
@@ -882,35 +882,35 @@ private fun BatchSelectionToolbar(
                 IconButton(onClick = { moreExpanded = true }, enabled = enabled) {
                     Icon(Icons.Outlined.MoreVert, stringResource(R.string.library_more), tint = MaterialTheme.colorScheme.onPrimaryContainer)
                 }
-                DropdownMenu(expanded = moreExpanded, onDismissRequest = { moreExpanded = false }) {
-                    DropdownMenuItem(
+                KiyoriPopupMenu(expanded = moreExpanded, onDismissRequest = { moreExpanded = false }) {
+                    KiyoriMenuItem(
                         text = { Text(stringResource(R.string.library_pin_action)) },
                         leadingIcon = { Icon(Icons.Outlined.PushPin, null) },
                         onClick = { moreExpanded = false; onPin() },
                     )
-                    DropdownMenuItem(
+                    KiyoriMenuItem(
                         text = { Text(stringResource(R.string.library_ai_disable_action)) },
                         leadingIcon = { Icon(Icons.Outlined.PauseCircleOutline, null) },
                         onClick = { moreExpanded = false; onPauseAi() },
                     )
-                    DropdownMenuItem(
+                    KiyoriMenuItem(
                         text = { Text(stringResource(R.string.library_ai_enable_action)) },
                         leadingIcon = { Icon(Icons.Outlined.PlayCircleOutline, null) },
                         onClick = { moreExpanded = false; onEnableAi() },
                     )
                     if (canMerge) {
-                        DropdownMenuItem(
+                        KiyoriMenuItem(
                             text = { Text(stringResource(R.string.library_batch_merge)) },
                             leadingIcon = { Icon(Icons.AutoMirrored.Outlined.MergeType, null) },
                             onClick = { moreExpanded = false; onMerge() },
                         )
                     }
-                    DropdownMenuItem(
+                    KiyoriMenuItem(
                         text = { Text(stringResource(if (showArchived) R.string.library_restore else R.string.library_archive)) },
                         leadingIcon = { Icon(if (showArchived) Icons.Outlined.Unarchive else Icons.Outlined.Archive, null) },
                         onClick = { moreExpanded = false; onArchive() },
                     )
-                    DropdownMenuItem(
+                    KiyoriMenuItem(
                         text = { Text(stringResource(R.string.memory_delete), color = MaterialTheme.colorScheme.error) },
                         leadingIcon = { Icon(Icons.Outlined.Delete, null, tint = MaterialTheme.colorScheme.error) },
                         onClick = { moreExpanded = false; onDelete() },
@@ -1230,16 +1230,16 @@ internal fun MemoryLibraryCard(
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        DropdownMenu(expanded = cardMenu, onDismissRequest = { cardMenu = false }) {
+                        KiyoriPopupMenu(expanded = cardMenu, onDismissRequest = { cardMenu = false }) {
                             onTogglePin?.let {
-                                DropdownMenuItem(
+                                KiyoriMenuItem(
                                     text = { Text(stringResource(if (cog.pinned) R.string.library_unpin_action else R.string.library_pin_action)) },
                                     leadingIcon = { Icon(if (cog.pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin, null) },
                                     onClick = { cardMenu = false; it() },
                                 )
                             }
                             onToggleAiEnabled?.let {
-                                DropdownMenuItem(
+                                KiyoriMenuItem(
                                     text = { Text(stringResource(if (cog.aiEnabled) R.string.library_ai_disable_action else R.string.library_ai_enable_action)) },
                                     leadingIcon = {
                                         Icon(
@@ -1251,21 +1251,21 @@ internal fun MemoryLibraryCard(
                                 )
                             }
                             onAddLink?.let {
-                                DropdownMenuItem(
+                                KiyoriMenuItem(
                                     text = { Text(stringResource(R.string.library_links_add)) },
                                     leadingIcon = { Icon(Icons.Outlined.AddLink, null) },
                                     onClick = { cardMenu = false; it() },
                                 )
                             }
                             onMoveFolder?.let {
-                                DropdownMenuItem(
+                                KiyoriMenuItem(
                                     text = { Text(stringResource(R.string.library_move_to_folder)) },
                                     leadingIcon = { Icon(Icons.AutoMirrored.Outlined.DriveFileMove, null) },
                                     onClick = { cardMenu = false; it() },
                                 )
                             }
                             onArchive?.let {
-                                DropdownMenuItem(
+                                KiyoriMenuItem(
                                     text = { Text(stringResource(if (memory.archived) R.string.library_restore else R.string.library_archive)) },
                                     leadingIcon = { Icon(if (memory.archived) Icons.Outlined.Unarchive else Icons.Outlined.Archive, null) },
                                     onClick = { cardMenu = false; it() },

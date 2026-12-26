@@ -50,9 +50,12 @@ fun PageKeyConfigSheet(
         nextKeys = preferences.nextKeys
     }
 
+    val mist = io.legado.app.ui.theme.rememberReaderMistTokens()
     AlertDialog(
         onDismissRequest = onDismissRequest,
-        containerColor = LegadoTheme.colorScheme.surfaceContainer,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+        containerColor = mist?.sheetFill ?: LegadoTheme.colorScheme.surfaceContainerHigh,
+        tonalElevation = 0.dp,
         title = { ProvideAppDensity { Text(stringResource(R.string.custom_page_key)) } },
         text = {
             ProvideAppDensity {

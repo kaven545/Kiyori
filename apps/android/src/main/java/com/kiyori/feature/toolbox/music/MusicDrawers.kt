@@ -1,5 +1,6 @@
 package com.kiyori.feature.toolbox.music
 
+import androidx.compose.foundation.lazy.rememberLazyListState
 import com.kiyori.design.theme.KiyoriUiShapes
 import android.content.ClipData
 import androidx.compose.foundation.BorderStroke
@@ -443,17 +444,20 @@ internal fun MusicLyricCopyDrawer(
     lines: List<MusicLyricLine>,
     translated: Map<Double, MusicLyricLine>,
     showTranslation: Boolean,
+    initialIndex: Int?,
     onDismiss: () -> Unit,
     onCopied: (String) -> Unit,
 ) {
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
-    var selectedIndices by remember(title, lines.size) { mutableStateOf(emptySet<Int>()) }
+    val initial = initialIndex?.takeIf { it in lines.indices }
+    var selectedIndices by remember(lines, initial) { mutableStateOf(setOfNotNull(initial)) }
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = initial ?: 0)
 
     fun copyLines(indices: Collection<Int>, label: String) {
         val body = indices.sorted().mapNotNull { idx ->
             val line = lines.getOrNull(idx) ?: return@mapNotNull null
-            val trans = if (showTranslation) translated[line.seconds]?.text?.takeIf { it.isNotBlank() } else null
+            val trans = if (showTranslation) findMatchedLyricLine(translated, line.seconds)?.text?.takeIf { it.isNotBlank() } else null
             if (trans != null) "${line.text}\n$trans" else line.text
         }.joinToString("\n")
         if (body.isBlank()) return
@@ -500,11 +504,11 @@ internal fun MusicLyricCopyDrawer(
                 Text("复制所选")
             }
         }
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
+        LazyColumn(Modifier.weight(1f), state = listState, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
             items(lines.size, key = { it }) { idx ->
                 val line = lines[idx]
                 val checked = idx in selectedIndices
-                val trans = if (showTranslation) translated[line.seconds]?.text?.takeIf { it.isNotBlank() } else null
+                val trans = if (showTranslation) findMatchedLyricLine(translated, line.seconds)?.text?.takeIf { it.isNotBlank() } else null
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()

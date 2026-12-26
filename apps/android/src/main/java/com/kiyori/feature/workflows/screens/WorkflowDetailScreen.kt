@@ -1,5 +1,9 @@
 package com.kiyori.feature.workflows.screens
 
+import com.kiyori.ui.components.KiyoriExposedDropdownMenu
+
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriPopupMenu
 import androidx.compose.animation.*
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -1058,12 +1062,12 @@ fun NodeDialog(
                                     .fillMaxWidth()
                                     .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                         )
-                        ExposedDropdownMenu(
+                        KiyoriExposedDropdownMenu(
                             expanded = expanded,
                             onDismissRequest = { expanded = false }
                         ) {
                             nodeTypes.forEach { (key, value) ->
-                                DropdownMenuItem(
+                                com.kiyori.ui.components.KiyoriMenuItem(
                                     text = { Text(value) },
                                     onClick = {
                                         nodeType = key
@@ -1153,13 +1157,13 @@ fun NodeDialog(
                                     )
                                 }
                             )
-                            ExposedDropdownMenu(
+                            KiyoriExposedDropdownMenu(
                                 expanded = actionTypeExpanded,
                                 onDismissRequest = { actionTypeExpanded = false },
                                 modifier = Modifier.heightIn(max = 320.dp)
                             ) {
                                 filteredToolNames.forEach { toolName ->
-                                    DropdownMenuItem(
+                                    com.kiyori.ui.components.KiyoriMenuItem(
                                         text = { Text(toolName) },
                                         onClick = {
                                             actionType = toolName
@@ -1263,13 +1267,13 @@ fun NodeDialog(
                                     }
                                     
                                     // 前置节点选择下拉菜单
-                                    DropdownMenu(
+                                    KiyoriPopupMenu(
                                         expanded = showNodeSelector,
                                         onDismissRequest = { showNodeSelector = false }
                                     ) {
                                         // 选项：切换回静态值
                                         if (param.isReference) {
-                                            DropdownMenuItem(
+                                            KiyoriMenuItem(
                                                 text = { Text(stringResource(R.string.workflow_use_static_value)) },
                                                 onClick = {
                                                     val newList = actionConfigPairs.toMutableList()
@@ -1283,7 +1287,7 @@ fun NodeDialog(
                                         
                                         // 显示所有可用的前置节点
                                         availableReferenceNodes.forEach { predecessorNode ->
-                                            DropdownMenuItem(
+                                            KiyoriMenuItem(
                                                 text = { 
                                                     Column {
                                                         Text(
@@ -1307,7 +1311,7 @@ fun NodeDialog(
                                         }
                                         
                                         if (availableReferenceNodes.isEmpty()) {
-                                            DropdownMenuItem(
+                                            KiyoriMenuItem(
                                                 text = { Text(stringResource(R.string.workflow_no_available_predecessor_nodes)) },
                                                 onClick = { showNodeSelector = false },
                                                 enabled = false
@@ -1384,12 +1388,12 @@ fun NodeDialog(
                                         .fillMaxWidth()
                                         .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                             )
-                            ExposedDropdownMenu(
+                            KiyoriExposedDropdownMenu(
                                 expanded = conditionOperatorExpanded,
                                 onDismissRequest = { conditionOperatorExpanded = false }
                             ) {
                                 ConditionOperator.values().forEach { op ->
-                                    DropdownMenuItem(
+                                    com.kiyori.ui.components.KiyoriMenuItem(
                                         text = { Text(op.toDisplayText()) },
                                         onClick = {
                                             conditionOperator = op
@@ -1435,12 +1439,12 @@ fun NodeDialog(
                                     contentDescription = stringResource(R.string.workflow_select_predecessor_node)
                                 )
                             }
-                            DropdownMenu(
+                            KiyoriPopupMenu(
                                 expanded = showLeftSelector,
                                 onDismissRequest = { showLeftSelector = false }
                             ) {
                                 if (conditionLeftIsReference) {
-                                    DropdownMenuItem(
+                                    KiyoriMenuItem(
                                         text = { Text(stringResource(R.string.workflow_use_static_value)) },
                                         onClick = {
                                             conditionLeftIsReference = false
@@ -1451,7 +1455,7 @@ fun NodeDialog(
                                     HorizontalDivider()
                                 }
                                 availableReferenceNodes.forEach { predecessorNode ->
-                                    DropdownMenuItem(
+                                    KiyoriMenuItem(
                                         text = { Text(predecessorNode.name) },
                                         onClick = {
                                             conditionLeftIsReference = true
@@ -1461,7 +1465,7 @@ fun NodeDialog(
                                     )
                                 }
                                 if (availableReferenceNodes.isEmpty()) {
-                                    DropdownMenuItem(
+                                    KiyoriMenuItem(
                                         text = { Text(stringResource(R.string.workflow_no_available_predecessor_nodes)) },
                                         onClick = { showLeftSelector = false },
                                         enabled = false
@@ -1505,12 +1509,12 @@ fun NodeDialog(
                                     contentDescription = stringResource(R.string.workflow_select_predecessor_node)
                                 )
                             }
-                            DropdownMenu(
+                            KiyoriPopupMenu(
                                 expanded = showRightSelector,
                                 onDismissRequest = { showRightSelector = false }
                             ) {
                                 if (conditionRightIsReference) {
-                                    DropdownMenuItem(
+                                    KiyoriMenuItem(
                                         text = { Text(stringResource(R.string.workflow_use_static_value)) },
                                         onClick = {
                                             conditionRightIsReference = false
@@ -1521,7 +1525,7 @@ fun NodeDialog(
                                     HorizontalDivider()
                                 }
                                 availableReferenceNodes.forEach { predecessorNode ->
-                                    DropdownMenuItem(
+                                    KiyoriMenuItem(
                                         text = { Text(predecessorNode.name) },
                                         onClick = {
                                             conditionRightIsReference = true
@@ -1531,7 +1535,7 @@ fun NodeDialog(
                                     )
                                 }
                                 if (availableReferenceNodes.isEmpty()) {
-                                    DropdownMenuItem(
+                                    KiyoriMenuItem(
                                         text = { Text(stringResource(R.string.workflow_no_available_predecessor_nodes)) },
                                         onClick = { showRightSelector = false },
                                         enabled = false
@@ -1563,12 +1567,12 @@ fun NodeDialog(
                                         .fillMaxWidth()
                                         .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                             )
-                            ExposedDropdownMenu(
+                            KiyoriExposedDropdownMenu(
                                 expanded = logicOperatorExpanded,
                                 onDismissRequest = { logicOperatorExpanded = false }
                             ) {
                                 LogicOperator.values().forEach { op ->
-                                    DropdownMenuItem(
+                                    com.kiyori.ui.components.KiyoriMenuItem(
                                         text = { Text(op.toDisplayText()) },
                                         onClick = {
                                             logicOperator = op
@@ -1602,12 +1606,12 @@ fun NodeDialog(
                                         .fillMaxWidth()
                                         .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                             )
-                            ExposedDropdownMenu(
+                            KiyoriExposedDropdownMenu(
                                 expanded = extractModeExpanded,
                                 onDismissRequest = { extractModeExpanded = false }
                             ) {
                                 ExtractMode.values().forEach { mode ->
-                                    DropdownMenuItem(
+                                    com.kiyori.ui.components.KiyoriMenuItem(
                                         text = { Text(mode.toDisplayText()) },
                                         onClick = {
                                             extractMode = mode
@@ -1722,12 +1726,12 @@ fun NodeDialog(
                                                         contentDescription = stringResource(R.string.workflow_select_predecessor_node)
                                                     )
                                                 }
-                                                DropdownMenu(
+                                                KiyoriPopupMenu(
                                                     expanded = showOtherSelector,
                                                     onDismissRequest = { showOtherSelector = false }
                                                 ) {
                                                     if (other.isReference) {
-                                                        DropdownMenuItem(
+                                                        KiyoriMenuItem(
                                                             text = { Text(stringResource(R.string.workflow_use_static_value)) },
                                                             onClick = {
                                                                 val newList = extractOthers.toMutableList()
@@ -1739,7 +1743,7 @@ fun NodeDialog(
                                                         HorizontalDivider()
                                                     }
                                                     availableReferenceNodes.forEach { predecessorNode ->
-                                                        DropdownMenuItem(
+                                                        KiyoriMenuItem(
                                                             text = { Text(predecessorNode.name) },
                                                             onClick = {
                                                                 val newList = extractOthers.toMutableList()
@@ -1750,7 +1754,7 @@ fun NodeDialog(
                                                         )
                                                     }
                                                     if (availableReferenceNodes.isEmpty()) {
-                                                        DropdownMenuItem(
+                                                        KiyoriMenuItem(
                                                             text = { Text(stringResource(R.string.workflow_no_available_predecessor_nodes)) },
                                                             onClick = { showOtherSelector = false },
                                                             enabled = false
@@ -1910,12 +1914,12 @@ fun NodeDialog(
                                         contentDescription = stringResource(R.string.workflow_select_predecessor_node)
                                     )
                                 }
-                                DropdownMenu(
+                                KiyoriPopupMenu(
                                     expanded = showSourceSelector,
                                     onDismissRequest = { showSourceSelector = false }
                                 ) {
                                     if (extractSourceIsReference) {
-                                        DropdownMenuItem(
+                                        KiyoriMenuItem(
                                             text = { Text(stringResource(R.string.workflow_use_static_value)) },
                                             onClick = {
                                                 extractSourceIsReference = false
@@ -1926,7 +1930,7 @@ fun NodeDialog(
                                         HorizontalDivider()
                                     }
                                     availableReferenceNodes.forEach { predecessorNode ->
-                                        DropdownMenuItem(
+                                        KiyoriMenuItem(
                                             text = { Text(predecessorNode.name) },
                                             onClick = {
                                                 extractSourceIsReference = true
@@ -1936,7 +1940,7 @@ fun NodeDialog(
                                         )
                                     }
                                     if (availableReferenceNodes.isEmpty()) {
-                                        DropdownMenuItem(
+                                        KiyoriMenuItem(
                                             text = { Text(stringResource(R.string.workflow_no_available_predecessor_nodes)) },
                                             onClick = { showSourceSelector = false },
                                             enabled = false
@@ -1970,12 +1974,12 @@ fun NodeDialog(
                                         .fillMaxWidth()
                                         .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                             )
-                            ExposedDropdownMenu(
+                            KiyoriExposedDropdownMenu(
                                 expanded = triggerTypeExpanded,
                                 onDismissRequest = { triggerTypeExpanded = false }
                             ) {
                                 triggerTypes.forEach { (key, value) ->
-                                    DropdownMenuItem(
+                                    com.kiyori.ui.components.KiyoriMenuItem(
                                         text = { Text(value) },
                                         onClick = {
                                             triggerType = key

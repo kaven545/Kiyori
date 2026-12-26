@@ -44,11 +44,18 @@ fun InstalledModelPicker(label: String, rows: List<ModelRow>, busy: Boolean, onS
             Icon(Icons.Outlined.ViewInAr, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.width(6.dp))
             Text(label.ifBlank { "选择模型" }, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
             Icon(Icons.Outlined.ExpandMore, null, Modifier.size(18.dp))
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false },
-            modifier = Modifier.width(menuWidth).heightIn(max = 420.dp)) {
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier.width(menuWidth).heightIn(max = 360.dp),
+            shape = RoundedCornerShape(22.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shadowElevation = 8.dp,
+            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+        ) {
             Text("已安装模型 · ${installed.size}", Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (busy) Text("任务进行中，完成或停止后可切换", Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
@@ -75,34 +82,27 @@ fun InstalledModelPicker(label: String, rows: List<ModelRow>, busy: Boolean, onS
 
 @Composable
 fun ImageGenerationViewPicker(selected: MainView, onPick: (MainView) -> Unit, hideChat: Boolean) {
-    var expanded by remember { mutableStateOf(false) }
-    val views = MainView.entries.filter { it.isCanvas && !(hideChat && it == MainView.AGENT) }
-    fun icon(view: MainView) = when (view) {
-        MainView.NODES -> Icons.Outlined.Widgets
-        MainView.AGENT -> Icons.Outlined.Forum
-        else -> Icons.Outlined.AccountTree
-    }
-    @Composable fun name(view: MainView) = stringResource(when (view) {
-        MainView.NODES -> R.string.nightmare_view_nodes
-        MainView.AGENT -> R.string.nightmare_agent_title
-        else -> R.string.nightmare_view_graph
-    })
-    Box {
-        val current = name(selected)
-        TextButton(onClick = { expanded = true }, modifier = Modifier.heightIn(min = 48.dp).widthIn(min = 64.dp)
-            .semantics { contentDescription = "切换视图"; stateDescription = current },
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant)) {
-            Icon(icon(selected), null, Modifier.size(22.dp))
-            Icon(Icons.Outlined.ExpandMore, null, Modifier.size(14.dp))
-        }
-        DropdownMenu(expanded, { expanded = false }) {
+    val views = listOfNotNull(MainView.NODES, MainView.GRAPH, MainView.AGENT.takeUnless { hideChat })
+    val largeText = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
+    val colors = MaterialTheme.colorScheme
+    Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp), shape = RoundedCornerShape(28.dp),
+        color = colors.surfaceVariant.copy(alpha = .65f)) {
+        Row(Modifier.selectableGroup().padding(3.dp).height(IntrinsicSize.Min)) {
             views.forEach { view ->
-                DropdownMenuItem(text = { Text(name(view), style = MaterialTheme.typography.bodyMedium) },
-                    leadingIcon = { Icon(icon(view), null, Modifier.size(20.dp)) },
-                    trailingIcon = { if (view == selected) Icon(Icons.Outlined.Check, null, Modifier.size(20.dp)) },
-                    modifier = Modifier.semantics { this.selected = view == selected },
-                    onClick = { expanded = false; onPick(view) })
+                val active = view == selected
+                Surface(Modifier.weight(1f).fillMaxHeight(), shape = RoundedCornerShape(24.dp),
+                    color = if (active) colors.surface else androidx.compose.ui.graphics.Color.Transparent) {
+                    Box(Modifier.selectable(active, role = Role.Tab) { if (!active) onPick(view) }
+                        .heightIn(min = 48.dp).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
+                        Text(stringResource(when (view) {
+                            MainView.NODES -> R.string.nightmare_view_nodes
+                            MainView.AGENT -> R.string.nightmare_agent_title
+                            else -> R.string.nightmare_view_graph
+                        }), style = if (largeText) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            color = if (active) colors.primary else colors.onSurfaceVariant)
+                    }
+                }
             }
         }
     }

@@ -26,6 +26,11 @@ class KiyoriFileSearchSelectionTest {
         assertNull(fileHomeSearchSelection(duplicates.take(1), setOf("A/same.jpg", "B/same.jpg")))
     }
 
+    @Test fun rankNamesBeforePathOnlyMatches() {
+        val names = listOf("TEST", "Test.pdf", "my-test.pdf", "other.pdf")
+        assertEquals(listOf(0, 1, 2, 3), names.map { searchMatchRank(it, "test") })
+    }
+
     @Test fun `format summary reflects extension scope rather than unrelated size filters`() {
         assertEquals("全部格式", fileHomeSearchFormatLabel(FileManagerFilter()))
         assertEquals("全部格式", fileHomeSearchFormatLabel(FileManagerFilter(minimum = 100)))

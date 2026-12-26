@@ -341,6 +341,13 @@ fun ChatArea(
         exitTextSelection()
     }
     // 使用普通 HashMap 承载高频 onGloballyPositioned 写入，避免每帧触发 SnapshotStateMap 重组（修复 BUG-01）。
+    var locatedMessage by remember(currentChatId) { mutableStateOf<Long?>(null) }
+    LaunchedEffect(locatedMessage) {
+        if (locatedMessage != null) {
+            kotlinx.coroutines.delay(1300)
+            locatedMessage = null
+        }
+    }
     val messageAnchors = remember(currentChatId) { HashMap<Long, ChatScrollMessageAnchor>() }
     val messageRenderKeyAnchors = remember(currentChatId) { HashMap<MessageRenderKey, ChatScrollMessageAnchor>() }
     var pendingAnchorReadyVersion by remember(currentChatId) { mutableIntStateOf(0) }
@@ -469,6 +476,7 @@ fun ChatArea(
                     targetAnchor.absoluteTopPx.roundToInt().coerceIn(0, scrollState.maxValue)
                 scrollState.animateScrollTo(targetOffset)
             }
+            locatedMessage = targetTimestamp
         } catch (e: CancellationException) {
             throw e
         } finally {
@@ -793,10 +801,12 @@ fun ChatArea(
             modifier =
                 Modifier
                     .fillMaxWidth()
+                    // 输入栏占据实际视口。留白在滚动层之外，避免消息从悬浮栏下沿露出或接收误触。
                     .padding(horizontal = horizontalPadding)
+                    .padding(bottom = bottomPadding)
                     .verticalScroll(scrollState)
                     .background(Color.Transparent)
-                    .padding(top = topPadding + failureHeight, bottom = bottomPadding),
+                    .padding(top = topPadding + failureHeight),
         ) {
             if (isLoadingDisplayWindow) {
                 Row(
@@ -857,6 +867,7 @@ fun ChatArea(
                 key(row.stableKey) {
                     ChatMessageRowHost(
                         row = row,
+                        located = locatedMessage == row.message.timestamp,
                         currentChatId = currentChatId,
                         isLoading = isLoading,
                         enableDialogs = enableDialogs,
@@ -1178,6 +1189,7 @@ fun ChatArea(
 @Composable
 private fun ChatMessageRowHost(
     row: ChatDisplayRow,
+    located: Boolean,
     currentChatId: String,
     isLoading: Boolean,
     enableDialogs: Boolean,
@@ -1249,7 +1261,10 @@ private fun ChatMessageRowHost(
 
     Box(
         modifier =
-            Modifier.onGloballyPositioned { coordinates ->
+            Modifier.background(
+                if (located) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.48f) else Color.Transparent,
+                com.kiyori.design.theme.KiyoriUiShapes.card,
+            ).onGloballyPositioned { coordinates ->
                 onAnchorPositioned(
                     row,
                     ChatScrollMessageAnchor(

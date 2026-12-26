@@ -2,6 +2,8 @@
 
 package com.kiyori.feature.settings.screens
 
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriPopupMenu
 import android.annotation.SuppressLint
 import androidx.compose.animation.*
 import androidx.compose.foundation.BorderStroke
@@ -1260,12 +1262,12 @@ private fun CustomHeadersSettingsSection(
                             }
                         }
 
-                        DropdownMenu(
+                        KiyoriPopupMenu(
                             expanded = showHeaderPresetsMenu,
                             onDismissRequest = { showHeaderPresetsMenu = false }
                         ) {
                             headerPresets.forEach { preset ->
-                                DropdownMenuItem(
+                                KiyoriMenuItem(
                                     text = { Text(stringResource(preset.nameResId)) },
                                     onClick = {
                                         val current = headersState as HeaderEntriesState.Ready

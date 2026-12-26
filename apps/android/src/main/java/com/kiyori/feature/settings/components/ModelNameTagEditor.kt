@@ -1,5 +1,7 @@
 package com.kiyori.feature.settings.components
 
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriPopupMenu
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -34,8 +36,6 @@ import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -434,11 +434,11 @@ internal fun ModelNameTagEditor(
                     }
                 }
 
-                DropdownMenu(
+                KiyoriPopupMenu(
                     expanded = showMoreMenu,
                     onDismissRequest = { showMoreMenu = false }
                 ) {
-                    DropdownMenuItem(
+                    KiyoriMenuItem(
                         text = { Text(stringResource(R.string.model_sort_action)) },
                         leadingIcon = {
                             Icon(Icons.Default.Reorder, contentDescription = null)
@@ -449,7 +449,7 @@ internal fun ModelNameTagEditor(
                             showSortSheet = true
                         }
                     )
-                    DropdownMenuItem(
+                    KiyoriMenuItem(
                         text = { Text(stringResource(R.string.model_copy_all)) },
                         leadingIcon = {
                             Icon(Icons.Outlined.ContentCopy, contentDescription = null)
@@ -468,7 +468,7 @@ internal fun ModelNameTagEditor(
                             )
                         }
                     )
-                    DropdownMenuItem(
+                    KiyoriMenuItem(
                         text = { Text(stringResource(R.string.model_clear_all_action)) },
                         leadingIcon = {
                             Icon(Icons.Outlined.DeleteSweep, contentDescription = null)

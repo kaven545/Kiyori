@@ -1,5 +1,7 @@
 package com.kiyori.feature.toolbox.music
 
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriPopupMenu
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.*
 import androidx.compose.animation.fadeIn
@@ -14,14 +16,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -59,7 +59,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -81,7 +80,7 @@ import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriResolvedAppearance
 import com.kiyori.design.theme.kiyoriMistBackdropColors
-import com.kiyori.design.theme.kiyoriPressScale
+import com.kiyori.design.theme.kiyoriMistBackdrop
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.runtime.player.*
@@ -99,7 +98,6 @@ import com.kiyori.ui.components.KiyoriConfirmDialog
 import com.kiyori.ui.components.KiyoriTopBarActions
 import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -277,18 +275,8 @@ internal fun MusicBottomBar(session: PlayerSession, onOpen: () -> Unit, onQueue:
         }
     }
 
-    val mist = com.kiyori.design.theme.kiyoriMistBackdropColors()
-    Surface(
-        color = mist.chromeFill,
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding()) {
-            HorizontalDivider(
-                thickness = com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth,
-                color = mist.chromeHairline,
-            )
+    Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp)) {
+        com.kiyori.ui.components.KiyoriFloatingGlassChrome(Modifier.fillMaxWidth()) {
         Box {
             CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 48.dp) {
                 Row(
@@ -382,7 +370,7 @@ internal fun MusicBottomBar(session: PlayerSession, onOpen: () -> Unit, onQueue:
                 music = music,
                 resolving = music.resolving,
                 buffering = projection.status == MusicSystemStatus.BUFFERING,
-                modifier = Modifier.align(Alignment.TopCenter),
+                modifier = Modifier.align(Alignment.TopCenter).padding(horizontal = 32.dp),
             )
         }
         }
@@ -504,7 +492,7 @@ internal fun ColumnScope.MusicSongPage(
     onBack: () -> Unit,
     onVideoOpened: () -> Unit,
     onQueue: () -> Unit,
-    onMenu: (MusicTrack) -> Unit,
+    onMenu: (MusicTrack, (() -> Unit)?) -> Unit,
     onDownload: (MusicTrack) -> Unit,
     onComments: (MusicTrack) -> Unit,
     visible: Boolean = true,
@@ -557,7 +545,8 @@ internal fun ColumnScope.MusicSongPage(
     var timer by remember { mutableStateOf(false) }
     var settings by remember { mutableStateOf(false) }
     var qualityPicker by remember { mutableStateOf(false) }
-    var lyricCopyOpen by remember { mutableStateOf(false) }
+    var lyricCopyOpen by remember(track?.key) { mutableStateOf(false) }
+    var excerptIndex by remember(track?.key) { mutableStateOf<Int?>(null) }
     var modeNotice by remember { mutableStateOf<String?>(null) }
     var modeRevision by remember { mutableIntStateOf(0) }
     var tapFeedbackIcon by remember { mutableStateOf<Boolean?>(null) }
@@ -646,55 +635,13 @@ internal fun ColumnScope.MusicSongPage(
                         visible = visible && stageVisible && !settings && !timer && !lyricCopyOpen,
                         offset = lyricOffset,
                         seek = session::seekTo,
+                        onExcerpt = { index ->
+                            excerptIndex = index
+                            lyricCopyOpen = true
+                        },
                         romanized = romanized,
                         showRomanized = showRomanized,
                     )
-                }
-                if (lines.isNotEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 4.dp),
-                        contentAlignment = Alignment.CenterEnd,
-                    ) {
-                        Surface(
-                            shape = KiyoriUiShapes.pill,
-                            color = mist.chromeFill,
-                            border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.chromeHairline),
-                            tonalElevation = 0.dp,
-                            shadowElevation = 0.dp,
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .horizontalScroll(rememberScrollState())
-                                    .padding(horizontal = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                if (translated.isNotEmpty()) {
-                                    LyricMiniChip("译", showTranslation) { workspace.setting("lyric.translation", !showTranslation) }
-                                }
-                                if (romanized.isNotEmpty()) {
-                                    LyricMiniChip("音", showRomanized) { workspace.setting("lyric.romanized", !showRomanized) }
-                                }
-                                if (workspace.canEdit) {
-                                    LyricMiniChip("-0.5", false) {
-                                        if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        val next = ((lyricOffset - 0.5).coerceIn(-10.0, 10.0) * 10).roundToInt() / 10.0
-                                        workspace.setting("lyric.offset", next)
-                                        modeNotice = String.format(Locale.ROOT, "歌词偏移 %+.1f 秒", next); modeRevision++
-                                    }
-                                    LyricMiniChip("+0.5", false) {
-                                        if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        val next = ((lyricOffset + 0.5).coerceIn(-10.0, 10.0) * 10).roundToInt() / 10.0
-                                        workspace.setting("lyric.offset", next)
-                                        modeNotice = String.format(Locale.ROOT, "歌词偏移 %+.1f 秒", next); modeRevision++
-                                    }
-                                }
-                                LyricMiniIconChip(Icons.Outlined.ContentCopy, "摘录歌词") { lyricCopyOpen = true }
-                            }
-                        }
-                    }
                 }
             }
         }
@@ -797,7 +744,9 @@ internal fun ColumnScope.MusicSongPage(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (auroraBackdrop != null) Modifier.layerBackdrop(auroraBackdrop) else Modifier),
+                .then(if (auroraBackdrop != null) Modifier.layerBackdrop(auroraBackdrop) else Modifier)
+                .background(MaterialTheme.colorScheme.background)
+                .kiyoriMistBackdrop(mist, appearance = LocalKiyoriResolvedAppearance.current),
         ) {
             MusicAuroraMeshBackdrop(
                 palette = palette,
@@ -926,7 +875,7 @@ internal fun ColumnScope.MusicSongPage(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.34f),
                     ) {
                         Row(Modifier.padding(3.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                             listOf("封面", "歌词").forEachIndexed { idx, label ->
@@ -1145,7 +1094,13 @@ internal fun ColumnScope.MusicSongPage(
                     KiyoriFloatingCapsuleBottomBarItem(
                         contentDescription = "更多歌曲操作",
                         label = "更多",
-                        onClick = { track?.let(onMenu) },
+                        onClick = {
+                            track?.let { song ->
+                                onMenu(song, if (listening || lines.isEmpty()) null else {
+                                    { excerptIndex = null; lyricCopyOpen = true }
+                                })
+                            }
+                        },
                         enabled = track != null,
                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         iconSize = 20.dp,
@@ -1180,6 +1135,7 @@ internal fun ColumnScope.MusicSongPage(
             lines = lines,
             translated = translated,
             showTranslation = showTranslation,
+            initialIndex = excerptIndex,
             onDismiss = { lyricCopyOpen = false },
             onCopied = { onFeedback?.invoke(it) },
         )
@@ -1343,62 +1299,6 @@ private fun MusicSongSeekBarSection(
             style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-    }
-}
-
-@Composable
-private fun LyricMiniChip(label: String, active: Boolean, onClick: () -> Unit) {
-    // 外层保留 48dp 独立触控热区，内层维持紧凑胶囊视觉，避免歌词区相邻按钮误触。
-    val interactionSource = remember { MutableInteractionSource() }
-    Box(
-        modifier = Modifier
-            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .kiyoriPressScale(interactionSource)
-            .clip(KiyoriUiShapes.pill)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = ripple(bounded = true),
-                role = Role.Button,
-                onClick = onClick,
-            )
-            .semantics { selected = active },
-        contentAlignment = Alignment.Center,
-    ) {
-        Surface(
-            shape = KiyoriUiShapes.pill,
-            color = if (active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-            border = if (active) BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)) else null,
-            modifier = Modifier.heightIn(min = 32.dp),
-        ) {
-            Box(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
-                Text(
-                    label,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun LyricMiniIconChip(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, onClick: () -> Unit) {
-    val interactionSource = remember { MutableInteractionSource() }
-    Box(
-        modifier = Modifier
-            .size(48.dp)
-            .kiyoriPressScale(interactionSource)
-            .clip(CircleShape)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = ripple(bounded = true),
-                role = Role.Button,
-                onClick = onClick,
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, description, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -1592,12 +1492,12 @@ internal fun MusicQueueSheet(
                         Row {
                             Box {
                                 IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "调整${request.title}的队列位置") }
-                                DropdownMenu(menu, onDismissRequest = { menu = false }) {
-                                    DropdownMenuItem(text = { Text("移至顶部") }, enabled = index > 0,
+                                KiyoriPopupMenu(menu, onDismissRequest = { menu = false }) {
+                                    KiyoriMenuItem(text = { Text("移至顶部") }, enabled = index > 0,
                                         onClick = { menu = false; session.moveMusicItem(index, 0) })
-                                    DropdownMenuItem(text = { Text("上移") }, enabled = index > 0,
+                                    KiyoriMenuItem(text = { Text("上移") }, enabled = index > 0,
                                         onClick = { menu = false; session.moveMusicItem(index, index - 1) })
-                                    DropdownMenuItem(text = { Text("下移") }, enabled = index < music.queue.lastIndex,
+                                    KiyoriMenuItem(text = { Text("下移") }, enabled = index < music.queue.lastIndex,
                                         onClick = { menu = false; session.moveMusicItem(index, index + 1) })
                                 }
                             }

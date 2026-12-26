@@ -3,7 +3,10 @@ package com.kiyori.feature.chat
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -12,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertCountEquals
@@ -22,6 +26,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -33,8 +38,10 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import com.ai.assistance.operit.data.model.AttachmentInfo
+import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriLightColorScheme
 import com.kiyori.feature.chat.components.ChatHeader
+import com.kiyori.feature.chat.components.ChatHeaderAction
 import com.kiyori.feature.chat.components.style.input.common.KiyoriComposerAttachmentStrip
 import com.kiyori.feature.chat.components.style.input.common.KiyoriComposerPrimaryMode
 import com.kiyori.feature.chat.components.style.input.common.KiyoriComposerPrimarySendButton
@@ -44,6 +51,11 @@ import com.kiyori.feature.chat.components.style.input.common.resolveKiyoriCompos
 import com.kiyori.feature.chat.components.style.input.common.resolveKiyoriComposerMaxLines
 import com.kiyori.feature.chat.components.style.input.common.resolveKiyoriComposerPrimaryMode
 import com.kiyori.feature.chat.components.style.input.common.shouldShowKiyoriComposerFullscreenButton
+import com.kiyori.feature.chat.screens.ChatToolbarActions
+import com.kiyori.app.ai.navigation.LocalOpenBrowser
+import com.kiyori.app.ai.navigation.LocalOpenMusicPlayer
+import com.kiyori.app.ai.components.LocalKiyoriOpenFileManager
+import com.kiyori.ui.components.KiyoriChatTopBar
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -67,6 +79,130 @@ import org.robolectric.annotation.GraphicsMode
 class AiHeaderAndComposerRefactorTest {
     @get:Rule
     val rule = createComposeRule()
+
+    @Test
+    fun floatingActionRemainsBottomEndThroughTooltip() {
+        rule.setContent {
+            MaterialTheme(colorScheme = KiyoriLightColorScheme) {
+                Box(Modifier.size(240.dp)) {
+                    com.kiyori.ui.components.KiyoriLiquidGlassFab(
+                        icon = Icons.Outlined.History,
+                        contentDescription = "回到最新",
+                        onClick = {},
+                        size = 44.dp,
+                        modifier = Modifier.align(androidx.compose.ui.Alignment.BottomEnd).padding(12.dp),
+                    )
+                }
+            }
+        }
+        val button = rule.onNodeWithContentDescription("回到最新")
+            .assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        val bounds = button.getUnclippedBoundsInRoot()
+        assertTrue(bounds.left >= 179.dp && bounds.top >= 179.dp)
+        assertTrue(bounds.right <= 229.dp && bounds.bottom <= 229.dp)
+    }
+
+    @Test
+    fun chatTopBarReservesThreeStableActionsAndRoutesToolsAtLargeFontScale() {
+        val longTitle = "一段超过剩余宽度的对话标题"
+        var title by mutableStateOf(longTitle)
+        val clicks = mutableListOf<Int>()
+        var labels = emptyList<String>()
+        var tools = emptyList<String>()
+        var cleared = 0
+        rule.setContent {
+            MaterialTheme(colorScheme = KiyoriLightColorScheme) {
+                CompositionLocalProvider(
+                    LocalDensity provides Density(2f, fontScale = 1.5f),
+                    LocalOpenBrowser provides { clicks += 3 },
+                    LocalKiyoriOpenFileManager provides { clicks += 4 },
+                    LocalOpenMusicPlayer provides { clicks += 5 },
+                ) {
+                    labels = listOf(stringResource(R.string.menu), stringResource(R.string.ai_computer),
+                        stringResource(R.string.conversation_details_title), stringResource(R.string.ks_more))
+                    tools = listOf(stringResource(R.string.kiyori_shell_browser_home),
+                        stringResource(R.string.file_manager_title), stringResource(R.string.ks_music))
+                    Box(Modifier.width(320.dp)) {
+                        KiyoriChatTopBar(title, "自定义名称", onNavigate = { clicks += 0 }) {
+                            ChatToolbarActions(false, false, false, true,
+                                onComputer = { clicks += 1 }, onDetails = { clicks += 2 },
+                                beforeNavigate = { cleared++ })
+                        }
+                    }
+                }
+            }
+        }
+        rule.onAllNodesWithText("自定义名称").assertCountEquals(0)
+        val label = rule.onNodeWithText(longTitle).assertIsDisplayed().assertWidthIsAtLeast(96.dp).getUnclippedBoundsInRoot()
+        var previousEnd = 0.dp
+        labels.forEachIndexed { i, name ->
+            val node = rule.onNodeWithContentDescription(name)
+            node.assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+            val bounds = node.getUnclippedBoundsInRoot()
+            assertTrue(bounds.left >= previousEnd && bounds.right <= 320.dp)
+            if (i == 0) assertTrue(bounds.right <= label.left)
+            if (i == 1) assertTrue(label.right <= bounds.left)
+            previousEnd = bounds.right
+            if (i < 3) node.performClick()
+        }
+        for (tool in tools) {
+            rule.onNodeWithContentDescription(labels.last()).performClick()
+            tools.forEach { rule.onNodeWithText(it).assertIsDisplayed().assertHeightIsAtLeast(48.dp) }
+            rule.onNodeWithText(tool).performClick()
+            rule.waitForIdle()
+            rule.onNodeWithText(tool).assertDoesNotExist()
+        }
+        rule.runOnIdle {
+            assertEquals((0..5).toList(), clicks)
+            assertEquals(5, cleared)
+            title = " "
+        }
+        rule.onNodeWithText("自定义名称").assertIsDisplayed()
+        rule.onNodeWithContentDescription(labels.last()).assertIsDisplayed()
+        rule.onAllNodesWithText(longTitle).assertCountEquals(0)
+    }
+
+    @Test
+    fun compactRoleAndFourComposerButtonsFitBesideUsageRing() {
+        val clicks = mutableListOf<Int>()
+        rule.setContent {
+            MaterialTheme(colorScheme = KiyoriLightColorScheme) {
+                CompositionLocalProvider(LocalDensity provides Density(2f, fontScale = 1.5f)) {
+                    Row(Modifier.width(320.dp).padding(horizontal = 8.dp)) {
+                        ChatHeader(
+                            showChatHistorySelector = true,
+                            onToggleChatHistorySelector = { clicks += 0 },
+                            onLaunchFloatingWindow = { clicks += 1 },
+                            modifier = Modifier.weight(1f),
+                            activeCharacterName = "完整的角色名称",
+                            activeCharacterAvatarUri = null,
+                            onCharacterClick = { clicks += 2 },
+                        )
+                        for (i in 3..4) {
+                            ChatHeaderAction(Icons.Outlined.History, "入口$i", MaterialTheme.colorScheme.primary,
+                                onClick = { clicks += i })
+                        }
+                        Box(Modifier.size(48.dp))
+                    }
+                }
+            }
+        }
+        var end = 8.dp
+        listOf(
+            rule.onNodeWithTag("chat_header_history_button"),
+            rule.onNodeWithTag("chat_header_pip_button"),
+            rule.onNodeWithContentDescription("完整的角色名称"),
+            rule.onNodeWithContentDescription("入口3"),
+            rule.onNodeWithContentDescription("入口4"),
+        ).forEach { node ->
+            node.assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+            val bounds = node.getUnclippedBoundsInRoot()
+            assertTrue(bounds.left >= end && bounds.right <= 264.dp)
+            end = bounds.right
+            node.performClick()
+        }
+        rule.runOnIdle { assertEquals((0..4).toList(), clicks) }
+    }
 
     @Test
     fun `row 2 ChatHeader keeps original History PiP Character order and only removes plus new chat button`() {

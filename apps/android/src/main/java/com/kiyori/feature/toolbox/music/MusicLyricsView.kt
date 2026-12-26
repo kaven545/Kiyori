@@ -1,8 +1,12 @@
 package com.kiyori.feature.toolbox.music
 
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.*
@@ -18,8 +22,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -62,6 +64,14 @@ internal fun findMatchedLyricLine(
     return best
 }
 
+/** 只改变歌词行的透明度。半视口的内容留白使列表坐标原点不在屏幕顶端。 */
+internal fun lyricEdgeAlpha(center: Float, start: Int, end: Int, fadePx: Float): Float {
+    if (end <= start || fadePx <= 0f) return 1f
+    val distance = minOf(center - start, end - center)
+    val fraction = (distance / minOf(fadePx, (end - start) / 2f)).coerceIn(0f, 1f)
+    return fraction * fraction * (3f - 2f * fraction)
+}
+
 /**
  * 用户浏览与播放跟随共用同一列表；定位条只叠加绘制，不参与歌词高度测量。
  * 支持原文/翻译/罗马音三轨、上下羽化渐隐、距离层次透明渐变与前奏呼吸脉冲。
@@ -81,6 +91,7 @@ internal fun MusicLyricsView(
     visible: Boolean,
     offset: Double,
     seek: (Double) -> Unit,
+    onExcerpt: (Int) -> Unit,
     romanized: Map<Double, MusicLyricLine> = emptyMap(),
     showRomanized: Boolean = false,
 ) {
@@ -177,8 +188,8 @@ internal fun MusicLyricsView(
                         isCurrent -> 1f
                         isPreview -> 0.92f
                         !follow -> 0.72f
-                        distance == 1 -> 0.62f
-                        distance == 2 -> 0.44f
+                        distance == 1 -> 0.76f
+                        distance == 2 -> 0.50f
                         else -> 0.30f
                     }
                     val animatedAlpha by animateFloatAsState(
@@ -197,14 +208,38 @@ internal fun MusicLyricsView(
                         Modifier
                             .fillMaxWidth()
                             .graphicsLayer {
-                                alpha = animatedAlpha
+                                val layout = list.layoutInfo
+                                val item = layout.visibleItemsInfo.firstOrNull { it.index == i + 1 }
+                                val edge = if (item == null) 1f else lyricEdgeAlpha(
+                                    item.offset + item.size / 2f,
+                                    layout.viewportStartOffset,
+                                    layout.viewportEndOffset,
+                                    52.dp.toPx(),
+                                )
+                                alpha = animatedAlpha * edge
                                 scaleX = animatedScale
                                 scaleY = animatedScale
                                 transformOrigin = TransformOrigin(scalePivotX, 0.5f)
                             }
-                            .clickable(enabled = canSeek && allowSeek) {
-                                seek((line.seconds - offset).coerceAtLeast(0.0)); follow = true
-                            }
+                            .then(
+                                if (canSeek && allowSeek) {
+                                    Modifier.combinedClickable(
+                                        onLongClickLabel = "摘录这行歌词",
+                                        onLongClick = { onExcerpt(i) },
+                                        onClickLabel = "跳转至这句",
+                                        onClick = {
+                                            seek((line.seconds - offset).coerceAtLeast(0.0))
+                                            follow = true
+                                        },
+                                    )
+                                } else {
+                                    Modifier.pointerInput(i, identity) {
+                                        detectTapGestures(onLongPress = { onExcerpt(i) })
+                                    }.semantics {
+                                        onLongClick("摘录这行歌词") { onExcerpt(i); true }
+                                    }
+                                },
+                            )
                             .padding(horizontal = 42.dp, vertical = 12.dp),
                     ) {
                         Text(
@@ -241,32 +276,6 @@ internal fun MusicLyricsView(
                     }
                 }
             }
-            // 使用轻量上下边缘羽化渐变层替代整屏 Offscreen + BlendMode.DstIn，显著降低逐帧合成内存与 GPU 带宽。
-            val edgeFadeBase = MaterialTheme.colorScheme.background
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(36.dp)
-                    .align(Alignment.TopCenter)
-                    .background(
-                        Brush.verticalGradient(
-                            0f to edgeFadeBase.copy(alpha = 0.65f),
-                            1f to Color.Transparent,
-                        ),
-                    ),
-            )
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(36.dp)
-                    .align(Alignment.BottomCenter)
-                    .background(
-                        Brush.verticalGradient(
-                            0f to Color.Transparent,
-                            1f to edgeFadeBase.copy(alpha = 0.65f),
-                        ),
-                    ),
-            )
             if (!follow && allowSeek) {
                 val preview = previewIndex?.let(lines::getOrNull)
                 // 细线透明覆盖，左右预留时间与播放按钮；行文仍可阅读、滚动及点击。

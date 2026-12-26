@@ -1309,10 +1309,9 @@ private fun FileDiffAndEditDialog(
         onDismissRequest = { requestProtectedAction(onDismiss) },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
-        val surfaces = kiyoriSurfaceColors()
         Surface(
             modifier = Modifier.fillMaxSize(),
-            color = surfaces.groupedPage,
+            color = com.kiyori.design.theme.kiyoriMistBackdropColors().sheetFill,
         ) {
             Column(
                 modifier = Modifier
@@ -1321,7 +1320,7 @@ private fun FileDiffAndEditDialog(
                     .imePadding(),
             ) {
                 // 顶部审阅/编辑工具栏：严格通过 statusBarsPadding() 避让状态栏，背景色自然延伸至顶部安全区
-                Surface(color = MaterialTheme.colorScheme.surface) {
+                Surface(color = com.kiyori.design.theme.kiyoriMistBackdropColors().chromeFill) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()

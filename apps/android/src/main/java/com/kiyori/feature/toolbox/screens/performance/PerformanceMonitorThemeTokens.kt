@@ -97,19 +97,55 @@ internal fun formatFrequency(mhz: Double?): String {
     }
 }
 
+// 整机负载按百分制。按核累计的进程负载（% / 核）仍可超过 100。
+internal fun telemetryUpperBound(unit: String, minimum: Double, maximum: Double, reference: Double?): Double =
+    if (unit == "%") 100.0 else maxOf(minimum, maximum * 1.12, reference ?: 0.0)
+
 internal fun formatMemorySize(mib: Double?): String {
     if (mib == null || !mib.isFinite() || mib < 0.0) return "—"
     return if (mib >= 1024.0) {
-        String.format(Locale.getDefault(), "%.2f GB", mib / 1024.0)
+        String.format(Locale.getDefault(), "%.2f GiB", mib / 1024.0)
     } else {
-        String.format(Locale.getDefault(), "%.0f MB", mib)
+        String.format(Locale.getDefault(), "%.0f MiB", mib)
     }
 }
 
 internal fun formatPowerWatts(watts: Double?): String {
     if (watts == null || !watts.isFinite()) return "—"
-    val sign = if (watts > 0.05) "+" else if (watts < -0.05) "-" else ""
-    return String.format(Locale.getDefault(), "%s%.2f W", sign, abs(watts))
+    if (watts == 0.0) return "0 W"
+    val sign = if (watts < 0.0) "−" else "+"
+    val magnitude = abs(watts)
+    return when {
+        magnitude < 0.0001 -> "$sign<0.1 mW"
+        magnitude < 0.01 -> "$sign${monitorNumber(magnitude * 1000, 1)} mW"
+        else -> "$sign${monitorNumber(magnitude, 2)} W"
+    }
+}
+
+/** 缩放只改变显示范围，值、缺测点和阈值均保持原始采样单位。 */
+internal fun telemetryBounds(
+    unit: String, minData: Double, maxData: Double, minimumPeak: Double,
+    allowNegative: Boolean, reference: Double?, zoom: Boolean,
+): Pair<Double, Double> {
+    val floor = if (allowNegative) minOf(0.0, minData * 1.1) else 0.0
+    val ceiling = if (unit == "MiB") maxOf(minimumPeak, maxData)
+        else telemetryUpperBound(unit, minimumPeak, maxData, reference)
+    if (!zoom) return floor to ceiling
+    val margin = maxOf((maxData - minData) * 0.12, when (unit) {
+        "MiB" -> 2.0
+        "W" -> 0.01
+        else -> 0.1
+    })
+    return maxOf(floor, minData - margin) to minOf(ceiling, maxData + margin)
+}
+
+internal fun telemetryLabel(value: Double?, unit: String): String {
+    if (value == null || !value.isFinite()) return "—"
+    return when (unit) {
+        "MiB" -> "${monitorNumber(value / 1024.0, 3)} GiB"
+        "W" -> formatPowerWatts(value)
+        else -> "${monitorNumber(value)} $unit"
+    }
 }
 
 internal fun formatNetworkRate(bytesPerSec: Double?): String {

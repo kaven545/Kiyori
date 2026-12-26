@@ -1,5 +1,7 @@
 package com.kiyori.feature.browser
 
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriPopupMenu
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,8 +24,6 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -326,15 +326,12 @@ internal fun BrowserExtensionCards(
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
-                            DropdownMenu(
+                            KiyoriPopupMenu(
                                 expanded = sourceMenuExpanded,
                                 onDismissRequest = { sourceMenuExpanded = false },
-                                shape = WebSessionBrowserPopupShape,
-                                containerColor = mist.sheetFallbackFill,
-                                border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.sheetHairline),
                             ) {
                                 selected.bundle.files.keys.sorted().forEach { sourcePath ->
-                                    DropdownMenuItem(
+                                    KiyoriMenuItem(
                                         text = {
                                             Text(
                                                 text = sourcePath,

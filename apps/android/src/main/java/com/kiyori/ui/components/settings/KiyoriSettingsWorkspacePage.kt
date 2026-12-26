@@ -129,6 +129,8 @@ internal fun KiyoriSettingsWorkspacePage(
         val headerFrame = calculateKiyoriSettingsHeaderFrame(collapseProgress)
         val shouldCaptureGlass = rememberShouldRenderRealtimeLiquidGlass()
         val headerBackdrop = if (shouldCaptureGlass) com.kiyori.design.theme.rememberKiyoriSolidLayerBackdrop() else null
+        val overlayHost = remember { com.kiyori.ui.components.KiyoriOverlayHostState() }
+        CompositionLocalProvider(com.kiyori.ui.components.LocalKiyoriOverlayHost provides overlayHost) {
         Box(
             modifier =
                 modifier
@@ -138,9 +140,9 @@ internal fun KiyoriSettingsWorkspacePage(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .then(if (headerBackdrop != null) Modifier.layerBackdrop(headerBackdrop) else Modifier)
                     .background(androidx.compose.material3.MaterialTheme.colorScheme.background)
                     .kiyoriMistBackdrop(mistColors, appearance = resolvedAppearance)
-                    .then(if (headerBackdrop != null) Modifier.layerBackdrop(headerBackdrop) else Modifier)
                     .navigationBarsPadding()
                     .imePadding(),
             ) {
@@ -181,7 +183,12 @@ internal fun KiyoriSettingsWorkspacePage(
                     veilAlpha = (collapseProgress * 1.4f).coerceIn(0f, 1f),
                     modifier = Modifier.zIndex(1f),
                 )
+                com.kiyori.ui.components.KiyoriOverlayHostLayer(
+                    state = overlayHost,
+                    modifier = Modifier.zIndex(60f),
+                )
             }
+        }
         }
     }
 }

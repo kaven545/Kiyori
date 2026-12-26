@@ -1,5 +1,9 @@
 package com.kiyori.feature.chat.screens
 
+import com.kiyori.app.ai.navigation.LocalChatTopBar
+import com.kiyori.design.theme.rememberShouldRenderRealtimeLiquidGlass
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
 import android.content.ClipboardManager
 import android.os.Build
 import android.provider.Settings
@@ -25,12 +29,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Article
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.CodeOff
-import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.outlined.Language
-import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import com.kiyori.ui.engines.LocalConversationExecution
@@ -84,7 +84,6 @@ import com.kiyori.app.ai.SharedFileHandler
 import com.kiyori.app.ai.components.LocalKiyoriAiHostSystemBackEnabled
 import com.kiyori.app.ai.components.LocalSetScreenSoftInputMode
 import com.kiyori.app.ai.components.LocalSetUseScreenImePadding
-import com.kiyori.app.ai.navigation.LocalOpenBrowser
 import com.kiyori.app.ai.navigation.LocalTopBarActions
 import com.kiyori.data.preferences.ActivePromptManager
 import com.kiyori.data.preferences.CharacterCardManager
@@ -156,10 +155,8 @@ import com.kiyori.runtime.tools.AIToolHandler
 import com.kiyori.ui.common.rememberLocal
 import com.kiyori.ui.components.CustomScaffold
 import com.kiyori.ui.components.ErrorDialog
-import com.kiyori.ui.components.KiyoriActionRole
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriDrawerScaffold
-import com.kiyori.ui.components.KiyoriToolbarAction
 import com.kiyori.ui.components.LocalIsCurrentScreen
 import java.io.File
 import java.util.UUID
@@ -1018,7 +1015,6 @@ private fun AIChatScreenContent(
 
     // 从CompositionLocal获取设置TopBar Actions的函数
     val setTopBarActions = LocalTopBarActions.current
-    val openBrowser = LocalOpenBrowser.current
     val setScreenSoftInputMode = LocalSetScreenSoftInputMode.current
     val setUseScreenImePadding = LocalSetUseScreenImePadding.current
     // The embedded terminal owns its viewport resize. Keeping the host window in ADJUST_NOTHING
@@ -1030,7 +1026,6 @@ private fun AIChatScreenContent(
     )
     val requestedSoftInputMode = imePolicy.requestedSoftInputMode
     val shouldUseGlobalImePadding = imePolicy.useGlobalImePadding
-    val hasBoundWorkspace = !currentChatView?.workspace.isNullOrBlank()
 
     SideEffect {
         if (isCurrentScreen) {
@@ -1040,8 +1035,7 @@ private fun AIChatScreenContent(
     }
 
 
-    // 四个入口保持固定顺序；面板状态由 ChatViewModel 的单一 owner 驱动。
-    // 使用DisposableEffect确保当AIChatScreen离开组合时，actions被清空
+    // 各宿主只提供导航回调，电脑、详情及警示状态仍从当前对话读取。
     LaunchedEffect(
         isCurrentScreen,
         showWebView,
@@ -1049,29 +1043,22 @@ private fun AIChatScreenContent(
         showConversationDetails,
         hasConversationAuditWarning,
         isWorkspacePreparing,
-        hasBoundWorkspace,
+        currentChatId,
     ) {
         if (isCurrentScreen) {
             setTopBarActions {
-                // 共享浏览器入口：进入 Browser Home 时只转挂现有 WebSession，不创建第二个 WebView。
-                KiyoriToolbarAction(Icons.Outlined.Language, stringResource(R.string.kiyori_shell_browser_home),
-                    KiyoriActionRole.NAVIGATE, enabled = !isWorkspacePreparing, onClick = openBrowser)
-                val openFileManager = com.kiyori.app.ai.components.LocalKiyoriOpenFileManager.current
-                KiyoriToolbarAction(Icons.Outlined.Folder, stringResource(R.string.file_manager_title), KiyoriActionRole.ORGANIZE,
-                    enabled = openFileManager != null, onClick = { openFileManager?.invoke() })
-                KiyoriToolbarAction(Icons.Outlined.Terminal, stringResource(R.string.ai_computer),
-                    KiyoriActionRole.EXECUTE, enabled = !isWorkspacePreparing, selected = showAiComputer, onClick = {
+                ChatToolbarActions(
+                    preparing = isWorkspacePreparing,
+                    computerOpen = showAiComputer,
+                    detailsOpen = showConversationDetails,
+                    auditWarning = hasConversationAuditWarning,
+                    onComputer = { actualViewModel.onAiComputerButtonClick() },
+                    onDetails = { actualViewModel.onConversationDetailsButtonClick() },
+                    beforeNavigate = {
                         screenFocusManager.clearFocus(force = true)
                         screenKeyboardController?.hide()
-                        actualViewModel.onAiComputerButtonClick()
-                    })
-                KiyoriToolbarAction(Icons.AutoMirrored.Outlined.Article, stringResource(R.string.conversation_details_title),
-                    KiyoriActionRole.CONFIGURE, enabled = !isWorkspacePreparing, selected = showConversationDetails,
-                    badge = hasConversationAuditWarning, onClick = {
-                        screenFocusManager.clearFocus(force = true)
-                        screenKeyboardController?.hide()
-                        actualViewModel.onConversationDetailsButtonClick()
-                    })
+                    },
+                )
             }
         }
     }
@@ -1150,8 +1137,10 @@ private fun AIChatScreenContent(
     // 严格按兄弟层级提供玻璃采样源，禁止把 layerBackdrop / liquefiable 挂在包含消费者自身的祖先上：
     // Sibling 0（背景层）仅提供给消息气泡与输入框采样；
     // Sibling 1（消息视口）仅录制给输入框采样，内部气泡只消费 Sibling 0，形成无环 DAG，避免 RenderNode 自引用栈溢出。
+    val chatTopBar = LocalChatTopBar.current
+    val captureChrome = chatTopBar != null && rememberShouldRenderRealtimeLiquidGlass()
     val backgroundLiquidBackdrop =
-        if (glassSamplingPlan.captureBackgroundForLiquidGlass) {
+        if (captureChrome || glassSamplingPlan.captureBackgroundForLiquidGlass) {
             rememberLayerBackdrop()
         } else {
             null
@@ -1198,7 +1187,7 @@ private fun AIChatScreenContent(
                 )
             )
     Box(modifier = Modifier.fillMaxSize()) {
-        if (shouldRenderActiveWallpaper || glassSamplingPlan.needsBackgroundSamplingLayer) {
+        if (chatTopBar != null || shouldRenderActiveWallpaper || glassSamplingPlan.needsBackgroundSamplingLayer) {
             Box(
                 modifier =
                     Modifier
@@ -1248,6 +1237,14 @@ private fun AIChatScreenContent(
                 }
             }
         }
+        // 顶栏与内容为采样源的兄弟节点。顶栏不再另画底色，弹层仍以原正文区域为边界。
+        val chatOverlayHost = remember { com.kiyori.ui.components.KiyoriOverlayHostState() }
+        CompositionLocalProvider(com.kiyori.ui.components.LocalKiyoriOverlayHost provides chatOverlayHost) {
+        ChatForeground(topBar = {
+            CompositionLocalProvider(LocalLiquidGlassBackdrop provides backgroundLiquidBackdrop) {
+                chatTopBar?.invoke()
+            }
+        }) {
         CustomScaffold(
                 containerColor = Color.Transparent,
                 snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -1588,6 +1585,16 @@ private fun AIChatScreenContent(
                     )
                 }
             }
+        }
+        // 同窗轻量浮层宿主作为背景与消息层的兄弟节点挂载，为顶栏三点菜单与角色选择提供 L1 真液态玻璃折射。
+        CompositionLocalProvider(
+            LocalLiquidGlassBackdrop provides (inputLiquidBackdrop ?: backgroundLiquidBackdrop),
+        ) {
+            com.kiyori.ui.components.KiyoriOverlayHostLayer(
+                state = chatOverlayHost,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
 
         MentionSuggestionOverlay(
             actualViewModel = actualViewModel,
@@ -1923,6 +1930,8 @@ private fun AIChatScreenContent(
                 ),
             maxHeight = 280.dp
         )
+    }
+
     }
 
     // Show popup message dialog when needed
@@ -3138,4 +3147,15 @@ internal fun resolveChatGlassSamplingPlan(
         captureBackgroundForBubbleWaterGlass = effectiveBubbleWaterGlass,
         captureForInputWaterGlass = effectiveInputWaterGlass,
     )
+}
+
+@Composable
+private fun ChatForeground(
+    topBar: @Composable () -> Unit,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    Column(Modifier.fillMaxSize()) {
+        topBar()
+        Box(Modifier.weight(1f).fillMaxWidth(), content = content)
+    }
 }

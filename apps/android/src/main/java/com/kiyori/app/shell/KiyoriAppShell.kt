@@ -81,7 +81,7 @@ import com.kiyori.app.ai.shell.KiyoriSettingsSearchPage
 import com.kiyori.app.ai.shell.KiyoriSettingsSearchTarget
 import com.kiyori.capability.settings.navigation.KiyoriSettingsAnchor
 import com.kiyori.capability.settings.navigation.KiyoriSettingsDetail
-import com.kiyori.feature.scanner.KiyoriCodeScannerPage
+import com.kiyori.integration.camera.launchPhotoScanner
 import com.kiyori.app.ai.shell.KiyoriToolboxSettingsPage
 import com.kiyori.capability.browser.presentation.KiyoriBrowserWorkspaceRoute
 import com.kiyori.capability.settings.navigation.KiyoriSettingsRoute
@@ -295,7 +295,7 @@ internal fun KiyoriAppShell(
             KiyoriMinusOneQuickToolAction.OPEN_FILES_HOME -> latestOnStateChange(latestState.selectPrimary(PrimaryDestination.FILE_MANAGEMENT_HOME))
             KiyoriMinusOneQuickToolAction.OPEN_DUAL_PANE_FILES -> latestOnStateChange(latestState.openFileManager())
             KiyoriMinusOneQuickToolAction.OPEN_PHOTO_WORKBENCH -> com.kiyori.integration.camera.launchPhotoWorkbench(documentContext)
-            KiyoriMinusOneQuickToolAction.OPEN_SCANNER -> latestOnStateChange(latestState.openSettings(KiyoriSettingsOrigin.MINUS_ONE_PAGE, KiyoriSettingsRoute.SCANNER))
+            KiyoriMinusOneQuickToolAction.OPEN_SCANNER -> launchPhotoScanner(documentContext)
             KiyoriMinusOneQuickToolAction.OPEN_SETTINGS_HOME -> latestOnStateChange(latestState.selectPrimary(PrimaryDestination.SETTINGS_HOME))
             KiyoriMinusOneQuickToolAction.OPEN_SETTINGS_SEARCH -> latestOnStateChange(latestState.openSettings(KiyoriSettingsOrigin.MINUS_ONE_PAGE, KiyoriSettingsRoute.SEARCH))
             KiyoriMinusOneQuickToolAction.OPEN_ACCOUNT_CONNECTIONS -> onOpenAccountConnectionsFromKiyoriSettings()
@@ -600,7 +600,7 @@ internal fun KiyoriAppShell(
                                 onStateChange(state.openSettingsSurfaceRoute(KiyoriSettingsRoute.AD_BLOCK_OVERVIEW))
                             },
                             onOpenSettingsSearch = { onStateChange(state.openSettingsSurfaceRoute(KiyoriSettingsRoute.SEARCH)) },
-                            onOpenSettingsScanner = { onStateChange(state.openSettingsSurfaceRoute(KiyoriSettingsRoute.SCANNER)) },
+                            onOpenSettingsScanner = { launchPhotoScanner(documentContext) },
                             onOpenBrowserSettings = onOpenBrowserSettingsFromKiyoriSettings,
                             onOpenFileManagerLocation = { path, environment ->
                                 onStateChange(state.openFileManager(path, environment))
@@ -897,7 +897,7 @@ internal fun KiyoriAppShell(
                         KiyoriSettingsRoute.HOME ->
                             KiyoriSettingsHomePage(
                                 onOpenSearch = { onStateChange(state.openSettingsRoute(KiyoriSettingsRoute.SEARCH)) },
-                                onOpenScanner = { onStateChange(state.openSettingsRoute(KiyoriSettingsRoute.SCANNER)) },
+                                onOpenScanner = { launchPhotoScanner(documentContext) },
                                 onOpenAccountConnections =
                                     onOpenAccountConnectionsFromKiyoriSettings,
                                 onOpenAiAssistant = onOpenAiAssistantFromKiyoriSettings,
@@ -987,14 +987,11 @@ internal fun KiyoriAppShell(
                                     onInitialQueryConsumed = { onStateChange(state.consumePendingSettingsSearchQuery()) },
                                 )
                             }
-                        KiyoriSettingsRoute.SCANNER ->
-                            KiyoriCodeScannerPage(
-                                onBack = { onStateChange(state.closeSettingsRoute()) },
-                                onOpenBrowser = { url ->
-                                    onQueueForegroundBrowserUrl(url)
-                                    onStateChange(state.closeSettingsRoute().openExternalDestination(KiyoriShellExternalDestination.BROWSER_HOME))
-                                },
-                            )
+                        // 兼容旧版保存的导航栈。新入口直接启动相机，关闭即回到来源页。
+                        KiyoriSettingsRoute.SCANNER -> LaunchedEffect(Unit) {
+                            onStateChange(state.closeSettingsRoute())
+                            launchPhotoScanner(documentContext)
+                        }
                         KiyoriSettingsRoute.MINI_APPS,
                         KiyoriSettingsRoute.TOOLBOX_LIBRARY,
                         KiyoriSettingsRoute.TOOLBOX_LAYOUT,

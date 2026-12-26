@@ -65,7 +65,7 @@ fun ComputerScreen(
             .isolateTerminalPointerPath()
     ) {
         // Show the terminal interface instead of the web desktop
-        ProvideTerminalDrawers {
+        ProvideTerminalDrawers(embedded = true) {
             TerminalScreen(
                 env = terminalEnv,
                 // The terminal keeps the window stationary and owns its local IME layout. The AI

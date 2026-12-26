@@ -1,5 +1,7 @@
 package com.kiyori.feature.knowledge.screens.dialogs
 
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriPopupMenu
 import com.kiyori.ui.components.KiyoriCompactTextField
 import com.kiyori.ui.components.KiyoriConfirmDialog
 import com.kiyori.ui.components.KiyoriStateMessage
@@ -60,11 +62,11 @@ fun DocumentViewDialog(
                     Text(stringResource(R.string.library_knowledge), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                     Box {
                         IconButton(onClick = { menu = true }, enabled = !isSaving) { Icon(Icons.Outlined.MoreVert, stringResource(R.string.library_more)) }
-                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        KiyoriPopupMenu(expanded = menu, onDismissRequest = { menu = false }) {
                             // 归档会关闭详情，因此必须先保存或放弃当前草稿。
-                            DropdownMenuItem(text = { Text(stringResource(if (archived) R.string.library_restore else R.string.library_archive)) }, enabled = !isDirty,
+                            KiyoriMenuItem(text = { Text(stringResource(if (archived) R.string.library_restore else R.string.library_archive)) }, enabled = !isDirty,
                                 onClick = { menu = false; onArchive() })
-                            DropdownMenuItem(text = { Text(stringResource(R.string.memory_delete_document), color = MaterialTheme.colorScheme.error) }, onClick = { menu = false; confirmDelete = true })
+                            KiyoriMenuItem(text = { Text(stringResource(R.string.memory_delete_document), color = MaterialTheme.colorScheme.error) }, onClick = { menu = false; confirmDelete = true })
                         }
                     }
                     IconButton(onClick = dismiss, enabled = !isSaving) { Icon(Icons.Outlined.Close, stringResource(R.string.memory_close)) }

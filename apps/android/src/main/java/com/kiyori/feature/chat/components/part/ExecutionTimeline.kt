@@ -74,7 +74,9 @@ private fun ExecutionTraceEntry.previewItem(ordinal: Int): TracePreviewItem {
         smoke = step?.assessment != null,
         status = step?.indicator(),
         durationMs = step?.durationMs,
-        fileName = file,
+        fileName = file ?: step?.takeIf { it.rawToolName.equals("use_package", ignoreCase = true) }
+            ?.parsedParams?.singleOrNull { it.name == "package_name" }?.value
+            ?.takeIf { it.matches(Regex("[a-zA-Z0-9_.-]{1,48}")) },
     )
 }
 
@@ -91,6 +93,7 @@ internal class ExecutionTimeline(
         entries.forEachIndexed { index, entry -> put(entry.stableKey, index + 1) }
     },
 ) {
+    val toolSteps = entries.count { it is ExecutionTraceEntry.PairedToolStep }
     val preview = (maxOf(0, entries.size - TRACE_PREVIEW_ROWS) until entries.size).map { index ->
         entries[index].previewItem(index + 1)
     }

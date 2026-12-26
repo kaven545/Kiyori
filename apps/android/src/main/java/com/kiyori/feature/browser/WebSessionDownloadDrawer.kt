@@ -1,5 +1,6 @@
 package com.kiyori.feature.browser
 
+import com.kiyori.ui.components.KiyoriPopupMenu
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
@@ -33,7 +34,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -145,7 +145,6 @@ internal fun WebSessionDownloadSheet(
     onOpenDownloadSettings: (() -> Unit)?,
     modifier: Modifier = Modifier,
     onPlayWhileDownloading: (String) -> Unit = {},
-    onSwitchBrowserSection: ((BrowserSecondarySection) -> Unit)? = null,
     systemBackEnabled: Boolean = true,
 ) = KiyoriAccentTheme {
     val context = LocalContext.current
@@ -418,13 +417,6 @@ internal fun WebSessionDownloadSheet(
                                 )
                             },
                         )
-
-                        if (onSwitchBrowserSection != null && !batchMode) {
-                            BrowserSecondarySectionTabs(
-                                current = BrowserSecondarySection.DOWNLOADS,
-                                onSelect = onSwitchBrowserSection,
-                            )
-                        }
 
                         val downloadedCount = remember(uiState.tasks) { uiState.tasks.count { it.status == "completed" } }
                         val downloadingCount = remember(uiState.tasks) { uiState.tasks.count { it.status != "completed" } }
@@ -1271,15 +1263,9 @@ private fun DownloadTopMenu(
     onToggleClassify: () -> Unit,
     onOpenSettings: (() -> Unit)?,
 ) {
-    val mist = kiyoriMistBackdropColors()
-    DropdownMenu(
+    KiyoriPopupMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
-        shape = WebSessionBrowserPopupShape,
-        containerColor = mist.sheetFallbackFill,
-        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.sheetHairline),
-        tonalElevation = 0.dp,
-        shadowElevation = WebSessionBrowserPopupElevation,
     ) {
         WebSessionBrowserDropdownItem("排序方式", onSort)
         if (batchAction == null) {

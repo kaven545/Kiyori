@@ -5,7 +5,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
@@ -20,7 +19,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -31,7 +29,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.LibraryBooks
@@ -156,12 +153,6 @@ internal fun resolveHistorySheetDefaultTitle(mode: HistorySheetMode): String =
         HistorySheetMode.FAVORITES -> "收藏"
     }
 
-internal enum class BrowserSecondarySection(val label: String) {
-    BOOKMARKS("书签"),
-    HISTORY("历史"),
-    DOWNLOADS("下载"),
-}
-
 internal fun resolveHistoryDateGroupLabel(
     visitedAtMillis: Long,
     nowMillis: Long = System.currentTimeMillis(),
@@ -183,104 +174,6 @@ internal fun extractHistoryHost(url: String): String =
         .getOrNull()
         ?.takeIf(String::isNotBlank)
         ?: url
-
-/**
- * 浏览器二级抽屉顶部统一切换条（书签 / 历史 / 下载），对标 07-Layout 04/05 胶囊分段导航。
- */
-@Composable
-internal fun BrowserSecondarySectionTabs(
-    current: BrowserSecondarySection,
-    onSelect: (BrowserSecondarySection) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val mist = kiyoriMistBackdropColors()
-    val reducedMotion = rememberKiyoriReducedMotion()
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp),
-        shape = KiyoriUiShapes.pill,
-        color = mist.sunkenFill,
-        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.pillHairline),
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(3.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            BrowserSecondarySection.entries.forEach { section ->
-                val selected = section == current
-                val toneColors = when (section) {
-                    BrowserSecondarySection.BOOKMARKS -> WebSessionBrowserMenuTone.BOOKMARKS.resolveColors()
-                    BrowserSecondarySection.HISTORY -> WebSessionBrowserMenuTone.HISTORY.resolveColors()
-                    BrowserSecondarySection.DOWNLOADS -> WebSessionBrowserMenuTone.DOWNLOADS.resolveColors()
-                }
-                val bg by animateColorAsState(
-                    targetValue = if (selected) toneColors.container else Color.Transparent,
-                    animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
-                    label = "browserSectionTabBg",
-                )
-                val fg by animateColorAsState(
-                    targetValue = if (selected) toneColors.content else MaterialTheme.colorScheme.onSurfaceVariant,
-                    animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
-                    label = "browserSectionTabFg",
-                )
-                val interaction = remember { MutableInteractionSource() }
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 42.dp)
-                        .clip(KiyoriUiShapes.pill)
-                        .selectable(
-                            selected = selected,
-                            role = Role.Tab,
-                            interactionSource = interaction,
-                            indication = null,
-                            onClick = { if (!selected) onSelect(section) },
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .kiyoriPressScale(interaction)
-                            .defaultMinSize(minHeight = 36.dp)
-                            .clip(KiyoriUiShapes.pill),
-                        shape = KiyoriUiShapes.pill,
-                        color = bg,
-                        border = if (selected) {
-                            BorderStroke(
-                                KiyoriSurfaceTokens.outlineWidth,
-                                toneColors.icon.copy(alpha = 0.38f),
-                            )
-                        } else {
-                            null
-                        },
-                        tonalElevation = 0.dp,
-                        shadowElevation = 0.dp,
-                    ) {
-                        Box(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = section.label,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                color = fg,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
 
 private sealed interface HistorySheetStep {
     data object List : HistorySheetStep
@@ -330,7 +223,6 @@ internal fun WebSessionHistorySheet(
     statusContent: (@Composable () -> Unit)? = null,
     accentTone: KiyoriSemanticTone? = null,
     mode: HistorySheetMode = HistorySheetMode.HISTORY,
-    onSwitchBrowserSection: ((BrowserSecondarySection) -> Unit)? = null,
     onOpenEntryInNewTab: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
@@ -552,13 +444,6 @@ internal fun WebSessionHistorySheet(
                                 }
                             },
                         )
-
-                        if (onSwitchBrowserSection != null && !batchMode) {
-                            BrowserSecondarySectionTabs(
-                                current = BrowserSecondarySection.HISTORY,
-                                onSelect = onSwitchBrowserSection,
-                            )
-                        }
 
                         if (historyReadFailed) {
                             Text(

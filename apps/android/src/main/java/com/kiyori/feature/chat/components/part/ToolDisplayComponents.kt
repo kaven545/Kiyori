@@ -54,7 +54,6 @@ import org.json.JSONObject
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
 import com.kiyori.runtime.extensions.plugins.visualanswer.VisualAnswerTextExtractor
-import com.kiyori.runtime.extensions.plugins.visualanswer.ToolPreview
 
 /** 简洁样式的工具调用显示组件 使用箭头图标+工具名+参数的简洁行样式 */
 @Composable
@@ -80,7 +79,6 @@ fun CompactToolDisplay(
                 context = context,
                 toolName = displayToolName,
                 params = displayParams,
-                useByteSummary = false
             )
         )
     }
@@ -95,10 +93,10 @@ fun CompactToolDisplay(
         )
     }
 
-    val summary = remember(displayParams) { buildParamsHeadPreview(displayParams) }
+    val summary = if (hasParams && enableDialog) localizedResources.getString(R.string.tool_call_parameters) else ""
 
     CanvasToolSummaryRow(
-        toolName = displayToolName,
+        toolName = ToolCallPairingResolver.resolveHumanToolTitle(displayToolName),
         summary = summary,
         semanticDescription = semanticDescription,
         leadingIcon = getToolIcon(displayToolName),
@@ -137,7 +135,6 @@ fun DetailedToolDisplay(
                 context = context,
                 toolName = displayToolName,
                 params = displayParams,
-                useByteSummary = true
             )
         )
     }
@@ -155,7 +152,7 @@ fun DetailedToolDisplay(
     }
 
     CanvasToolSummaryRow(
-        toolName = displayToolName,
+        toolName = ToolCallPairingResolver.resolveHumanToolTitle(displayToolName),
         summary = paramsSizeLabel,
         semanticDescription = semanticDescription,
         leadingIcon = getToolIcon(displayToolName),
@@ -491,19 +488,13 @@ private fun buildToolSemanticDescription(
     context: android.content.Context,
     toolName: String,
     params: String,
-    useByteSummary: Boolean
 ): String {
     val toolLabel = context.getString(R.string.tool_call)
     if (params.isBlank()) {
         return "$toolLabel: $toolName"
     }
     val paramsLabel = context.getString(R.string.tool_call_parameters)
-    val summary =
-        if (useByteSummary) {
-            buildToolParamsSizeLabel(context, params)
-        } else {
-            buildParamsHeadPreview(params)
-        }
+    val summary = buildToolParamsSizeLabel(context, params)
     return "$toolLabel: $toolName, $paramsLabel: $summary"
 }
 
@@ -552,25 +543,6 @@ private fun extractParamPayloadsForSize(params: String): List<String> {
         listOf(normalizeEscapedTextForDisplay(params))
     }
 }
-
-private fun buildParamsHeadPreview(params: String, maxChars: Int = 120): String {
-    val paramRegex = """<param\s+name="([^"]+)">([^<]*)</param>""".toRegex()
-    val pairs =
-        paramRegex
-            .findAll(params)
-            .mapNotNull { match ->
-                val key = match.groupValues[1].trim()
-                val value = ToolPreview.parameter(key, match.groupValues[2].take(1024))
-                if (key.isEmpty() || value.isEmpty()) null else "$key: $value"
-            }
-            .take(3)
-            .toList()
-    val source = if (pairs.isNotEmpty()) pairs.joinToString(" · ") else params
-    val cleaned = ToolPreview.compact(source, maxChars + 1)
-    return if (cleaned.length <= maxChars) cleaned else ToolPreview.compact(cleaned, maxChars) + "..."
-}
-
-/** 工具参数详情弹窗 美观的弹窗显示完整的工具参数内容 */
 
 /** 根据工具名称选择合适的全领域语义图标 */
 private fun getToolIcon(toolName: String): ImageVector {

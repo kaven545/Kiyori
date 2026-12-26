@@ -1,5 +1,7 @@
 package com.kiyori.feature.toolbox
 
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriPopupMenu
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriCompactTextField
 import com.kiyori.ui.components.KiyoriConfirmDialog
@@ -225,28 +227,28 @@ internal fun ToolboxGroupManager(tools: List<ToolboxItem>, preferences: ToolboxP
                                     IconButton(enabled = enabled, onClick = { menu = group.id }) {
                                         Icon(Icons.Outlined.MoreVert, stringResource(R.string.ktm_choose, title))
                                     }
-                                    DropdownMenu(expanded = menu == group.id, onDismissRequest = { menu = null }) {
-                                        DropdownMenuItem(text = { Text(stringResource(R.string.ktm_arrange)) }, enabled = canSort,
+                                    KiyoriPopupMenu(expanded = menu == group.id, onDismissRequest = { menu = null }) {
+                                        KiyoriMenuItem(text = { Text(stringResource(R.string.ktm_arrange)) }, enabled = canSort,
                                             onClick = { menu = null; editing = group.id })
-                                        DropdownMenuItem(text = { Text(stringResource(
+                                        KiyoriMenuItem(text = { Text(stringResource(
                                             if (isCollapsed) R.string.ktm_expand else R.string.ktm_collapse,
                                         )) }, onClick = {
                                             menu = null
                                             scope.launch { preferences.save { toggleCategory(group.id) } }
                                         })
-                                        DropdownMenuItem(text = { Text(stringResource(R.string.ktm_up)) }, enabled = index > 0, onClick = {
+                                        KiyoriMenuItem(text = { Text(stringResource(R.string.ktm_up)) }, enabled = index > 0, onClick = {
                                             menu = null; scope.launch { preferences.save {
                                                 updateGroupOrder { moveToolboxItem(it, group.id, ToolboxMove.PREVIOUS) }
                                             } }
                                         })
-                                        DropdownMenuItem(text = { Text(stringResource(R.string.ktm_down)) }, enabled = index < orderedGroups.lastIndex, onClick = {
+                                        KiyoriMenuItem(text = { Text(stringResource(R.string.ktm_down)) }, enabled = index < orderedGroups.lastIndex, onClick = {
                                             menu = null; scope.launch { preferences.save {
                                                 updateGroupOrder { moveToolboxItem(it, group.id, ToolboxMove.NEXT) }
                                             } }
                                         })
                                         if (isCustom) {
-                                            DropdownMenuItem(text = { Text(stringResource(R.string.ktm_rename)) }, onClick = { menu = null; naming = group.id; name = group.title })
-                                            DropdownMenuItem(text = { Text(stringResource(R.string.ktm_delete), color = MaterialTheme.colorScheme.error) },
+                                            KiyoriMenuItem(text = { Text(stringResource(R.string.ktm_rename)) }, onClick = { menu = null; naming = group.id; name = group.title })
+                                            KiyoriMenuItem(text = { Text(stringResource(R.string.ktm_delete), color = MaterialTheme.colorScheme.error) },
                                                 onClick = { menu = null; deleting = group.id })
                                         }
                                     }

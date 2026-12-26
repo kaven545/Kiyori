@@ -96,7 +96,6 @@ internal fun AuditConversation(
     }
     var saveFailed by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val surfaces = kiyoriSurfaceColors()
     val visibleMessages =
         remember(messages) {
             messages.filter { message ->
@@ -190,8 +189,8 @@ internal fun AuditConversation(
         }
     }
 
-    Column(modifier = modifier.fillMaxSize().background(surfaces.groupedPage)) {
-        Surface(color = MaterialTheme.colorScheme.surface) {
+    Column(modifier = modifier.fillMaxSize()) {
+        Surface(color = androidx.compose.ui.graphics.Color.Transparent) {
             Column {
                 AuditSectionToolbar(
                     query = query,

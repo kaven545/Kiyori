@@ -1,5 +1,7 @@
 package com.kiyori.feature.toolbox.music
 
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriPopupMenu
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -107,11 +109,11 @@ internal fun MusicSourceSelector(workspace: MusicWorkspace) {
             )
             Icon(Icons.Filled.ArrowDropDown, "选择搜索平台", Modifier.size(18.dp))
         }
-        DropdownMenu(expanded, { expanded = false }) {
+        KiyoriPopupMenu(expanded, { expanded = false }) {
             MUSIC_SEARCH_SOURCES.forEach { (id, name) ->
                 val enabled = id == "all" || id in workspace.searchType.sources()
                 val isDefault = id == defaultPlatform
-                DropdownMenuItem(
+                KiyoriMenuItem(
                     text = {
                         Column {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -129,13 +131,13 @@ internal fun MusicSourceSelector(workspace: MusicWorkspace) {
                         }
                     },
                     enabled = enabled,
-                    trailingIcon = { if (workspace.platform == id) Icon(Icons.Filled.Check, "已选择", tint = MaterialTheme.colorScheme.primary) },
+                    selected = workspace.platform == id,
                     onClick = { expanded = false; workspace.selectPlatform(id) },
                 )
             }
             if (workspace.canEdit && workspace.platform != defaultPlatform) {
                 HorizontalDivider()
-                DropdownMenuItem(
+                KiyoriMenuItem(
                     text = {
                         Text(
                             "将「${MUSIC_SEARCH_SOURCES[workspace.platform]}」设为默认搜索源",

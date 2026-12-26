@@ -37,7 +37,7 @@ internal fun KiyoriModalDialog(
                 decorFitsSystemWindows = false,
             ),
     ) {
-        KiyoriDialogOwnsScrim()
+        KiyoriDialogOwnsScrim(enableBlurBehind = true)
         val enterProgress = remember(reducedMotion) { Animatable(if (reducedMotion) 1f else 0f) }
         LaunchedEffect(reducedMotion) {
             if (!reducedMotion) {
@@ -58,7 +58,7 @@ internal fun KiyoriModalDialog(
                 detectTapGestures { dismissRequest() }
             })
             Box(
-                modifier = Modifier.safeDrawingPadding().padding(20.dp)
+                modifier = Modifier.safeDrawingPadding().imePadding().padding(20.dp)
                     .graphicsLayer {
                         val progress = enterProgress.value
                         alpha = progress

@@ -59,7 +59,9 @@ object KiyoriUiShapes {
     val pill = RoundedCornerShape(percent = 50)
     /** 20dp：用户气泡、审批卡、设置分组卡与大型玻璃容器（对齐 dsh-Go AppShape.lg）。 */
     val groupCard = RoundedCornerShape(20.dp)
-    /** 14dp：普通卡片、代码井、菜单（对齐 dsh-Go AppShape.md）。 */
+    /** 设置首页主题快捷菜单的浮层轮廓，内部交互行沿用 control。 */
+    val popupMenu = RoundedCornerShape(22.dp)
+    /** 14dp：普通卡片、代码井（对齐 dsh-Go AppShape.md）。 */
     val card = RoundedCornerShape(14.dp)
     /** 14dp：主按钮、普通交互容器（对齐 dsh-Go AppShape.md）。 */
     val control = RoundedCornerShape(14.dp)

@@ -1,5 +1,7 @@
 package com.kiyori.ui.speech
 
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriPopupMenu
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
@@ -118,9 +120,9 @@ internal fun SpeechProfileControls(
                             Spacer(Modifier.width(4.dp))
                             Text(stringResource(R.string.ki_voice_delete_others))
                         }
-                        DropdownMenu(deleting && enabled, onDismissRequest = { deleting = false }) {
+                        KiyoriPopupMenu(deleting && enabled, onDismissRequest = { deleting = false }) {
                             options.filterNot { it.first == activeId }.forEach { (id, name) ->
-                                DropdownMenuItem(text = { Text(name) }, onClick = {
+                                KiyoriMenuItem(text = { Text(name) }, onClick = {
                                     deleting = false
                                     deleteId = id
                                 })

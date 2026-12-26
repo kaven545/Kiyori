@@ -1,5 +1,7 @@
 package com.kiyori.feature.chat.components
 
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriPopupMenu
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -64,7 +66,7 @@ import com.kiyori.data.preferences.CharacterCardManager
 import com.kiyori.data.preferences.UserProfileDocumentRepository
 import com.kiyori.data.repository.ChatHistoryManager
 import com.kiyori.data.skill.SkillRepository
-import com.kiyori.design.theme.KIYORI_SECONDARY_BAR_CONTENT_HEIGHT_DP
+import com.kiyori.feature.chat.components.style.input.common.KiyoriComposerMetrics
 import com.kiyori.design.theme.KiyoriIconRole
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
@@ -728,8 +730,7 @@ internal fun ChatStatisticsButton(
     com.kiyori.ui.components.KiyoriActionTooltip(description) {
         IconButton(
             onClick = { expanded = true },
-            // 统计入口与顶栏其他控件保持紧凑高度，避免默认 48dp 槽位撑高整行。
-            modifier = Modifier.requiredSize(KIYORI_SECONDARY_BAR_CONTENT_HEIGHT_DP.dp).semantics {
+            modifier = Modifier.size(KiyoriComposerMetrics.MinTouchTarget).semantics {
                 contentDescription = description
             },
         ) {
@@ -2054,14 +2055,12 @@ private fun ChatStatisticsSheet(
                                                 )
                                             }
                                         }
-                                        DropdownMenu(
+                                        KiyoriPopupMenu(
                                             expanded = thresholdMenuOpen,
                                             onDismissRequest = { thresholdMenuOpen = false },
-                                            shape = RoundedCornerShape(14.dp),
-                                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                         ) {
                                             if (onToggleSummary != null) {
-                                                DropdownMenuItem(
+                                                KiyoriMenuItem(
                                                     text = {
                                                         Text(
                                                             text = if (enableSummary) "关闭自动压缩" else "开启自动压缩",
@@ -2078,17 +2077,9 @@ private fun ChatStatisticsSheet(
                                             listOf(0.50f, 0.65f, 0.75f, 0.85f, 0.90f, 0.95f).forEach { preset ->
                                                 val isSel = enableSummary && kotlin.math.abs(clampedThreshold - preset) < 0.01f
                                                 val presetTok = if (maxTokens > 0L) " · ${formatContextCountZh((maxTokens * preset).toLong())}" else ""
-                                                DropdownMenuItem(
-                                                    text = {
-                                                        Text(
-                                                            text = "${(preset * 100).toInt()}%$presetTok",
-                                                            fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
-                                                            color = if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                                        )
-                                                    },
-                                                    trailingIcon = if (isSel) {
-                                                        { Icon(Icons.Outlined.Check, null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary) }
-                                                    } else null,
+                                                KiyoriMenuItem(
+                                                    text = { Text("${(preset * 100).toInt()}%$presetTok") },
+                                                    selected = isSel,
                                                     onClick = {
                                                         thresholdMenuOpen = false
                                                         if (!enableSummary) onToggleSummary?.invoke()

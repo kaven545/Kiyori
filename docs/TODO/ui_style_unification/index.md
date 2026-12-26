@@ -1,5 +1,88 @@
 # 全软件 UI 风格统一优化
 
+## 2026-12-27 全软件弹窗规范与三级液态玻璃统一改造
+
+- 从本地基线 `work/ui-1227-review/popup-system-baseline.patch`（`main 39f63cd5b` + 既有工作区状态）出发，审计全仓 6 模块 1,070+ 处弹层/弹窗/菜单，并结合 6 张实机截图确立 A–E 五类弹层与 L1/L2/L3 三级自适应液态玻璃材质规范。
+- **阶段 1（基建与材质引擎）**：新增同窗浮层宿主 `KiyoriOverlayHost`（`KiyoriOverlayHostState` / `LocalKiyoriOverlayHost` / `KiyoriOverlayHostLayer`）并在 AI 对话、设置折叠/工作区页、文件管理与工具箱挂载为兄弟顶层；升级 `KiyoriPopupMenu` 与 `kiyoriPopupPanelSurface()` 实现同窗 L1 真液态玻璃折射、跨窗 L2 零透字晨雾磨砂（彻底消除乳白半透重影）与 L3 实体高对比降级，增加 `360dp` 默认最大高度并新增 `KiyoriExposedDropdownMenu`；新增 `KiyoriDialogSurface`（`kiyoriModalDialogSurface`、`KiyoriFormDialog` / `KiyoriFormDialogSurface`、`KiyoriFloatingPanel`）；增强 `KiyoriDialogOwnsScrim(enableBlurBehind)` 支持 Android 12+ 独立窗口克制背景模糊；升级 `KiyoriAlertDialog` 家族（自动辐射全仓 532 处确认/输入/单选/详情弹窗）与 `KiyoriModalDialog` 为统一 28dp 晨雾实润浮层 + 0.5dp 发丝描边 + 顶缘高光 + 统一胶囊操作栏 + 键盘避让。
+- **阶段 2（6 张实机截图痛点收口）**：AI 顶栏三点菜单与 `CharacterSelectorPanel` 接入同窗 L1 真玻璃（角色选择改用 `KiyoriFloatingPanel` 移除 0.4 黑幕死白卡）；浏览器书签 10 项超长菜单重构为带 20dp 线性图标的三分组 `KiyoriModalBottomDrawer` 动作面板；`SearchHistoryClearConfirmationDialog` 收编至标准 `KiyoriConfirmDialog(..., destructive = true)`；`WebSessionBrowserDialogSurface` 全部 20 处浏览器弹窗切换 `kiyoriModalDialogSurface` 并解除对全局 `MaterialTheme.colorScheme.primary` 的绿/紫强刷（仅保留标题徽章语义色）。
+- **阶段 3–4（全仓残余清零与子模块同步）**：主应用全部 26 处 `ExposedDropdownMenu`（11 文件）迁至 `KiyoriExposedDropdownMenu` + `KiyoriMenuItem`；浏览器翻译语言菜单、经典设置栏浮层与聊天/设置/工作流手写卡片 `Dialog`（`TokenInfoDialog`、`SharedFileTargetDialog`、`LinkPreviewDialog`、`AttachmentViewerDialog`、`SummaryMessageComposable`、`BubbleUserMessageComposable`、`UserMessageComposable`、`CustomEmojiManagementScreen`、`NodeActionMenu`）全部收口；`app_compat` 4 文件全部原生 `AlertDialog`/`DropdownMenu` 清零；`:reader` 同步 177 处 `AppAlertDialog`、`RoundDropdownMenu`（22dp + 8dp 阴影）与 `PageKeyConfigSheet`；`:nightmare` 两处下拉菜单对齐 22dp + 描边；`:webtoapp` 经既有桥接自动继承；`:terminal` 独立子模块按协作规则未改动、留待子模块独立交付。
+- **验证证据（2026-12-27）**：新增契约与行为守卫 `KiyoriUnifiedPopupSystemTest`；定向 `:app:testDebugUnitTest` **18 套件 / 103 项测试全部通过（0 失败、0 跳过）**；`check_documentation.py --base 39f63cd5b` 检查 816 份文件 0 问题；`git diff --check` 0 错误。
+- **串行构建与实包核验**：`./gradlew.bat :app:assembleDebug --no-daemon --console=plain` 成功（2 分 21 秒），通过单启动入口与脚本/播放器打包校验；标准产物 `build/android/app/outputs/apk/debug/app-debug.apk` 为 `com.kiyori` `0.1.0 (1)`、`arm64-v8a`、580,999,393 字节，SHA-256 为 `386AEF3119CD51B0AE245EF564C1FB6022A458300141F149FE17E61ECDB75B69`，v2 验签通过，14,241 项归档 CRC 无损，DEX 中已核实 `KiyoriOverlayHostState`、`KiyoriOverlayHostLayer`、`kiyoriModalDialogSurface`、`KiyoriFormDialog`、`KiyoriFloatingPanel`、`KiyoriExposedDropdownMenu` 符号。
+- `verification_pending`：真机深浅色、自定义 OKLCH 主题色与「降低透明度/省电模式」下的 6 类典型弹窗实测观感（AI 三点菜单 L1 真玻璃、角色选择悬浮面板、书签分组动作面板、清空搜索历史确认、新建下载跟随全局主题色、以及 Android 12+ 模态暗幕背景模糊与输入法避让），以及独立子模块 `libraries/terminal` 的 13 处 `AlertDialog` 后续独立审查交付。未提交、未推送。
+
+## 2026-12-27 主题快捷菜单与对话工具
+
+- 从 main 39f63cd5b 的 143 项已有状态开始，保留其他工作。回退以本地 work/ui-1227-review/menu-baseline.patch 对照本轮差异，单独处理本轮新增文件。
+- 先复用主题快捷菜单的材质、行高、圆角、动效与减弱偏好，迁移普通锚点菜单。再固定 AI 电脑、对话详情、更多三项，更多委托浏览器、文件和音乐的现有宿主。模态确认、输入建议、专用视频控件和第三方生成代码保持既有交互。
+- 核对按键、菜单定位、窄屏长标题、独立宿主导航与原选中态，运行定向测试和文档检查，最后串行构建并核验 Debug APK。真机触控、玻璃采样及返回链独立验收。
+
+### 实施与验证
+
+- 提炼共享轻量弹层体系 `KiyoriPopupMenu` / `KiyoriMenuPanel` / `KiyoriMenuVisibility` / `kiyoriPopupPanelSurface` / `KiyoriMenuItem` / `KiyoriMenuPosition`（`KiyoriUiShapes.popupMenu = 22dp`、6dp 内边距、48dp 行高、140ms 淡入 + 94% 起始缩放、90ms 淡出、支持 `selected` 单选 / `checked` 复选 / `trailingContent` 尾部状态、按锚点位置与上下翻转方向动态同步缩放原点，减弱透明/关闭玻璃时提供不透明表面 + 8dp 阴影 + 细描边）。
+- 批量迁移主应用普通按钮菜单 82 处与 `KiyoriMenuItem` 206 处（含补齐 `KiyoriCodeEditorStudio` 操作与开关项），同步将浏览器 `SearchEnginePanel` 网格浮层对齐共享容器材质与动效；保留输入建议、表单锚定 `ExposedDropdownMenu`、全屏视频控件与扩展 DSL 原交互。
+- AI 对话顶栏右侧固定为「AI 电脑 / 对话详情 / 更多工具」3 枚动作（释放 48dp 标题宽度，取消随标题长度动态隐藏按钮）；三点菜单收录「浏览器 / 文件管理器 / 音乐播放器」，音乐项在展开时只读复用 `PlayerSession.peekInstance()` 显示零轮询播放中音频柱指示（遵循减弱动效）；阅读与网页打包独立 AI 窗口经 `rememberStandaloneChatMusicLauncher` 以同进程 `MusicPlayerPage` 弹出，返回保留原阅读/网页栈。
+- 2026-12-27 定向 `:app:testDebugUnitTest` 16 类 94 项全部通过（0 失败、0 跳过），覆盖 `QuickThemeMenuTest`、`KiyoriMenuPositionTest`、`AiHeaderAndComposerRefactorTest`、`WebSessionBrowserChromeRefactorTest`、`BrowserSheetsAndNavigatorTest`、`KiyoriDshControlsTest`、`KiyoriMusicNavigationTest`、`KiyoriSettingsPagesTest` 等；`check_documentation.py --base 39f63cd5b` 检查 816 份文件 0 问题；`git diff --check` 0 错误。
+- 串行 `:app:assembleDebug --no-daemon --console=plain` 成功（2 分 2 秒），通过单启动入口及脚本/播放器打包校验；标准产物 `build/android/app/outputs/apk/debug/app-debug.apk` 为 `com.kiyori` `0.1.0 (1)`、`arm64-v8a`、580,999,393 字节，SHA-256 为 `1EE5019772F579E5A97E26BFC193C1B35C97EB436B5A6A2A92FA712AA26C1BE8`，v2 验签通过，14,241 项归档 CRC 无损，DEX 中已核实 `KiyoriPopupMenu` / `KiyoriMenuPanel` / `kiyoriPopupPanelSurface` / `ChatToolbarActions` / `MusicPlayingBarsIndicator` / `StandaloneChatMusic` 符号。
+- `verification_pending`：真机深浅色与减弱透明度下的玻璃浮层观感、底部触发向上翻转缩放原点手感、AI 顶栏窄屏大字标题截断与三点菜单触控、音乐播放中音频柱实机切换、以及阅读/网页打包独立窗口打开音乐后的返回链。未提交、未推送。
+
+## 2026-12-27 七张实机截图复查
+
+- 本轮基于 main 39f63cd5b 和 132 项既有状态，工作区差异基线保存在本地 work/ui-1227-review/second-baseline.patch。仅按本轮差异回退，保留终端子模块和既有工作。
+- 分批处理聊天边界与遮挡、公共控件、执行过程、文件与文档、浏览器、日志、性能监控，最后验证并串行构建。保留原业务状态与操作入口。
+- 重点验证长对话锚点、浮层定位、键盘、筛选、图表缺测和大字适配。定向测试、文档检查、Debug 包核验与真机验收分别记录。
+
+### 实施与回归
+
+- 第一、二批按真实对话两端控制第二行可见性。消息视口在滚动层外扣除输入栏，长标题收纳低频操作。全屏按钮恢复按行数和长度显示。修复工具提示导致浮钮丢失父布局定位的问题，同时复查工作流列表入口。
+- 第三批在单次搜索卡内提供执行详情。摘要隐藏原始参数，保留手动展开、失败与待确认记录。第四批将目录访问说明移至数量旁的范围入口，列表名称采用两行布局。
+- 第五批共享浏览与编辑顶栏、安全区与玻璃操作。键盘避让移到引擎面板外。第六批将日志级别与模块选择移到可检索的草稿抽屉，实时跟随继续使用已有列表状态。
+- 第七批监控面板区分采样、记录与悬浮窗，趋势切换局部或全量纵轴并独立展示三项统计，未修改采集和存储单位。
+- 2026-12-27 最终 `:app:testDebugUnitTest` 定向 26 类 163 项通过，无失败与跳过。包含对话首尾切换、浮钮布局、搜索分组、日志跟随与监控刻度。此前 51 项和 136 项两轮范围有重叠，未重复计入。
+- 串行 `:app:assembleDebug --no-daemon --console=plain` 成功。Debug 包 com.kiyori 0.1.0 (1)，arm64-v8a，580999393 字节，SHA-256 为 `3E4282B8527C013C3F41E54E31C1E8F1FF31F5342B5A04BEF352B95B212FF810`。
+- v2 签名、4 字节对齐、14241 项归档 CRC、单启动入口与脚本及播放器打包检查通过。DEX 中核实聊天折叠、日志筛选、搜索文件名、浏览器顶栏与监控纵轴等本轮符号。
+- 真机验收保留 `verification_pending`。需在深浅色、窄屏大字下核对对话首尾与中段定位、输入法动画、搜索选词、日志多来源返回、悬浮窗权限往返和采样期间拖动曲线。
+
+## 2026-12-27 十一张实机截图体验改造
+
+- 基线 `main 39f63cd5b`，保留已有 80 项工作区状态及终端子模块。仅回退本次补丁，不覆盖原有玻璃采样、聊天和工作台调整。
+- 顺序为聊天阅读与消息导航、文档文件及权限检索、工坊与浏览器、SSH 与监控、图片生成三视图。复用既有会话、索引、权限、执行器和存储，保持协议与版本。
+- 风险为隐藏内容泄漏、滚动定位、筛选误选、重复执行、缺测误读和画布状态丢失。定向测试与扩展构建后串行运行 `:app:assembleDebug --no-daemon --console=plain`，核验包、版本和签名。真机深浅色、窄屏大字、软键盘、返回和真实执行仍需独立验收。
+
+### 五批交付与验证
+
+- 聊天阅读使用双阈值控制次级栏，对话导航改用共享抽屉。真实 Room 用例覆盖跨页索引、隐藏占位、长 Unicode 正文和协议内容。执行过程单独统计工具结果。
+- 文档、文件和权限列表按搜索范围、空状态与可操作结果布局。工坊合并重复创建入口，浏览器引擎面板保留输入焦点。
+- SSH 配置与终端分区，已确认发送后读取失败不重发。监控按有效指标与缺测信息分区展示。生图保留单一工作流，加入三视图切换、聚焦和独立视口锁。
+- 2026-12-27 定向 Android 测试 54 项通过。Robolectric 覆盖消息导航行窄屏大字、生成工作台三视图与深浅色，空图测试不覆盖实际推理。英文长标题在窄屏大字下按单行省略。
+- `tools/nightmare_mobile/test_integration.py` 7 项通过。SSH TypeScript 编译完成，`linux_ssh.test.mjs` 和 `toolbox_plugin_forms.test.mjs` 共 15 项通过，未指定 WSL 发行版的 2 项 Shell 用例跳过。
+- 2026-12-27 串行 Debug 构建成功，`com.kiyori` 版本 `0.1.0 (1)`，arm64-v8a，580999393 字节。SHA-256 为 `082D875C2446F001F98ADAC390465E1BA75AEF0AA09B337D93A69F1F09D185B8`。v2 签名、归档 CRC、启动入口及脚本和播放器运行时检查通过，包内 SSH 页面脚本和双语资源逐字节一致。
+- `verification_pending` 包括真机输入法和返回链、真实 SSH 会话、性能采样权限差异、非空工作流手势与推理。未安装、未连接外部主机、未提交或推送。
+
+## 2026-12-27 相机扫码、玻璃组件与嵌入页面
+
+- 主仓 `39f63cd5b` 保留上一轮 38 项本地修改，终端 `5bbe6bd`。回滚仅撤销本轮差异。沿用已有扫码识别、主题、会话和终端状态，不改变配置存储、权限或 Git 发布状态。
+- 统一设置主题和相机入口、播放器与公共玻璃采样、工作台五页及终端嵌入和二级页面。排查其他共用入口，重点预防重复相机、选中态越界、重复安全区和循环采样。
+- 验收包括扫码与外观定向测试、终端测试与组装、文档检查、主应用 Debug 组装及验签。真机相机、玻璃、触控与横屏需单独核验。
+- 设置和负一屏直达相机扫码。结果抽屉与最近扫描暂停解析，旋转保留会话，离开模式清空。设置主题菜单改在同一窗口取景。修正 15 个文件中的 16 处玻璃采样顺序，补齐音乐迷你栏、AI 通用子页和 GitHub 内嵌登录顶栏。终端三处入口共用页面、顶栏和底部操作区宿主。
+- 主应用定向测试 17 类 126 项通过，含主题选择、相机入口和记录清理、工作台大字与窄屏、音乐、顶栏及 GitHub 设备登录弹窗。终端 Debug 组装通过，单测 113 项通过，3 项真实 Bash/PTY 测试因未配置 `KIYORI_PTY_WSL_DISTRO` 跳过。
+- `:app:assembleDebug --no-daemon --console=plain` 用时 2 分 37 秒。标准 APK 为 `com.kiyori`、`0.1.0`、`arm64-v8a`，v2 签名验证通过，SHA-256 为 `4DFB6DDA121C4C42E14EC626804D76B4691F41EA82A83641E15DD8561AFAB6B1`。已核对 DEX 中的扫码、主题、工作台、音乐和终端代码标记。
+- `verification_pending` 包括真机扫码权限和相册、旋转后恢复、深浅色及省电玻璃、音乐切歌、终端嵌入和独立入口安全区。未安装、未提交，终端改动仍在子模块工作区，父仓 gitlink 未变。
+
+## 2026-12-27 连续背景、浏览器抽屉和歌词交互
+
+- 从 main 的 39f63cd5b 及上轮未提交的双行顶栏继续，回滚保留上轮 15 个文件的差异。范围限对话背景和顶栏承载、浏览器扩展与三个独立抽屉、播放器歌词与摘录。不变更权限、存储、播放和脚本执行策略。
+- 对话首行与正文共用背景源，保留分层采样；浏览器移除跨功能切换，收紧空状态和路径，统一 Cookie、油猴列表、详情、编辑与安装；歌词文字渐隐，摘录从更多及长按进入。
+- 11 个测试类共 65 项定向测试通过，零跳过。新增覆盖搜索词随油猴详情返回恢复、退出清空，Cookie 遮挡与网址变化，歌词边缘透明度、长按摘录与点按跳转的隔离。
+- `:app:assembleDebug --no-daemon --console=plain` 成功，标准 APK 为 `com.kiyori`、`arm64-v8a`，v2 验签通过，SHA-256 为 `42271574B787A7C0BA3DEE01BBAFB00B523F163D5F77B2B1CDEF46E38E22DDB5`。已在 APK 中核对对话前景、扩展顶栏和歌词摘录标记。
+- 真机壁纸与深浅色玻璃、抽屉多级滑动返回、歌词滚动与切歌后的交互仍为 `verification_pending`。
+
+## 2026-12-26 AI 对话双行顶栏
+
+- 基线与回滚点为 `main@39f63cd5b`，限本轮顶栏、测试及契约差异。沿用现有导航、动作注册、主题和运行状态，不改数据、输入逻辑或其他页面的顶栏。
+- 第一行共用玻璃圆钮与四动作胶囊，单行优先显示当前对话名，取消行间分隔线。第二行常态四键复用输入框圆钮，保留计数、审批、角色选择和上下文环。
+- 已通过 `AiHeaderAndComposerRefactorTest`、`CharacterSelectorVisualContractTest`、`KiyoriAiDrawerHostContractTest` 共 16 项定向测试。新增用例在 320dp 宽、1.5 倍字体下验证标题切换、五个独立点击区和第二行按钮与紧凑角色入口的布局。
+- `:app:assembleDebug --no-daemon --console=plain` 通过，标准 APK 为 `com.kiyori`、`arm64-v8a`，签名验证通过，SHA-256 为 `CA5BE85A9CB1366CDA6C323B08CD7024C32089010F01366CF1C94CAC61664A2A`。真机深浅色、透明度偏好和运行态验收为 `verification_pending`。
+
 ## 2026-12-25 首页触摸阻断修复与全业务页面深度重构轮次：四左抽屉与底抽屉统一、5 组设置与全量 SpotAnchor、AI/浏览器/文件/工具箱子页重做、主题包安全重读与生产 O(1) 缓存接入
 
 - **起点基线**：`18b6d5d1f`（`main` 分支；固定 `versionName = "0.1.0"` / `versionCode = 1`、`applicationId = "com.kiyori"`；严格不修改 `D:\10_Project\dsh-Go`、`libraries/terminal` 子模块与根 `README.md` / `README.en.md`；不拷入 Codex 交接文件）。

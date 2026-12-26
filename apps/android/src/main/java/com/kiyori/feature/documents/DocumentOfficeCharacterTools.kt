@@ -1,5 +1,7 @@
 package com.kiyori.feature.documents
 
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriPopupMenu
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -165,13 +167,11 @@ internal fun DocumentOfficeCharacterTools(
                     )
                     Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp), tint = palette.secondaryInk)
                 }
-                DropdownMenu(expanded = fontsExpanded && enabled, onDismissRequest = { fontsExpanded = false }) {
+                KiyoriPopupMenu(expanded = fontsExpanded && enabled, onDismissRequest = { fontsExpanded = false }) {
                     DocumentOfficeFontFamilies.forEach { family ->
-                        DropdownMenuItem(
-                            text = { Text(family, fontWeight = if (selectedFont == family) FontWeight.SemiBold else FontWeight.Normal) },
-                            trailingIcon = if (selectedFont == family) {
-                                { Icon(Icons.Outlined.Check, null, Modifier.size(18.dp), tint = palette.accent) }
-                            } else null,
+                        KiyoriMenuItem(
+                            text = { Text(family) },
+                            selected = selectedFont == family,
                             onClick = {
                                 fontsExpanded = false
                                 selectedFont = family

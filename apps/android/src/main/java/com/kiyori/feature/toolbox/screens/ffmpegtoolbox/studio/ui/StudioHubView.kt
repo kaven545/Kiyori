@@ -1,5 +1,7 @@
 package com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.ui
 
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriPopupMenu
 import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -43,8 +45,6 @@ import androidx.compose.material.icons.outlined.VideoSettings
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -642,18 +642,18 @@ private fun DraftProjectCard(
                     IconButton(onClick = { menuExpanded = true }) {
                         Icon(Icons.Outlined.MoreVert, contentDescription = "草稿操作")
                     }
-                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                        DropdownMenuItem(
+                    KiyoriPopupMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                        KiyoriMenuItem(
                             text = { Text("重命名") },
                             leadingIcon = { Icon(Icons.Outlined.DriveFileRenameOutline, null) },
                             onClick = { menuExpanded = false; onRename() },
                         )
-                        DropdownMenuItem(
+                        KiyoriMenuItem(
                             text = { Text("复制草稿") },
                             leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) },
                             onClick = { menuExpanded = false; onDuplicate() },
                         )
-                        DropdownMenuItem(
+                        KiyoriMenuItem(
                             text = { Text("删除草稿", color = MaterialTheme.colorScheme.error) },
                             leadingIcon = { Icon(Icons.Outlined.DeleteOutline, null, tint = MaterialTheme.colorScheme.error) },
                             onClick = { menuExpanded = false; onDelete() },

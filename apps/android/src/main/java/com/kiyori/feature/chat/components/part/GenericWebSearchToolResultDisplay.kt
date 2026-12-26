@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -532,6 +533,7 @@ internal fun GenericWebSearchToolResultDisplay(
     evidence: GenericWebSearchEvidence,
     renderInstanceKey: Any?,
     modifier: Modifier = Modifier,
+    onDetails: (() -> Unit)? = null,
 ) {
     val english = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language == "en"
     var expanded by remember(renderInstanceKey, evidence.providerKey, evidence.query) {
@@ -574,37 +576,43 @@ internal fun GenericWebSearchToolResultDisplay(
                     modifier = Modifier.size(20.dp),
                 )
                 Spacer(Modifier.width(8.dp))
-                Text(
-                    text = if (english) evidence.providerTitleEn else evidence.providerTitleZh,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f).semantics { heading() },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    evidence.modeBadge?.let { badge ->
-                        SearchMetaPill(text = badge)
-                    }
-                    evidence.durationMs?.let { ms ->
-                        SearchMetaPill(text = GenericWebSearchEvidenceParser.formatDuration(ms))
-                    }
-                    if (evidence.results.isNotEmpty()) {
-                        SearchMetaPill(
-                            text =
-                                if (english) "${evidence.results.size}" else "${evidence.results.size} 条",
-                            emphasized = true,
-                        )
-                    }
-                    Icon(
-                        imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                        contentDescription = stateLabel,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = if (english) evidence.providerTitleEn else evidence.providerTitleZh,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.semantics { heading() },
                     )
+                    val metadata = listOfNotNull(
+                        evidence.modeBadge?.let { mode ->
+                            if (english) mode else when (mode) {
+                                "News" -> "新闻搜索"
+                                "Web" -> "网页搜索"
+                                "Answers" -> "问答"
+                                "Extract" -> "内容提取"
+                                "LLM Context" -> "上下文检索"
+                                else -> mode
+                            }
+                        },
+                        evidence.results.size.takeIf { it > 0 }?.let { count ->
+                            if (english) "$count " + (if (count == 1) "result" else "results") else "$count 条结果"
+                        },
+                        evidence.durationMs?.let { GenericWebSearchEvidenceParser.formatDuration(it) },
+                    )
+                    if (metadata.isNotEmpty()) Text(metadata.joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                if (onDetails != null) {
+                    androidx.compose.material3.IconButton(onClick = onDetails) {
+                        Icon(Icons.Outlined.Info, if (english) "Execution details" else "执行详情",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Icon(
+                    imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
 
             evidence.query?.let { query ->

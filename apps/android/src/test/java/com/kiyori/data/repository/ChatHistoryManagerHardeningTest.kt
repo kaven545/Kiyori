@@ -117,6 +117,22 @@ class ChatHistoryManagerHardeningTest {
         }
     }
 
+    @Test fun locatorReadsVisibleUnicodeAcrossPagesAndSkipsHiddenData() = withManager { manager, _ ->
+        repeat(32) { index ->
+            manager.addMessage("chat", ChatMessage("user", "记录 $index", timestamp = index + 1L))
+        }
+        manager.addMessage("chat", ChatMessage("user", "未公开文本", timestamp = 33L,
+            displayMode = ChatMessageDisplayMode.HIDDEN_PLACEHOLDER))
+        manager.addMessage("chat", ChatMessage("ai",
+            "<think>" + "🌙".repeat(33000) + "未公开文本</think>末尾可见", timestamp = 34L))
+        val rows = manager.loadVisibleLocatorPreviews("chat", "")
+        assertEquals(34, rows.size)
+        assertEquals("", rows[32].previewContent)
+        assertEquals("末尾可见", rows.last().previewContent)
+        assertTrue(manager.loadVisibleLocatorPreviews("chat", "未公开文本").isEmpty())
+        assertEquals(33, manager.loadVisibleLocatorPreviews("chat", "末尾").single().messageIndex)
+    }
+
     @Test fun roomQueriesAndWritesPreserveCancellationAndOrdinaryResults() = withManager { manager, database ->
         assertEquals(emptyMap<String, Int>(), manager.getMessageCountsByChatId())
         manager.addMessage("chat", ChatMessage(sender = "user", content = "真实 Room 正文", timestamp = 2L))

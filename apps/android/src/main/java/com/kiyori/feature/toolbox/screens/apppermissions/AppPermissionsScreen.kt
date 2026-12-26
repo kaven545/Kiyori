@@ -23,7 +23,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
+import com.kiyori.ui.components.KiyoriSearchField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -110,7 +110,7 @@ fun AppPermissionsScreen(navController: NavController) {
     var selectedApp by remember { mutableStateOf<AppInfo?>(null) }
     var selectedAppPermissions by remember { mutableStateOf<List<PermissionInfo>>(emptyList()) }
     var isPermissionLoading by remember { mutableStateOf(false) }
-    var showSystemApps by rememberSaveable { mutableStateOf(false) }
+    var appScope by rememberSaveable { mutableStateOf(AppScope.USER) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var showError by remember { mutableStateOf(false) }
     var permissionLoadJob by remember { mutableStateOf<Job?>(null) }
@@ -206,13 +206,13 @@ fun AppPermissionsScreen(navController: NavController) {
 
     // 过滤应用列表
     val filteredApps =
-            remember(installedApps, searchQuery, showSystemApps) {
+            remember(installedApps, searchQuery, appScope) {
                 installedApps
                         .filter {
                             (searchQuery.isEmpty() ||
                                     it.name.contains(searchQuery, ignoreCase = true) ||
                                     it.packageName.contains(searchQuery, ignoreCase = true)) &&
-                                    (showSystemApps || !it.isSystemApp)
+                                    appScope.includes(it.isSystemApp)
                         }
                         .sortedBy { it.name }
             }
@@ -348,7 +348,7 @@ fun AppPermissionsScreen(navController: NavController) {
                                 modifier = Modifier.fillMaxWidth()
                         ) {
                             Column {
-                                AppPermissionFilters(searchQuery, { searchQuery = it }, showSystemApps, { showSystemApps = it })
+                                AppPermissionFilters(searchQuery, { searchQuery = it }, appScope, { appScope = it })
                                 if (filteredApps.isNotEmpty() && !isLoading) {
                                     Text(
                                             text = "共 ${filteredApps.size} 个应用",
@@ -388,7 +388,7 @@ fun AppPermissionsScreen(navController: NavController) {
                                         "可以重试读取，现有搜索与筛选会保留。"
                                     } else if (searchQuery.isNotEmpty()) {
                                         localizedResources.getString(R.string.try_different_keywords)
-                                    } else if (!showSystemApps) {
+                                    } else if (appScope == AppScope.USER) {
                                         localizedResources.getString(R.string.try_show_system_apps)
                                     } else {
                                         localizedResources.getString(R.string.no_apps_found_anywhere)
@@ -405,11 +405,12 @@ fun AppPermissionsScreen(navController: NavController) {
                             LazyColumn(
                                     modifier = Modifier.fillMaxSize(),
                                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    verticalArrangement = Arrangement.spacedBy(1.dp)
                             ) {
-                                items(items = filteredApps, key = { it.packageName }) { app ->
+                                itemsIndexed(items = filteredApps, key = { _, app -> app.packageName }) { index, app ->
                                     AppItem(
                                             app = app,
+                                            first = index == 0, last = index == filteredApps.lastIndex,
                                             onClick = {
                                                 selectedApp = app
                                                 permissionQuery = ""
@@ -703,7 +704,9 @@ fun AppPermissionsScreen(navController: NavController) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AppItem(app: AppInfo, onClick: () -> Unit) {
+fun AppItem(app: AppInfo, first: Boolean = true, last: Boolean = true, onClick: () -> Unit) {
+    val square = androidx.compose.foundation.shape.CornerSize(0.dp)
+    val shape = KiyoriUiShapes.groupCard
     val iconBitmap = remember(app.packageName, app.icon) {
         app.icon?.toBitmap()?.asImageBitmap()
     }
@@ -712,10 +715,12 @@ fun AppItem(app: AppInfo, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         interactionSource = interactionSource,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).kiyoriPressScale(interactionSource),
-        shape = KiyoriUiShapes.groupCard,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).kiyoriPressScale(interactionSource),
+        shape = shape.copy(
+            topStart = if (first) shape.topStart else square, topEnd = if (first) shape.topEnd else square,
+            bottomStart = if (last) shape.bottomStart else square, bottomEnd = if (last) shape.bottomEnd else square,
+        ),
         color = mist.cardFill,
-        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
@@ -1294,41 +1299,34 @@ private fun extractPermissionsFromSection(section: String, permissions: MutableS
     }
 }
 
-/** 紧凑同行筛选；外层只保留一个复选语义，系统字体放大时自然增高。 */
+internal enum class AppScope(val label: String) {
+    USER("用户应用"), SYSTEM("系统应用"), ALL("全部");
+
+    fun includes(system: Boolean) = this == ALL || system == (this == SYSTEM)
+}
+
 @Composable
 internal fun AppPermissionFilters(searchQuery: String, onSearchQueryChange: (String) -> Unit,
-    showSystemApps: Boolean, onShowSystemAppsChange: (Boolean) -> Unit) {
+    scope: AppScope, onSelect: (AppScope) -> Unit) {
     val focusManager = LocalFocusManager.current
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        KiyoriCompactTextField(
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        KiyoriSearchField(
             value = searchQuery, onValueChange = onSearchQueryChange,
-            modifier = Modifier.weight(1f).testTag("permission-query"),
-            placeholder = { Text(stringResource(R.string.toolbox_permissions_search_hint), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            modifier = Modifier.fillMaxWidth().testTag("permission-query"),
+            placeholder = stringResource(R.string.toolbox_permissions_search_hint),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
             leadingIcon = { Icon(Icons.Outlined.Search, null, Modifier.size(18.dp)) },
-            trailingIcon = { if (searchQuery.isNotEmpty()) IconButton(onClick = { onSearchQueryChange("") }) {
-                Icon(Icons.Outlined.Clear, stringResource(R.string.clear), Modifier.size(18.dp))
-            } },
-            singleLine = true, maxLines = 1,
+            trailingIcon = if (searchQuery.isEmpty()) null else ({
+                IconButton(onClick = { onSearchQueryChange("") }) {
+                    Icon(Icons.Outlined.Clear, stringResource(R.string.clear), Modifier.size(18.dp))
+                }
+            }),
         )
-        // 一个可访问的复选目标，复选框不再与外层争抢点击事件。
-        Row(
-            Modifier.testTag("permission-system").clip(KiyoriUiShapes.control)
-                .toggleable(value = showSystemApps, role = androidx.compose.ui.semantics.Role.Checkbox,
-                    onValueChange = onShowSystemAppsChange)
-                .heightIn(min = 48.dp).padding(end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Checkbox(checked = showSystemApps, onCheckedChange = null,
-                modifier = Modifier.size(32.dp))
-            Text(stringResource(R.string.toolbox_show_system_apps),
-                style = MaterialTheme.typography.labelMedium,
-                modifier = Modifier.widthIn(max = 76.dp))
-        }
+        com.kiyori.ui.components.KiyoriSegmentedPill(
+            segments = AppScope.entries.map { it to it.label }, selected = scope, enabled = true,
+            onSelect = { focusManager.clearFocus(); onSelect(it) }, modifier = Modifier.fillMaxWidth(),
+        )
     }
 }

@@ -1,5 +1,6 @@
 package com.kiyori.integration.webtoapp
 
+import com.kiyori.app.ai.navigation.LocalChatTopBar
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -10,21 +11,13 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -51,9 +44,7 @@ import com.kiyori.app.startup.KiyoriMainIntentContract
 import com.kiyori.app.theme.KiyoriTheme
 import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.data.repository.ChatHistoryManager
-import com.kiyori.design.theme.KiyoriSearchGeometry
 import com.kiyori.design.theme.KiyoriSettingsTheme
-import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.feature.chat.screens.AIChatScreen
 import com.kiyori.feature.chat.viewmodel.ChatViewModel
 import com.kiyori.feature.settings.screens.ModelConfigScreen
@@ -63,7 +54,7 @@ import com.kiyori.platform.lifecycle.MainApplicationInitialization
 import com.kiyori.platform.util.NetworkUtils
 import com.kiyori.runtime.extensions.toolpkg.PackageManager
 import com.kiyori.runtime.tools.AIToolHandler
-import com.kiyori.ui.components.KiyoriCompactTopBar
+import com.kiyori.ui.components.KiyoriChatTopBar
 import com.kiyori.ui.components.KiyoriDrawerNetworkStatus
 import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.LocalKiyoriDrawerNetworkStatus
@@ -197,6 +188,7 @@ private fun WebToAppHostAiChatContent(
     val hasActiveChatPanel = showWebView || showAiComputer || showConversationDetails
 
     var isAiDrawerOpen by rememberSaveable { mutableStateOf(false) }
+    val openMusic = com.kiyori.integration.ai.rememberStandaloneChatMusicLauncher()
     val routeBackGuardRegistry = remember { RouteBackGuardRegistry() }
     val navigationModel by produceState(
         initialValue = remember(context) { AppRouteCatalog.buildStatic(context) },
@@ -238,8 +230,6 @@ private fun WebToAppHostAiChatContent(
         mutableStateOf<Int?>(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
     }
     var currentScreenUsesImePadding by remember { mutableStateOf(false) }
-    val mist = kiyoriMistBackdropColors()
-    val barFg = MaterialTheme.colorScheme.onSurface
     val chatHostTitle = customChatTitle?.takeIf { it.isNotBlank() }
         ?: stringResource(R.string.kiyori_ai_settings_title)
 
@@ -249,6 +239,7 @@ private fun WebToAppHostAiChatContent(
 
     CompositionLocalProvider(
         LocalAppNavigationModel provides navigationModel,
+        com.kiyori.app.ai.navigation.LocalOpenMusicPlayer provides openMusic,
         LocalKiyoriDrawerNetworkStatus provides KiyoriDrawerNetworkStatus(isNetworkAvailable, networkType),
         LocalRouteBackGuardRegistry provides routeBackGuardRegistry,
         LocalOpenBrowser provides onOpenBrowser,
@@ -261,50 +252,7 @@ private fun WebToAppHostAiChatContent(
     ) {
         Box(Modifier.fillMaxSize()) {
             Scaffold(
-                topBar = {
-                    KiyoriCompactTopBar(
-                        title = chatHostTitle,
-                        containerColor = mist.chromeFill,
-                        showBottomHairline = true,
-                        windowInsets = WindowInsets.safeDrawing.only(
-                            WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
-                        ),
-                        navigationSlot = {
-                            IconButton(onClick = { isAiDrawerOpen = true }) {
-                                Icon(
-                                    imageVector = Icons.Default.Menu,
-                                    contentDescription = stringResource(id = R.string.menu),
-                                    tint = barFg,
-                                    modifier = Modifier.size(KiyoriSearchGeometry.icon.dp),
-                                )
-                            }
-                        },
-                        titleContent = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = chatHostTitle,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 14.sp,
-                                    color = barFg,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false).semantics { heading() },
-                                )
-                                if (currentChatTitle.isNotBlank()) {
-                                    Text(
-                                        text = " - $currentChatTitle",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = barFg.copy(alpha = 0.8f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.widthIn(max = 180.dp),
-                                    )
-                                }
-                            }
-                        },
-                        actions = { topBarActions() },
-                    )
-                },
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 containerColor = MaterialTheme.colorScheme.background,
             ) { innerPadding ->
                 val applyOuterImePadding =
@@ -320,6 +268,14 @@ private fun WebToAppHostAiChatContent(
                     color = MaterialTheme.colorScheme.background,
                 ) {
                     CompositionLocalProvider(
+                        LocalChatTopBar provides {
+                            KiyoriChatTopBar(
+                                conversationTitle = currentChatTitle,
+                                fallbackTitle = chatHostTitle,
+                                onNavigate = { isAiDrawerOpen = true },
+                                actions = topBarActions,
+                            )
+                        },
                         LocalIsCurrentScreen provides true,
                         LocalKiyoriAiHostSystemBackEnabled provides !isAiDrawerOpen,
                         LocalTopBarActions provides { actions -> topBarActions = actions },
@@ -377,7 +333,7 @@ private fun WebToAppHostAiChatContent(
                 },
                 onOpenMusic = {
                     isAiDrawerOpen = false
-                    onOpenHostRoute(Screen.Toolbox)
+                    openMusic()
                 },
                 modifier = Modifier.fillMaxSize().zIndex(40f),
             )

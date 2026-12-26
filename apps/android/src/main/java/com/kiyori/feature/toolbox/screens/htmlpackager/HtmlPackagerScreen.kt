@@ -1,5 +1,7 @@
 package com.kiyori.feature.toolbox.screens.htmlpackager
 
+import com.kiyori.ui.components.KiyoriExposedDropdownMenu
+
 import com.kiyori.ui.components.KiyoriCompactTextField
 import com.kiyori.ui.components.KiyoriConfirmDialog
 
@@ -324,34 +326,30 @@ fun HtmlPackagerScreen(
                             .fillMaxWidth(),
                         enabled = (webProjectUri != null || localSourceDir != null) && availableEntryCount > 0 && exportJob == null && !loadingFolder,
                     )
-                    ExposedDropdownMenu(
+                    KiyoriExposedDropdownMenu(
                         expanded = isIndexFileDropdownExpanded,
                         onDismissRequest = { isIndexFileDropdownExpanded = false },
                     ) {
                         if (webProjectUri != null) {
                             htmlFiles.forEach { file ->
-                                DropdownMenuItem(
+                                com.kiyori.ui.components.KiyoriMenuItem(
                                     text = { Text(file.name ?: "") },
+                                    selected = selectedIndexFile?.uri == file.uri,
                                     onClick = {
                                         selectedIndexFile = file
                                         isIndexFileDropdownExpanded = false
                                     },
-                                    trailingIcon = if (selectedIndexFile?.uri == file.uri) {
-                                        { Icon(Icons.Outlined.Check, contentDescription = null) }
-                                    } else null,
                                 )
                             }
                         } else {
                             localHtmlEntryNames.forEach { entry ->
-                                DropdownMenuItem(
+                                com.kiyori.ui.components.KiyoriMenuItem(
                                     text = { Text(entry) },
+                                    selected = selectedLocalEntryName == entry,
                                     onClick = {
                                         selectedLocalEntryName = entry
                                         isIndexFileDropdownExpanded = false
                                     },
-                                    trailingIcon = if (selectedLocalEntryName == entry) {
-                                        { Icon(Icons.Outlined.Check, contentDescription = null) }
-                                    } else null,
                                 )
                             }
                         }

@@ -309,9 +309,9 @@ fun QuestionBankScreen(
             Box(
                 Modifier
                     .fillMaxSize()
+                    .then(if (qbBgBackdrop != null) Modifier.layerBackdrop(qbBgBackdrop) else Modifier)
                     .background(MaterialTheme.colorScheme.background)
-                    .kiyoriMistBackdrop(mist)
-                    .then(if (qbBgBackdrop != null) Modifier.layerBackdrop(qbBgBackdrop) else Modifier),
+                    .kiyoriMistBackdrop(mist),
             )
             CompositionLocalProvider(com.kiyori.design.theme.LocalLiquidGlassBackdrop provides qbBgBackdrop) {
             AnimatedContent(

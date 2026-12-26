@@ -1,5 +1,7 @@
 package com.kiyori.feature.extensions.screens
 
+import com.kiyori.ui.components.KiyoriExposedDropdownMenu
+
 import android.annotation.SuppressLint
 import android.content.Context
 import android.provider.OpenableColumns
@@ -830,18 +832,18 @@ private fun MCPConfigContent(
                                     label = { Text(stringResource(R.string.connection_type)) },
                                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = remoteConnectionTypeExpanded) },
                                 )
-                                ExposedDropdownMenu(
+                                KiyoriExposedDropdownMenu(
                                     expanded = remoteConnectionTypeExpanded,
                                     onDismissRequest = { remoteConnectionTypeExpanded = false },
                                 ) {
                                     connectionTypes.forEach { selectionOption ->
-                                        DropdownMenuItem(
+                                        com.kiyori.ui.components.KiyoriMenuItem(
                                             text = { Text(selectionOption) },
+                                            selected = remoteConnectionType == selectionOption,
                                             onClick = {
                                                 remoteConnectionType = selectionOption
                                                 remoteConnectionTypeExpanded = false
                                             },
-                                            contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding,
                                         )
                                     }
                                 }
@@ -1830,18 +1832,18 @@ fun RemoteServerEditDialog(
                             label = { Text(stringResource(R.string.connection_type)) },
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
                         )
-                        ExposedDropdownMenu(
+                        KiyoriExposedDropdownMenu(
                             expanded = expanded,
                             onDismissRequest = { expanded = false },
                         ) {
                             connectionTypes.forEach { selectionOption ->
-                                DropdownMenuItem(
+                                com.kiyori.ui.components.KiyoriMenuItem(
                                     text = { Text(selectionOption) },
+                                    selected = connectionType == selectionOption,
                                     onClick = {
                                         connectionType = selectionOption
                                         expanded = false
                                     },
-                                    contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding,
                                 )
                             }
                         }

@@ -398,7 +398,7 @@ fun ClassicChatInputSection(
                     focusRequester = inputFocusRequester,
                     visualTransformation = mentionVisualTransformation,
                     // 输入框右上角常驻全屏展开图标
-                    showFullscreenButton = true,
+                    showFullscreenButton = showFullscreenButton,
                     onOpenFullscreen = { showFullscreenInput.value = true },
                     onTextLayout = { layoutResult -> measuredLineCount = layoutResult.lineCount },
                 )

@@ -2,6 +2,8 @@ package com.kiyori.feature.chat.components
 
 import android.content.ClipData
 import android.content.Context
+import com.kiyori.ui.components.KiyoriModalDialog
+import com.kiyori.ui.components.kiyoriModalDialogSurface
 import android.content.Intent
 import android.net.Uri
 import android.webkit.MimeTypeMap
@@ -178,18 +180,9 @@ fun LinkPreviewDialog(
             .fillMaxWidth()
             .verticalScrollWhenCompact(dialogMetrics, scrollState)
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            dismissOnBackPress = true,
-            dismissOnClickOutside = true
-        )
-    ) {
-        Surface(
-            modifier = surfaceModifier,
-            shape = KiyoriUiShapes.dialog,
-            color = surfaceColors.popup,
-            tonalElevation = 8.dp
+    KiyoriModalDialog(onDismissRequest = onDismiss) {
+        Box(
+            modifier = surfaceModifier.kiyoriModalDialogSurface(shape = KiyoriUiShapes.dialog),
         ) {
             Column(
                 modifier = contentModifier,

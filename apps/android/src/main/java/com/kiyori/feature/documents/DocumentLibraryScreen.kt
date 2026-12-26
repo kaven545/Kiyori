@@ -41,7 +41,6 @@ import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriFilterStrip
 import com.kiyori.ui.components.KiyoriFolderIcon
 import com.kiyori.ui.components.KiyoriInlineBadge
-import com.kiyori.ui.components.KiyoriSearchCapsule
 import com.kiyori.ui.components.KiyoriSegmentedPill
 import com.kiyori.ui.components.KiyoriToolbarAction
 
@@ -144,6 +143,18 @@ internal fun DocumentHomeScreen(workspace: DocumentWorkspace, onOpen: () -> Unit
         val parent = row.parentLocation() ?: return
         leave { onFileLocation(parent, row.environment) }
     }
+    val firstUse = workspace.settingsReady && recentCount == 0 && favoriteCount == 0
+    var chooseScope by remember { mutableStateOf(false) }
+    LaunchedEffect(firstUse) {
+        if (firstUse) {
+            favorites = false
+            query = ""
+            filter = DocumentListFilter.ALL
+            source = DocumentListSource.ALL
+            selecting = false
+            selectedKeys = emptySet()
+        }
+    }
     val filtered = query.isNotEmpty() || filter != DocumentListFilter.ALL || source != DocumentListSource.ALL
     val mist = kiyoriMistBackdropColors()
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
@@ -153,7 +164,8 @@ internal fun DocumentHomeScreen(workspace: DocumentWorkspace, onOpen: () -> Unit
                 { select(records.map { it.recordKey() }) }, ::finishSelection, canSelectAll = records.isNotEmpty() && !operating,
                 containerColor = mist.chromeFill, contentColor = MaterialTheme.colorScheme.onSurface)
             else DocumentLibraryTopBar(workspace.openedDocuments.size + if (workspace.document == null && workspace.recoveryAvailable) 1 else 0,
-                onBack, onSearch, onWindows, !operating)
+                onBack, { if (firstUse) onSearch() else chooseScope = true }, onWindows, !operating)
+            if (!firstUse) {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 KiyoriSegmentedPill(
                     segments = listOf(
@@ -168,12 +180,6 @@ internal fun DocumentHomeScreen(workspace: DocumentWorkspace, onOpen: () -> Unit
                 KiyoriToolbarAction(Icons.Outlined.FolderOpen, "打开文件", KiyoriActionRole.ORGANIZE, enabled = canOpen, onClick = onOpen)
             }
             if (workspace.settingsReady && (recentCount > 0 || favoriteCount > 0 || query.isNotEmpty())) {
-                KiyoriSearchCapsule(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = "筛选文档名称…",
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                )
                 KiyoriFilterStrip(
                     items = documentQuickFilters,
                     selected = filter,
@@ -199,6 +205,7 @@ internal fun DocumentHomeScreen(workspace: DocumentWorkspace, onOpen: () -> Unit
                     showSelectionBackground = false) { workspace.updateGridView(!workspace.gridView) }
             }
             HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.rowDivider)
+            }
             workspace.error?.let { DocumentFeedback(it, true, workspace::dismissError) }
             workspace.message?.let { DocumentFeedback(it, false, workspace::dismissMessage) }
             LazyVerticalGrid(GridCells.Fixed(if (workspace.gridView) 2 else 1), Modifier.fillMaxWidth().weight(1f), state = listState,
@@ -222,7 +229,14 @@ internal fun DocumentHomeScreen(workspace: DocumentWorkspace, onOpen: () -> Unit
                     }
                 }
                 if (displayItems.isEmpty() && workspace.settingsReady) item(key = "empty", span = { GridItemSpan(maxLineSpan) }, contentType = "empty_state") {
-                    DocumentEmptyState(if (favorites) Icons.Outlined.StarOutline else Icons.Outlined.FindInPage,
+                    if (firstUse) {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            DocumentEmptyState(Icons.Outlined.FindInPage, "打开你的第一份文档", "支持办公文档、PDF、文本、代码和电子书。")
+                            Button(onClick = onOpen, enabled = canOpen, modifier = Modifier.heightIn(min = 48.dp)) { Text("打开文档") }
+                            TextButton(onClick = onCreate, enabled = canOpen, modifier = Modifier.heightIn(min = 48.dp)) { Text("新建文档") }
+                        }
+                    } else DocumentEmptyState(if (favorites) Icons.Outlined.StarOutline else Icons.Outlined.FindInPage,
                         if (filtered) "没有匹配的文档" else if (favorites) "还没有收藏" else "从打开一份文档开始",
                         if (filtered) "调整名称、格式或来源，查看更多记录。" else if (favorites) "点击文档右侧的星标添加收藏。" else "支持办公文档、PDF、文本、代码和电子书。")
                 }
@@ -246,7 +260,7 @@ internal fun DocumentHomeScreen(workspace: DocumentWorkspace, onOpen: () -> Unit
                 onBrowser = { url -> leave { onOpenWebLink(url) } },
                 onOpenAiDialogue = { leave(onOpenAiDialogue) }, onOpenBrowser = { leave(onOpenBrowser) })
         }
-        if (!selecting) {
+        if (!selecting && !firstUse && workspace.settingsReady) {
             val createInteraction = remember { MutableInteractionSource() }
             Surface(
                 onClick = onCreate,
@@ -267,6 +281,30 @@ internal fun DocumentHomeScreen(workspace: DocumentWorkspace, onOpen: () -> Unit
             }
         }
     }
+    }
+    if (chooseScope) {
+        // 等抽屉完成退场再切换窗口，避免两个模态层同时消费返回键。
+        var afterDismiss by remember { mutableStateOf<(() -> Unit)?>(null) }
+        com.kiyori.ui.components.KiyoriModalBottomDrawer(onDismissRequest = {
+            chooseScope = false
+            if (!operating) afterDismiss?.invoke()
+        }) { close ->
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+                Text("搜索范围", style = MaterialTheme.typography.titleMedium)
+                TextButton({
+                    afterDismiss = { panel = DocumentLibraryPanel.FILTER }
+                    close()
+                }, Modifier.fillMaxWidth(), enabled = !operating && afterDismiss == null) {
+                    Text(if (favorites) "在收藏记录中筛选" else "在最近记录中筛选")
+                }
+                TextButton({
+                    afterDismiss = onSearch
+                    close()
+                }, Modifier.fillMaxWidth(), enabled = !operating && afterDismiss == null) {
+                    Text("搜索本机文档")
+                }
+            }
+        }
     }
     when (panel) {
         DocumentLibraryPanel.FILTER -> DocumentFilterDrawer(query, filter, source, workspace.recent, favorites, { panel = null }) { name, kind, location ->

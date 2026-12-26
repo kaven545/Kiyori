@@ -62,7 +62,7 @@ Kotlin/Jetpack Compose，保留 Android 已用的 Rust/JNI；不要求继续迁�
 | 对话项目与计划 | `ConversationWorkspaceRepository`（`AgentProjectRepository`）持有项目多文件夹绝对路径绑定、对话归属、每对话唯一目标与 AI 经 `manage_conversation_plan` 原子更新的任务清单，显式目标状态优先；工作区仍归 `ChatEntity` | [对话项目、目标与任务规划](docs/doc-src/contracts/ai_execution.md#对话项目目标与任务规划) |
 | 对话审计 | `ConversationAuditRepository` 持有不可变事件、修订、加密 payload 与 seal | [完整审计](docs/doc-src/dev-core/AI_CONVERSATION_AUDIT.md) |
 | 扩展 | PackageManager、ToolPkgManager、SkillManager、MCPManager 各自管理所属 registry 与生命周期 | [扩展与工作区](docs/doc-src/contracts/extensions_workspace.md) |
-| 手机操作 | **AI 控屏**升级为原生内置插件 `NativeScreenControlPlugin`（暴露 `screen_control_run / window / observe / act`，彻底取代旧 `automatic_ui_base` 脚本包），分为独立设计的「小窗接管」与「主屏接管」双模态：`PhoneAutomationCoordinator` 持有会话五维状态，`VirtualDisplayRegistry` 持有存活虚拟屏智能复用、最多 3 屏并发上限、单焦点小窗与 5 分钟闲置自动回收；AI 对话第二行 4 枚图标统一透明无底线框风格，工具箱手机自动化入口已退役 | [无障碍与手机操作](docs/doc-src/contracts/accessibility_automation.md) |
+| 手机操作 | **AI 控屏**升级为原生内置插件 `NativeScreenControlPlugin`（暴露 `screen_control_run / window / observe / act`，彻底取代旧 `automatic_ui_base` 脚本包），分为独立设计的「小窗接管」与「主屏接管」双模态：`PhoneAutomationCoordinator` 持有会话五维状态，`VirtualDisplayRegistry` 持有存活虚拟屏智能复用、最多 3 屏并发上限、单焦点小窗与 5 分钟闲置自动回收；AI 对话首行采用玻璃导航圆钮与合并操作胶囊，第二行 4 枚常态图标复用输入框圆形描边按钮，工具箱手机自动化入口已退役 | [无障碍与手机操作](docs/doc-src/contracts/accessibility_automation.md) |
 | 平台 | `KiyoriPaths`、`KiyoriExportPreferences`、`KiyoriLogger`、权限目录及终端分别持有布局、主动导出根、日志、权限事实和会话；`CrashReportStore` 持有结构化报告，独立 `:crash` 进程提供诊断和恢复入口 | [平台与存储](docs/doc-src/contracts/platform_storage.md) |
 | AI 产物 | `KiyoriArtifactStoragePolicy` 持有默认保存偏好；`ArtifactStorageAccess` 只投影已有对话工作区，工具不复制路径状态 | [产物存储](docs/doc-src/contracts/artifact_storage.md) |
 | 文档工作台 | `DocumentWorkspace` 持有活动正文、后台窗口快照、修订、阅读进度与草稿；Shell 挂载一次模态 Host 并提供文件管理原索引；单个 Office 引擎只服务活动文档 | [文档工作台](docs/doc-src/architecture/document_workbench.md) |
@@ -84,7 +84,7 @@ AI 对话历史抽屉提供「最近 / 项目 / 归档」三分类切换：`最�
 原生计划模式（`NativePlanModePlugin`）取代旧独立 `extensions/plan_mode` 插件，不强制依赖工作区，引导 AI 先规划目标与任务再按工具权限逐步执行（工具写操作由既有权限体系逐项把关，而非硬只读黑名单），原生渲染 `<planask>` / `<plantodo>` 卡片并在批准实施时原子性写入本对话 Goal + Tasks。
 普通对话由模型胶囊选择本次会话的引擎和模型。Kiyori 持有本地历史、费用来源和工具授权，Codex 与 Antigravity 配套组件分别持有隔离会话和官方凭据。「扩展 → 插件」中的两项工具连接分别授权宿主能力，Antigravity 原生搜索和生图由其 CLI 提供。Antigravity 默认模型、强度和权限按注册与授权代际隔离，已有对话保持独立选择。ACP 上下文、回合用量与账号额度分开统计，额度查询不回收对话连接。组件自检与正式会话共用 ACP 启动环境，原生 Bash 的可用性独立显示。空白对话点选即切换，已有历史通过新分支保留原对话。详见[账号与引擎契约](docs/doc-src/contracts/unified_accounts_and_engines.md)。
 
-顶栏最右侧图标从当前对话进入详情，以五页签「工作台 / 变更 / 编队 / 消息 / 审计」统一承载当前对话的项目、工作区、目标、任务、双引擎文件变更审阅（Git 分支/工作树/提交/拉取/推送或工作区快照 Diff + 内置 `CodeEditor` 人工编辑 + 单文件撤销）、消息修订与单行横向筛选的高可视审计诊断；旧的独立项目中心、资料对照与手工审批流已移除。
+AI 对话顶栏右侧固定为「AI 电脑 / 对话详情 / 更多工具」。三点菜单打开浏览器首页、文件管理器或音乐播放器，沿用原会话。对话详情绑定当前对话，以五页签「工作台 / 变更 / 编队 / 消息 / 审计」统一承载当前对话的项目、工作区、目标、任务、双引擎文件变更审阅（Git 分支/工作树/提交/拉取/推送或工作区快照 Diff + 内置 `CodeEditor` 人工编辑 + 单文件撤销）、消息修订与单行横向筛选的高可视审计诊断；旧的独立项目中心、资料对照与手工审批流已移除。
 
 编队页展示谱系、协作事件与审批，消息和审计支持只读预览成员。Room 34 的 `subagent_sessions` 保存权限与审批策略，`conversation_turn_steps` 按对话持有统计步骤。子智能体终态允许直接续聊，权限仍受上级和全局工具开关限制。新装默认只读，已有权限偏好保持。执行成员默认不继续委派，工作区写入受绑定目录约束。五项执行限制支持预设与自定义值。协调器按回合管理步数、用量和活跃时长，审批等待暂停计时。`SubagentDispatchPolicyResolver` 统一解释权限收紧与必需能力拒绝。协调器在进程内按成员保留最近 8 轮结算，持久证据归对话审计。
 

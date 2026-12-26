@@ -1,5 +1,7 @@
 package com.kiyori.app.shell
 
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriPopupMenu
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -239,19 +241,19 @@ private fun QuickToolManagerRow(
         Switch(pinned, { onToggle() }, enabled = enabled, modifier = Modifier.semantics { contentDescription = "在负一屏显示${tool.title}" })
         Box {
             IconButton({ menu = true }, enabled = enabled) { Icon(Icons.Outlined.MoreVert, "${tool.title}的更多选项") }
-            DropdownMenu(menu, { menu = false }) {
+            KiyoriPopupMenu(menu, { menu = false }) {
                 fun select(action: () -> Unit) { menu = false; action() }
                 if (pinned) {
-                    DropdownMenuItem(text = { Text("置顶") }, enabled = index > 0, onClick = { select { onMove(MinusOneQuickToolMove.FIRST) } })
-                    DropdownMenuItem(text = { Text("置底") }, enabled = index < count - 1, onClick = { select { onMove(MinusOneQuickToolMove.LAST) } })
-                    DropdownMenuItem(text = { Text("前移") }, enabled = index > 0, onClick = { select { onMove(MinusOneQuickToolMove.PREVIOUS) } })
-                    DropdownMenuItem(text = { Text("后移") }, enabled = index < count - 1, onClick = { select { onMove(MinusOneQuickToolMove.NEXT) } })
-                } else DropdownMenuItem(text = { Text("添加到负一屏") }, onClick = { select(onToggle) })
-                DropdownMenuItem(text = { Text("设置图标颜色") }, onClick = { select(onColor) })
+                    KiyoriMenuItem(text = { Text("置顶") }, enabled = index > 0, onClick = { select { onMove(MinusOneQuickToolMove.FIRST) } })
+                    KiyoriMenuItem(text = { Text("置底") }, enabled = index < count - 1, onClick = { select { onMove(MinusOneQuickToolMove.LAST) } })
+                    KiyoriMenuItem(text = { Text("前移") }, enabled = index > 0, onClick = { select { onMove(MinusOneQuickToolMove.PREVIOUS) } })
+                    KiyoriMenuItem(text = { Text("后移") }, enabled = index < count - 1, onClick = { select { onMove(MinusOneQuickToolMove.NEXT) } })
+                } else KiyoriMenuItem(text = { Text("添加到负一屏") }, onClick = { select(onToggle) })
+                KiyoriMenuItem(text = { Text("设置图标颜色") }, onClick = { select(onColor) })
                 if (pinned) {
                     HorizontalDivider()
-                    DropdownMenuItem(text = { Text("从负一屏移除", color = MaterialTheme.colorScheme.error) }, onClick = { select(onToggle) })
-                } else if (tool.action != KiyoriMinusOneQuickToolAction.NONE) DropdownMenuItem(text = { Text("打开${tool.title}") }, onClick = { select(onOpen) })
+                    KiyoriMenuItem(text = { Text("从负一屏移除", color = MaterialTheme.colorScheme.error) }, onClick = { select(onToggle) })
+                } else if (tool.action != KiyoriMinusOneQuickToolAction.NONE) KiyoriMenuItem(text = { Text("打开${tool.title}") }, onClick = { select(onOpen) })
             }
         }
     }

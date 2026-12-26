@@ -93,21 +93,22 @@ class PlayerActivity : ComponentActivity() {
                     onDownload = ::downloadCurrentMedia,
                     onFloating = ::requestFloating,
                 )
-                if (showFloatingPermission) AlertDialog(
-                    onDismissRequest = { showFloatingPermission = false },
-                    title = { Text("开启小窗播放") },
-                    text = { Text("允许 Kiyori 显示在其他应用上层后，视频可在桌面继续播放。你可以自由拖动、调整大小，点击关闭即可停止播放。") },
-                    confirmButton = { TextButton(onClick = {
+                if (showFloatingPermission) com.kiyori.ui.components.KiyoriConfirmDialog(
+                    title = "开启小窗播放",
+                    message = "允许 Kiyori 显示在其他应用上层后，视频可在桌面继续播放。你可以自由拖动、调整大小，点击关闭即可停止播放。",
+                    confirmText = "前往设置",
+                    dismissText = "暂不开启",
+                    onDismiss = { showFloatingPermission = false },
+                    onConfirm = {
                         showFloatingPermission = false
-                        if (permissionRequestId != playerSession.state.value.request?.requestId) return@TextButton
+                        if (permissionRequestId != playerSession.state.value.request?.requestId) return@KiyoriConfirmDialog
                         try { overlayPermission.launch(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))) }
                         catch (error: Exception) {
                             permissionRequestId = null
                             AppLogger.e("PlayerActivity", "Cannot open overlay settings: ${error.javaClass.simpleName}")
                             Toast.makeText(this@PlayerActivity, "无法打开悬浮窗设置，请在系统应用权限中开启", Toast.LENGTH_LONG).show()
                         }
-                    }) { Text("前往设置") } },
-                    dismissButton = { TextButton(onClick = { showFloatingPermission = false }) { Text("暂不开启") } },
+                    },
                 )
             }
         }

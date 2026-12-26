@@ -96,8 +96,8 @@ internal fun DocumentViewerScaffold(
         Box(
             Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.surface)
-                .then(if (docBackdrop != null) Modifier.layerBackdrop(docBackdrop) else Modifier),
+                .then(if (docBackdrop != null) Modifier.layerBackdrop(docBackdrop) else Modifier)
+                .background(MaterialTheme.colorScheme.surface),
         ) {
             content(if (chromeVisible) expanded else PaddingValues(0.dp), expanded)
         }

@@ -20,6 +20,16 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class MusicRefactorTest {
+    @Test
+    fun lyricFadeUsesActualViewportWithLeadingPadding() {
+        assertEquals(0f, lyricEdgeAlpha(-205f, -200, 200, 50f), 0f)
+        assertEquals(0.5f, lyricEdgeAlpha(-175f, -200, 200, 50f), 0.001f)
+        assertEquals(1f, lyricEdgeAlpha(0f, -200, 200, 50f), 0f)
+        assertEquals(0.5f, lyricEdgeAlpha(175f, -200, 200, 50f), 0.001f)
+        assertEquals(0f, lyricEdgeAlpha(200f, -200, 200, 50f), 0f)
+        assertEquals(1f, lyricEdgeAlpha(0f, -14, 14, 50f), 0f)
+    }
+
 
     @Test
     fun `projectLowFreqPlaybackState stays equal across positionSeconds updates and changes on state transitions`() {

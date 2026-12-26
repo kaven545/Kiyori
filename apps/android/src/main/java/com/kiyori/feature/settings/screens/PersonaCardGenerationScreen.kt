@@ -1,5 +1,7 @@
 package com.kiyori.feature.settings.screens
 
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriPopupMenu
 import android.annotation.SuppressLint
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -812,12 +814,12 @@ fun PersonaCardGenerationScreen(
                             .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
                         colors = kiyoriSettingsOutlinedTextFieldColors(),
                     )
-                    DropdownMenu(
+                    KiyoriPopupMenu(
                         expanded = expanded,
                         onDismissRequest = { expanded = false },
                     ) {
                         allCharacterCards.forEach { card ->
-                            DropdownMenuItem(
+                            KiyoriMenuItem(
                                 text = { Text(card.name) },
                                 onClick = {
                                     expanded = false
@@ -828,7 +830,7 @@ fun PersonaCardGenerationScreen(
                                 },
                             )
                         }
-                        DropdownMenuItem(
+                        KiyoriMenuItem(
                             text = { Text(context.getString(R.string.create_new_character_card)) },
                             onClick = {
                                 expanded = false

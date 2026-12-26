@@ -81,6 +81,15 @@ class ThinkToolsXmlNodeGrouperTest {
     }
 
     @Test
+    fun singleSearchPairSharesOnePanelButUnpairedRequestsStayIndependent() {
+        val request = xmlNode("""<tool name="brave_search:news_search"><param name="query">test</param></tool>""")
+        val result = xmlNode("""<tool_result name="brave_search:news_search" status="success"><content>{}</content></tool_result>""")
+        val grouper = grouper(ToolCollapseMode.ALL)
+        assertTrue(grouper.group(listOf(request), "renderer").single() is MarkdownGroupedItem.Single)
+        assertTrue(grouper.group(listOf(request, result), "renderer").single() is MarkdownGroupedItem.Group)
+    }
+
+    @Test
     fun `ordinary single tools retain existing read only and all behavior`() {
         val ordinarySearch =
             xmlNode(

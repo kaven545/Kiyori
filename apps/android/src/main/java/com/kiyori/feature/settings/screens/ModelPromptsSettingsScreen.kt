@@ -1,5 +1,7 @@
 package com.kiyori.feature.settings.screens
 
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriPopupMenu
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -13,7 +15,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -1992,11 +1993,11 @@ fun CharacterCardTab(
                                 )
                             }
 
-                            DropdownMenu(
+                            KiyoriPopupMenu(
                                 expanded = importMenuExpanded,
                                 onDismissRequest = { importMenuExpanded = false }
                             ) {
-                                DropdownMenuItem(
+                                KiyoriMenuItem(
                                     text = { Text(stringResource(R.string.import_tavern_card)) },
                                     onClick = {
                                         importMenuExpanded = false
@@ -2006,7 +2007,7 @@ fun CharacterCardTab(
                                         Icon(Icons.Outlined.FileDownload, contentDescription = null)
                                     }
                                 )
-                                DropdownMenuItem(
+                                KiyoriMenuItem(
                                     text = { Text(stringResource(R.string.import_color_qr)) },
                                     onClick = {
                                         importMenuExpanded = false
@@ -2016,7 +2017,7 @@ fun CharacterCardTab(
                                         Icon(Icons.Default.Image, contentDescription = null)
                                     }
                                 )
-                                DropdownMenuItem(
+                                KiyoriMenuItem(
                                     text = { Text(stringResource(R.string.scan_color_qr)) },
                                     onClick = {
                                         importMenuExpanded = false
@@ -2042,27 +2043,25 @@ fun CharacterCardTab(
                             )
                         }
 
-                        DropdownMenu(
+                        KiyoriPopupMenu(
                             expanded = sortMenuExpanded,
-                            onDismissRequest = { sortMenuExpanded = false },
-                            modifier = Modifier
-                                .background(MaterialTheme.colorScheme.surfaceContainer, KiyoriUiShapes.small)
+                            onDismissRequest = { sortMenuExpanded = false }
                         ) {
-                            DropdownMenuItem(
+                            KiyoriMenuItem(
                                 text = { Text(stringResource(R.string.character_card_sort_default)) },
                                 onClick = {
                                     sortOptionNameState.value = CharacterCardSortOption.DEFAULT.name
                                     sortMenuExpanded = false
                                 }
                             )
-                            DropdownMenuItem(
+                            KiyoriMenuItem(
                                 text = { Text(stringResource(R.string.character_card_sort_by_name)) },
                                 onClick = {
                                     sortOptionNameState.value = CharacterCardSortOption.NAME_ASC.name
                                     sortMenuExpanded = false
                                 }
                             )
-                            DropdownMenuItem(
+                            KiyoriMenuItem(
                                 text = { Text(stringResource(R.string.character_card_sort_by_created)) },
                                 onClick = {
                                     sortOptionNameState.value = CharacterCardSortOption.CREATED_DESC.name
@@ -2228,14 +2227,12 @@ fun CharacterCardItem(
                         )
                     }
                 
-                    DropdownMenu(
+                    KiyoriPopupMenu(
                         expanded = showMenu,
-                        onDismissRequest = { showMenu = false },
-                        modifier = Modifier
-                            .background(MaterialTheme.colorScheme.surfaceContainer, KiyoriUiShapes.small)
+                        onDismissRequest = { showMenu = false }
                     ) {
                         if (!isActive) {
-                            DropdownMenuItem(
+                            KiyoriMenuItem(
                                 text = { Text(stringResource(R.string.set_active)) },
                                 onClick = {
                                     onSetActive()
@@ -2251,7 +2248,7 @@ fun CharacterCardItem(
                             )
                         }
                     
-                        DropdownMenuItem(
+                        KiyoriMenuItem(
                             text = { Text(stringResource(R.string.edit)) },
                             onClick = {
                                 onEdit()
@@ -2266,7 +2263,7 @@ fun CharacterCardItem(
                             }
                         )
                     
-                        DropdownMenuItem(
+                        KiyoriMenuItem(
                             text = { Text(stringResource(R.string.duplicate)) },
                             onClick = {
                                 onDuplicate()
@@ -2281,7 +2278,7 @@ fun CharacterCardItem(
                             }
                         )
 
-                        DropdownMenuItem(
+                        KiyoriMenuItem(
                             text = { Text(stringResource(R.string.export)) },
                             onClick = {
                                 onExport()
@@ -2297,7 +2294,7 @@ fun CharacterCardItem(
                         )
                     
                         if (characterCard.isDefault) {
-                            DropdownMenuItem(
+                            KiyoriMenuItem(
                                 text = { Text(stringResource(R.string.reset)) },
                                 onClick = {
                                     onReset()
@@ -2314,7 +2311,7 @@ fun CharacterCardItem(
                         }
                     
                         if (!characterCard.isDefault) {
-                            DropdownMenuItem(
+                            KiyoriMenuItem(
                                 text = { Text(stringResource(R.string.delete)) },
                                 onClick = {
                                     onDelete()
@@ -2328,9 +2325,7 @@ fun CharacterCardItem(
                                         tint = MaterialTheme.colorScheme.error
                                     )
                                 },
-                                colors = MenuDefaults.itemColors(
-                                    textColor = MaterialTheme.colorScheme.error
-                                )
+                                destructive = true
                             )
                         }
                     }
@@ -2571,16 +2566,12 @@ private fun GroupCardItem(
                         )
                     }
 
-                    DropdownMenu(
+                    KiyoriPopupMenu(
                         expanded = showMenu,
-                        onDismissRequest = { showMenu = false },
-                        modifier = Modifier.background(
-                            MaterialTheme.colorScheme.surfaceContainer,
-                            KiyoriUiShapes.small
-                        )
+                        onDismissRequest = { showMenu = false }
                     ) {
                         if (!isActive) {
-                            DropdownMenuItem(
+                            KiyoriMenuItem(
                                 text = { Text(stringResource(R.string.set_active)) },
                                 onClick = {
                                     onSetActive()
@@ -2595,7 +2586,7 @@ private fun GroupCardItem(
                                 }
                             )
                         }
-                        DropdownMenuItem(
+                        KiyoriMenuItem(
                             text = { Text(stringResource(R.string.edit)) },
                             onClick = {
                                 onEdit()
@@ -2609,7 +2600,7 @@ private fun GroupCardItem(
                                 )
                             }
                         )
-                        DropdownMenuItem(
+                        KiyoriMenuItem(
                             text = { Text(stringResource(R.string.duplicate)) },
                             onClick = {
                                 onDuplicate()
@@ -2623,7 +2614,7 @@ private fun GroupCardItem(
                                 )
                             }
                         )
-                        DropdownMenuItem(
+                        KiyoriMenuItem(
                             text = { Text(stringResource(R.string.delete)) },
                             onClick = {
                                 onDelete()
@@ -2637,9 +2628,7 @@ private fun GroupCardItem(
                                     tint = MaterialTheme.colorScheme.error
                                 )
                             },
-                            colors = MenuDefaults.itemColors(
-                                textColor = MaterialTheme.colorScheme.error
-                            )
+                            destructive = true
                         )
                     }
                 }
@@ -2810,12 +2799,12 @@ private fun GroupCardDialog(
                                     .matchParentSize()
                                     .clickable(enabled = !busy) { addMemberMenuExpanded = !addMemberMenuExpanded }
                             )
-                            DropdownMenu(
+                            KiyoriPopupMenu(
                                 expanded = addMemberMenuExpanded,
                                 onDismissRequest = { addMemberMenuExpanded = false }
                             ) {
                                 selectableCards.forEach { card ->
-                                    DropdownMenuItem(
+                                    KiyoriMenuItem(
                                         text = { Text(card.name, style = MaterialTheme.typography.bodySmall) },
                                         onClick = {
                                             selectedAddMemberId = card.id

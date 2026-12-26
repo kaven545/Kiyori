@@ -1,5 +1,7 @@
 package com.kiyori.feature.files.components
 
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriPopupMenu
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
@@ -53,7 +55,6 @@ import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriMistBackdrop
-import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.ui.components.KiyoriAlertDialog
@@ -377,20 +378,14 @@ internal fun ArchivePasswordVaultDialog(
                                             },
                                             label = { Text(sort.label, maxLines = 1) },
                                         )
-                                        DropdownMenu(
+                                        KiyoriPopupMenu(
                                             expanded = sortMenuOpen,
                                             onDismissRequest = { sortMenuOpen = false },
-                                            shape = KiyoriUiShapes.card,
-                                            containerColor = kiyoriSurfaceColors().popup,
                                         ) {
                                             VaultSort.entries.forEach { option ->
-                                                DropdownMenuItem(
+                                                KiyoriMenuItem(
                                                     text = { Text(option.label) },
-                                                    leadingIcon = {
-                                                        if (sort == option) {
-                                                            Icon(Icons.Rounded.Check, contentDescription = null)
-                                                        }
-                                                    },
+                                                    selected = sort == option,
                                                     onClick = {
                                                         sort = option
                                                         sortMenuOpen = false
@@ -982,30 +977,28 @@ private fun ArchivePasswordRecordCard(
                         ) {
                             Icon(Icons.Rounded.MoreVert, contentDescription = "更多操作")
                         }
-                        DropdownMenu(
+                        KiyoriPopupMenu(
                             expanded = menuExpanded,
                             onDismissRequest = { menuExpanded = false },
-                            shape = KiyoriUiShapes.card,
-                            containerColor = kiyoriSurfaceColors().popup,
                         ) {
                             if (onUsePassword != null) {
-                                DropdownMenuItem(
+                                KiyoriMenuItem(
                                     text = { Text("填入使用") },
                                     leadingIcon = { Icon(Icons.Rounded.CheckCircleOutline, null) },
                                     onClick = { menuExpanded = false; onUsePassword() },
                                 )
                             }
-                            DropdownMenuItem(
+                            KiyoriMenuItem(
                                 text = { Text("复制密码") },
                                 leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) },
                                 onClick = { menuExpanded = false; onCopy() },
                             )
-                            DropdownMenuItem(
+                            KiyoriMenuItem(
                                 text = { Text("编辑") },
                                 leadingIcon = { Icon(Icons.Outlined.Edit, null) },
                                 onClick = { menuExpanded = false; onEdit() },
                             )
-                            DropdownMenuItem(
+                            KiyoriMenuItem(
                                 text = { Text(if (record.pinned) "取消置顶" else "置顶优先") },
                                 leadingIcon = {
                                     Icon(
@@ -1016,7 +1009,7 @@ private fun ArchivePasswordRecordCard(
                                 onClick = { menuExpanded = false; onTogglePin() },
                             )
                             HorizontalDivider()
-                            DropdownMenuItem(
+                            KiyoriMenuItem(
                                 text = { Text("删除", color = MaterialTheme.colorScheme.error) },
                                 leadingIcon = {
                                     Icon(

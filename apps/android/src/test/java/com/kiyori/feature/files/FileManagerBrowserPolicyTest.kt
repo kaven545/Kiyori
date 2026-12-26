@@ -63,11 +63,12 @@ class FileManagerBrowserPolicyTest {
     }
 
     @Test fun `compact sizes retain two decimal places and scale through units`() {
-        assertEquals("0.00B", formatFileSize(0))
-        assertEquals("1.00K", formatFileSize(1024))
-        assertEquals("4.47M", formatFileSize(4_687_135))
-        assertEquals("1.00G", formatFileSize(1_073_741_824))
-        assertEquals("1.00T", formatFileSize(1_099_511_627_776))
-        assertEquals("8.00E", formatFileSize(Long.MAX_VALUE))
+        assertEquals("0 B", formatFileSize(0))
+        assertEquals("957 B", formatFileSize(957))
+        assertEquals("1.00 KiB", formatFileSize(1024))
+        assertEquals("4.47 MiB", formatFileSize(4_687_135))
+        assertEquals("1.00 GiB", formatFileSize(1_073_741_824))
+        assertEquals("1.00 TiB", formatFileSize(1_099_511_627_776))
+        assertEquals("8.00 EiB", formatFileSize(Long.MAX_VALUE))
     }
 }

@@ -14,7 +14,13 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.fillMaxSize
+import com.kiyori.ui.components.KiyoriMenuPanel
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriMenuVisibility
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.zIndex
 import androidx.compose.material3.ripple
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,13 +39,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.Audiotrack
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Backup
-import androidx.compose.material.icons.outlined.BrightnessAuto
+import androidx.compose.material.icons.outlined.Brightness6
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.DarkMode
@@ -58,8 +63,6 @@ import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.VpnKey
 import androidx.compose.material.icons.outlined.Widgets
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -94,7 +97,6 @@ import com.kiyori.design.theme.KiyoriIconRole
 import com.kiyori.design.theme.KiyoriSettingsHomeIconPalette
 import com.kiyori.design.theme.KiyoriSettingsSectionIconPalette
 import com.kiyori.design.theme.KiyoriSettingsTheme
-import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.kiyoriPressableScale
@@ -148,7 +150,6 @@ internal enum class KiyoriSettingsQuickTheme {
     DARK,
 }
 
-internal const val KIYORI_SETTINGS_THEME_MENU_WIDTH_DP = 156
 // 用户明确固定：首页入口原几何 34dp 图标 + 上下各 10dp。不得随详情密度调整。
 internal const val KIYORI_SETTINGS_HOME_ROW_HEIGHT_DP = 52
 
@@ -497,13 +498,6 @@ internal fun KiyoriSettingsHomePage(
             preferencesManager.globalAppearanceConfigFlow.collectAsState(
                 initial = KiyoriGlobalAppearanceConfig(),
             )
-        val systemDarkTheme = isSystemInDarkTheme()
-        val effectiveDarkTheme =
-            resolveKiyoriSettingsEffectiveDarkTheme(
-                useSystemTheme = useSystemTheme,
-                themeMode = themeMode,
-                systemDarkTheme = systemDarkTheme,
-            )
         val selectedQuickTheme =
             resolveKiyoriSettingsQuickTheme(
                 useSystemTheme = useSystemTheme,
@@ -557,31 +551,35 @@ internal fun KiyoriSettingsHomePage(
                 ) {
                     KiyoriSettingsHeaderAction(R.drawable.ic_kiyori_settings_header_scan, "扫一扫", KiyoriIconRole.SCANNER, onOpenScanner)
                     KiyoriSettingsThemeShortcut(
-                        effectiveDarkTheme = effectiveDarkTheme,
                         selectedQuickTheme = selectedQuickTheme,
-                        expanded = showThemeMenu,
-                        onExpandedChange = { showThemeMenu = it },
-                        onSelect = { selection ->
-                            showThemeMenu = false
-                            scope.launch {
-                                when (selection) {
-                                    KiyoriSettingsQuickTheme.FOLLOW_SYSTEM ->
-                                        preferencesManager.saveThemeSettings(useSystemTheme = true)
-                                    KiyoriSettingsQuickTheme.LIGHT ->
-                                        preferencesManager.saveThemeSettings(
-                                            themeMode = UserPreferencesManager.THEME_MODE_LIGHT,
-                                            useSystemTheme = false,
-                                        )
-                                    KiyoriSettingsQuickTheme.DARK ->
-                                        preferencesManager.saveThemeSettings(
-                                            themeMode = UserPreferencesManager.THEME_MODE_DARK,
-                                            useSystemTheme = false,
-                                        )
-                                }
-                            }
-                        },
+                        onOpen = { showThemeMenu = true },
                     )
                 }
+            },
+            actionMenu = { top ->
+                KiyoriQuickThemeMenu(
+                    top = top, expanded = showThemeMenu, selected = selectedQuickTheme,
+                    onDismiss = { showThemeMenu = false },
+                    onSelect = { selection ->
+                        showThemeMenu = false
+                        scope.launch {
+                            when (selection) {
+                                KiyoriSettingsQuickTheme.FOLLOW_SYSTEM ->
+                                    preferencesManager.saveThemeSettings(useSystemTheme = true)
+                                KiyoriSettingsQuickTheme.LIGHT ->
+                                    preferencesManager.saveThemeSettings(
+                                        themeMode = UserPreferencesManager.THEME_MODE_LIGHT,
+                                        useSystemTheme = false,
+                                    )
+                                KiyoriSettingsQuickTheme.DARK ->
+                                    preferencesManager.saveThemeSettings(
+                                        themeMode = UserPreferencesManager.THEME_MODE_DARK,
+                                        useSystemTheme = false,
+                                    )
+                            }
+                        }
+                    },
+                )
             },
             bottomContentPadding = bottomContentPadding,
             modifier = modifier,
@@ -811,87 +809,51 @@ private fun KiyoriSettingsAboutSections(
 
 @Composable
 private fun KiyoriSettingsThemeShortcut(
-    effectiveDarkTheme: Boolean,
     selectedQuickTheme: KiyoriSettingsQuickTheme,
-    expanded: Boolean,
-    onExpandedChange: (Boolean) -> Unit,
-    onSelect: (KiyoriSettingsQuickTheme) -> Unit,
+    onOpen: () -> Unit,
 ) {
-    val colors = LocalKiyoriSettingsColors.current
-    val shortcutColor = com.kiyori.design.theme.kiyoriTopBarIconPrimary()
-    val shortcutLabel = if (effectiveDarkTheme) "深色主题" else "浅色主题"
-    Box {
-        com.kiyori.ui.components.KiyoriActionTooltip(shortcutLabel) {
-            Box(
-                modifier =
-                    Modifier
-                        .size(KiyoriTopBarGeometry.action.dp)
-                        .clip(CircleShape)
-                        .clickable(role = Role.Button) { onExpandedChange(!expanded) }
-                        .padding(2.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector =
-                        if (effectiveDarkTheme) {
-                            Icons.Outlined.DarkMode
-                        } else {
-                            Icons.Outlined.LightMode
-                        },
-                    contentDescription = shortcutLabel,
-                    tint = shortcutColor,
-                    modifier = Modifier.size(KiyoriTopBarGeometry.icon.dp),
-                )
-            }
-        }
-        val mistColors = kiyoriMistBackdropColors()
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { onExpandedChange(false) },
-            shape = KiyoriUiShapes.card,
-            containerColor = mistColors.sheetFill,
-            modifier = Modifier.width(KIYORI_SETTINGS_THEME_MENU_WIDTH_DP.dp),
+    val description = "切换主题，当前" + selectedQuickTheme.label
+    com.kiyori.ui.components.KiyoriActionTooltip(description) {
+        Box(
+            modifier = Modifier.size(KiyoriTopBarGeometry.action.dp).clip(CircleShape)
+                .clickable(role = Role.Button, onClick = onOpen),
+            contentAlignment = Alignment.Center,
         ) {
-            KiyoriSettingsQuickTheme.entries.forEach { option ->
-                val selected = option == selectedQuickTheme
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            text = option.label,
-                            color = colors.primaryText,
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = option.icon,
-                            contentDescription = null,
-                            tint =
-                                if (selected) {
-                                    shortcutColor
-                                } else {
-                                    colors.secondaryText
-                                },
-                            modifier = Modifier.size(19.dp),
-                        )
-                    },
-                    trailingIcon = {
-                        if (selected) {
-                            Icon(
-                                imageVector = Icons.Default.Check,
-                                contentDescription = "当前主题",
-                                tint = shortcutColor,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    },
-                    onClick = { onSelect(option) },
-                )
-            }
+            Icon(selectedQuickTheme.icon, description,
+                tint = com.kiyori.design.theme.kiyoriTopBarIconPrimary(),
+                modifier = Modifier.size(KiyoriTopBarGeometry.icon.dp))
         }
     }
 }
 
+@Composable
+internal fun KiyoriQuickThemeMenu(
+    top: Dp,
+    expanded: Boolean,
+    selected: KiyoriSettingsQuickTheme,
+    onDismiss: () -> Unit,
+    onSelect: (KiyoriSettingsQuickTheme) -> Unit,
+) {
+    BackHandler(enabled = expanded, onBack = onDismiss)
+    KiyoriMenuVisibility(expanded, Modifier.fillMaxSize().zIndex(3f)) { motion ->
+        Box(Modifier.fillMaxSize().clickable(
+            interactionSource = remember { MutableInteractionSource() }, indication = null,
+            onClickLabel = "关闭主题菜单", onClick = onDismiss,
+        ).padding(top = top + 4.dp, end = KiyoriTopBarGeometry.endPadding.dp, bottom = 12.dp)) {
+            KiyoriMenuPanel(Modifier.align(Alignment.TopEnd).then(motion).selectableGroup()) {
+                KiyoriSettingsQuickTheme.entries.forEach { option ->
+                    KiyoriMenuItem(
+                        text = { Text(option.label) },
+                        leadingIcon = { Icon(option.icon, null, Modifier.size(20.dp)) },
+                        selected = selected == option,
+                        enabled = expanded,
+                        onClick = { onSelect(option) },
+                    )
+                }
+            }
+        }
+    }
+}
 
 private val KiyoriSettingsQuickTheme.label: String
     get() =
@@ -904,7 +866,7 @@ private val KiyoriSettingsQuickTheme.label: String
 private val KiyoriSettingsQuickTheme.icon: ImageVector
     get() =
         when (this) {
-            KiyoriSettingsQuickTheme.FOLLOW_SYSTEM -> Icons.Outlined.BrightnessAuto
+            KiyoriSettingsQuickTheme.FOLLOW_SYSTEM -> Icons.Outlined.Brightness6
             KiyoriSettingsQuickTheme.LIGHT -> Icons.Outlined.LightMode
             KiyoriSettingsQuickTheme.DARK -> Icons.Outlined.DarkMode
         }

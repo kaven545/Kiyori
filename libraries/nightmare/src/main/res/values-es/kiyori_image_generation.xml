@@ -161,4 +161,12 @@
     <string name="kiyori_gen_log_row_collapse">Contraer</string>
     <string name="kiyori_gen_log_row_expand">Expandir todo (%1$d caracteres)</string>
     <string name="kiyori_gen_log_row_copy">Copiar esta entrada</string>
+    <string name="kiyori_canvas_view">Vista del lienzo</string>
+    <string name="kiyori_canvas_locked">Vista del lienzo bloqueada</string>
+    <string name="kiyori_canvas_zoom">Bloquear zoom</string>
+    <string name="kiyori_canvas_pan">Bloquear desplazamiento</string>
+    <string name="kiyori_canvas_unlock">Desbloquear para ajustar</string>
+    <string name="kiyori_canvas_fit">Ajustar al lienzo</string>
+    <string name="kiyori_canvas_selection">Centrar el nodo seleccionado</string>
+    <string name="kiyori_canvas_focus">Centrar %1$d · %2$s</string>
 </resources>

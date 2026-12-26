@@ -22,54 +22,12 @@ import com.ai.assistance.operit.R
  */
 @Composable
 fun TokenInfoDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
-        Dialog(
-                onDismissRequest = onDismiss,
-                properties =
-                        DialogProperties(dismissOnBackPress = true, dismissOnClickOutside = true)
-        ) {
-                Surface(
-                        modifier = Modifier.fillMaxWidth().padding(16.dp),
-                        shape = MaterialTheme.shapes.medium,
-                        color = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 8.dp
-                ) {
-                        Column(
-                                modifier = Modifier.fillMaxWidth().padding(24.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                                Text(
-                                        text = stringResource(id = R.string.token_info_title),
-                                        style = MaterialTheme.typography.titleLarge,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary
-                                )
-
-                                Spacer(modifier = Modifier.height(16.dp))
-
-                                Text(
-                                        text = stringResource(id = R.string.token_info_content),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        textAlign = TextAlign.Center,
-                                        lineHeight = 20.sp
-                                )
-
-                                Spacer(modifier = Modifier.height(24.dp))
-
-                                Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                        TextButton(
-                                                onClick = onDismiss,
-                                                modifier = Modifier.weight(1f)
-                                        ) { Text(stringResource(id = R.string.token_info_cancel)) }
-
-                                        Button(
-                                                onClick = onConfirm,
-                                                modifier = Modifier.weight(1f)
-                                        ) { Text(stringResource(id = R.string.token_info_confirm)) }
-                                }
-                        }
-                }
-        }
+    com.kiyori.ui.components.KiyoriConfirmDialog(
+        title = stringResource(id = R.string.token_info_title),
+        message = stringResource(id = R.string.token_info_content),
+        confirmText = stringResource(id = R.string.token_info_confirm),
+        dismissText = stringResource(id = R.string.token_info_cancel),
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+    )
 }

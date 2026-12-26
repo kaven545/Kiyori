@@ -5,7 +5,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -34,8 +33,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.semantics.selected
+import com.kiyori.data.repository.locatorText
+import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -66,8 +73,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.ChatMessage
 import com.ai.assistance.operit.data.model.ChatMessageDisplayMode
@@ -80,8 +85,9 @@ import com.kiyori.feature.chat.components.lazy.LazyListState as ChatLazyListStat
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.ui.components.KiyoriSearchField
 import kotlin.math.abs
-import kotlin.math.sqrt
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -92,7 +98,7 @@ private data class ChatScrollNavigatorSnapshot(
     val isScrollInProgress: Boolean,
 )
 
-private const val LOCATOR_PREVIEW_CHAR_COUNT = 48
+private enum class LocatorScope { ALL, USER, AI, FAVORITE }
 private const val TAG = "ChatScrollNavigator"
 private const val NAVIGATOR_HIDE_DELAY_MS = 1200L
 
@@ -186,7 +192,7 @@ internal fun ChatScrollNavigator(
             return@LaunchedEffect
         }
         if (currentChatId.isNullOrBlank() || loadLocatorEntries == null) {
-            locatorEntries = chatHistory.map(::toLocatorPreview)
+            locatorEntries = withContext(Dispatchers.Default) { chatHistory.mapIndexed(::toLocatorPreview) }
             isLoadingLocatorEntries = false
             locatorLoadFailed = false
             return@LaunchedEffect
@@ -486,7 +492,7 @@ internal fun ChatScrollNavigator(
             return@LaunchedEffect
         }
         if (currentChatId.isNullOrBlank() || loadLocatorEntries == null) {
-            locatorEntries = chatHistory.map(::toLocatorPreview)
+            locatorEntries = withContext(Dispatchers.Default) { chatHistory.mapIndexed(::toLocatorPreview) }
             isLoadingLocatorEntries = false
             locatorLoadFailed = false
             return@LaunchedEffect
@@ -707,7 +713,7 @@ private fun ChatMessageLocatorDialog(
     var searchEntries by remember { mutableStateOf<List<ChatMessageLocatorPreview>>(emptyList()) }
     var isLoadingSearchEntries by remember { mutableStateOf(false) }
     var searchLoadFailed by remember { mutableStateOf(false) }
-    var favoritesOnly by remember { mutableStateOf(false) }
+    var scope by remember { mutableStateOf(LocatorScope.ALL) }
     var favoriteOverrides by remember(locatorEntries) { mutableStateOf<Map<Long, Boolean>>(emptyMap()) }
     val hiddenPlaceholderText = stringResource(R.string.chat_hidden_user_message_placeholder)
     val normalizedSearchQuery = normalizeMessageSearchText(searchQuery)
@@ -735,17 +741,16 @@ private fun ChatMessageLocatorDialog(
             indexedEntries.filter { entry ->
                 val isFavorite =
                     favoriteOverrides[entry.preview.timestamp] ?: entry.preview.isFavorite
-                val matchesFavorite = !favoritesOnly || isFavorite
-                matchesFavorite
+                when (scope) {
+                    LocatorScope.ALL -> true
+                    LocatorScope.USER -> entry.preview.sender == "user"
+                    LocatorScope.AI -> entry.preview.sender == "ai"
+                    LocatorScope.FAVORITE -> isFavorite
+                }
             }
         }
-    val maxMessageLength =
-        remember(activeLocatorEntries) {
-            activeLocatorEntries.maxOfOrNull { messageContentLength(it, hiddenPlaceholderText) }
-                ?.coerceAtLeast(1) ?: 1
-        }
 
-    LaunchedEffect(normalizedSearchQuery, currentChatId, loadLocatorEntries) {
+    LaunchedEffect(normalizedSearchQuery, currentChatId, loadLocatorEntries, locatorEntries) {
         if (normalizedSearchQuery.isBlank()) {
             searchEntries = emptyList()
             isLoadingSearchEntries = false
@@ -754,9 +759,11 @@ private fun ChatMessageLocatorDialog(
         }
 
         if (currentChatId.isNullOrBlank() || loadLocatorEntries == null) {
-            searchEntries = emptyList()
+            searchEntries = withContext(Dispatchers.Default) {
+                locatorEntries.filter { it.previewContent.contains(normalizedSearchQuery, ignoreCase = true) }
+            }
             isLoadingSearchEntries = false
-            searchLoadFailed = true
+            searchLoadFailed = false
             return@LaunchedEffect
         }
 
@@ -777,7 +784,7 @@ private fun ChatMessageLocatorDialog(
         }
     }
 
-    LaunchedEffect(normalizedSearchQuery, filteredEntries.size, currentMessageIndex, dialogIsLoading) {
+    LaunchedEffect(scope, normalizedSearchQuery, filteredEntries.size, currentMessageIndex, dialogIsLoading) {
         if (dialogIsLoading || filteredEntries.isEmpty()) {
             return@LaunchedEffect
         }
@@ -796,34 +803,17 @@ private fun ChatMessageLocatorDialog(
         listState.scrollToItem(targetListIndex)
     }
 
-    val surfaceColors = kiyoriSurfaceColors()
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Surface(
-            modifier =
-                Modifier
-                    .safeDrawingPadding()
-                    .imePadding()
-                    .widthIn(max = 560.dp)
-                    .fillMaxWidth(0.92f)
-                    .heightIn(max = 560.dp),
-            shape = KiyoriUiShapes.dialog,
-            color = surfaceColors.popup,
-            tonalElevation = 6.dp,
-            shadowElevation = 8.dp,
+    KiyoriModalBottomDrawer(onDismissRequest = onDismiss, partialVisibleFraction = 0.93f) { close ->
+        Column(
+            modifier = Modifier.fillMaxWidth().fillMaxHeight(0.94f).imePadding().padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             text = stringResource(R.string.chat_message_locator_title),
                             style = MaterialTheme.typography.titleMedium,
@@ -842,72 +832,47 @@ private fun ChatMessageLocatorDialog(
                         )
                     }
 
-                    TextButton(onClick = onDismiss) {
+                    TextButton(onClick = close) {
                         Text(text = stringResource(R.string.close))
                     }
                 }
 
-                Row(
+                KiyoriSearchField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    KiyoriSearchField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        modifier = Modifier.weight(1f),
-                        singleLine = true,
-                        label = stringResource(R.string.chat_message_locator_search_label),
-                        placeholder = stringResource(R.string.chat_message_locator_search_placeholder),
-                    )
-
-                    Surface(
-                        modifier = Modifier.size(52.dp),
-                        shape = KiyoriUiShapes.card,
-                        color =
-                            if (favoritesOnly) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerLow
-                            },
-                        border =
-                            BorderStroke(
-                                width = 1.dp,
-                                color =
-                                    if (favoritesOnly) {
-                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)
-                                    } else {
-                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.32f)
-                                    },
+                    placeholder = stringResource(R.string.chat_message_locator_search_placeholder),
+                    trailingIcon = if (searchQuery.isEmpty()) null else ({
+                        IconButton(onClick = { searchQuery = "" }) {
+                            Icon(Icons.Outlined.Close, stringResource(R.string.clear))
+                        }
+                    }),
+                )
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (choice in LocatorScope.entries) {
+                        val active = scope == choice
+                        TextButton(
+                            onClick = { scope = choice },
+                            modifier = Modifier.semantics { selected = active },
+                            colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
+                                containerColor = if (active) MaterialTheme.colorScheme.primaryContainer
+                                    else androidx.compose.ui.graphics.Color.Transparent,
+                                contentColor = if (active) MaterialTheme.colorScheme.onPrimaryContainer
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
                             ),
-                    ) {
-                        IconButton(
-                            onClick = { favoritesOnly = !favoritesOnly },
-                            modifier = Modifier.fillMaxWidth().fillMaxHeight(),
                         ) {
-                            Icon(
-                                imageVector =
-                                    if (favoritesOnly) Icons.Filled.Star else Icons.Outlined.StarOutline,
-                                contentDescription = stringResource(R.string.chat_message_locator_favorites_filter),
-                                tint =
-                                    if (favoritesOnly) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                modifier = Modifier.size(21.dp),
-                            )
+                            Text(when (choice) {
+                                LocatorScope.ALL -> "全部"
+                                LocatorScope.USER -> "我的消息"
+                                LocatorScope.AI -> "AI"
+                                LocatorScope.FAVORITE -> "收藏"
+                            })
                         }
                     }
                 }
 
-                if (normalizedSearchQuery.isBlank() && !favoritesOnly) {
-                    Text(
-                        text = stringResource(R.string.chat_message_locator_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else if (filteredEntries.isNotEmpty()) {
+                if (normalizedSearchQuery.isNotBlank() && filteredEntries.isNotEmpty() && !dialogIsLoading) {
                     Text(
                         text =
                             stringResource(
@@ -962,7 +927,7 @@ private fun ChatMessageLocatorDialog(
                 } else {
                     LazyColumn(
                         state = listState,
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
+                        modifier = Modifier.fillMaxWidth().weight(1f),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         itemsIndexed(
@@ -975,7 +940,7 @@ private fun ChatMessageLocatorDialog(
                                 isFavorite =
                                     favoriteOverrides[entry.preview.timestamp] ?: entry.preview.isFavorite,
                                 isCurrent = entry.index == currentMessageIndex,
-                                maxMessageLength = maxMessageLength,
+                                canFavorite = onToggleFavoriteMessage != null,
                                 searchQuery = searchQuery,
                                 onToggleFavorite = {
                                     val nextFavorite =
@@ -992,7 +957,6 @@ private fun ChatMessageLocatorDialog(
                         }
                     }
                 }
-            }
         }
     }
 }
@@ -1003,208 +967,41 @@ internal fun ChatMessageLocatorRow(
     preview: ChatMessageLocatorPreview,
     isFavorite: Boolean,
     isCurrent: Boolean,
-    maxMessageLength: Int,
+    canFavorite: Boolean = true,
     searchQuery: String,
     onToggleFavorite: () -> Unit,
     onClick: () -> Unit,
 ) {
     val hiddenPlaceholderText = stringResource(R.string.chat_hidden_user_message_placeholder)
-    val isDarkSurface = com.kiyori.design.theme.resolveKiyoriIsDarkSurface(MaterialTheme.colorScheme)
-    val (fillColor, rawPreviewTextColor, fillAlpha) =
-        if (isDarkSurface) {
-            when (preview.sender) {
-                "user" ->
-                    Triple(
-                        MaterialTheme.colorScheme.primaryContainer,
-                        MaterialTheme.colorScheme.onPrimaryContainer,
-                        0.9f,
-                    )
-                "summary" ->
-                    Triple(
-                        MaterialTheme.colorScheme.tertiaryContainer,
-                        MaterialTheme.colorScheme.onTertiaryContainer,
-                        0.9f,
-                    )
-                "system" ->
-                    Triple(
-                        MaterialTheme.colorScheme.secondaryContainer,
-                        MaterialTheme.colorScheme.onSecondaryContainer,
-                        0.9f,
-                    )
-                "think" ->
-                    Triple(
-                        MaterialTheme.colorScheme.surfaceVariant,
-                        MaterialTheme.colorScheme.onSurfaceVariant,
-                        0.9f,
-                    )
-                else ->
-                    Triple(
-                        MaterialTheme.colorScheme.secondaryContainer,
-                        MaterialTheme.colorScheme.onSecondaryContainer,
-                        0.9f,
-                    )
-            }
-        } else {
-            when (preview.sender) {
-                "user" ->
-                    Triple(
-                        MaterialTheme.colorScheme.primaryContainer,
-                        MaterialTheme.colorScheme.onPrimaryContainer,
-                        0.98f,
-                    )
-                "ai" ->
-                    Triple(
-                        MaterialTheme.colorScheme.tertiaryContainer,
-                        MaterialTheme.colorScheme.onTertiaryContainer,
-                        0.98f,
-                    )
-                "summary" ->
-                    Triple(
-                        MaterialTheme.colorScheme.secondaryContainer,
-                        MaterialTheme.colorScheme.onSecondaryContainer,
-                        0.92f,
-                    )
-                "system" ->
-                    Triple(
-                        MaterialTheme.colorScheme.surfaceVariant,
-                        MaterialTheme.colorScheme.onSurfaceVariant,
-                        0.86f,
-                    )
-                "think" ->
-                    Triple(
-                        MaterialTheme.colorScheme.surfaceVariant,
-                        MaterialTheme.colorScheme.onSurfaceVariant,
-                        0.78f,
-                    )
-                else ->
-                    Triple(
-                        MaterialTheme.colorScheme.secondaryContainer,
-                        MaterialTheme.colorScheme.onSecondaryContainer,
-                        0.9f,
-                    )
-            }
+    val colors = MaterialTheme.colorScheme
+    val text = buildMessagePreview(preview, hiddenPlaceholderText, searchQuery)
+    val needle = normalizeMessageSearchText(searchQuery)
+    val match = text.indexOf(needle, ignoreCase = true)
+    val marked = buildAnnotatedString {
+        append(text)
+        if (needle.isNotEmpty() && match >= 0) {
+            addStyle(SpanStyle(color = colors.onTertiaryContainer, background = colors.tertiaryContainer),
+                match, match + needle.length)
         }
-    val previewTextColor =
-        if (isDarkSurface) {
-            MaterialTheme.colorScheme.onSurface.copy(alpha = if (isCurrent) 0.96f else 0.88f)
-        } else {
-            rawPreviewTextColor
-        }
-    val containerColor =
-        if (isCurrent) {
-            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f)
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerLow
-        }
-    val borderColor =
-        if (isCurrent) {
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
-        } else {
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.22f)
-        }
-    val messageLength = messageContentLength(preview, hiddenPlaceholderText)
-    val previewText =
-        buildMessagePreview(
-            preview = preview,
-            hiddenPlaceholderText = hiddenPlaceholderText,
-            searchQuery = searchQuery,
-        )
-
-    Surface(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        shape = KiyoriUiShapes.card,
-        color = containerColor,
-        border = BorderStroke(width = 1.dp, color = borderColor),
-        tonalElevation = if (isCurrent) 2.dp else 0.dp,
+    }
+    Row(
+        Modifier.fillMaxWidth().clip(KiyoriUiShapes.control)
+            .background(if (isCurrent) colors.primaryContainer.copy(alpha = 0.6f) else androidx.compose.ui.graphics.Color.Transparent)
+            .semantics { selected = isCurrent }.clickable(onClick = onClick)
+            .padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(
-                // 长序号和大字体需要与收藏操作共同占宽，不能挤压其真实点击区。
-                modifier = Modifier.widthIn(min = 90.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "${index + 1}",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        IconButton(
-                            onClick = onToggleFavorite,
-                            modifier = Modifier.size(48.dp),
-                        ) {
-                            Icon(
-                                imageVector =
-                                    if (isFavorite) Icons.Filled.Star else Icons.Outlined.StarOutline,
-                                contentDescription =
-                                    stringResource(
-                                        if (isFavorite) {
-                                            R.string.web_session_remove_bookmark
-                                        } else {
-                                            R.string.web_session_add_bookmark
-                                        }
-                                    ),
-                                tint =
-                                    if (isFavorite) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
-                                    },
-                                modifier = Modifier.size(13.dp),
-                            )
-                        }
-                    }
-                    Text(
-                        text = stringResource(senderLabelRes(preview.sender)),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            Box(
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .height(38.dp)
-                        .clip(KiyoriUiShapes.control)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.42f)),
-            ) {
-                Box(
-                    modifier =
-                        Modifier
-                            .fillMaxHeight()
-                            .fillMaxWidth(messageBarFraction(messageLength, maxMessageLength))
-                            .clip(KiyoriUiShapes.control)
-                            .background(fillColor.copy(alpha = fillAlpha)),
-                )
-                Text(
-                    text = previewText,
-                    modifier =
-                        Modifier
-                            .align(Alignment.CenterStart)
-                            .padding(horizontal = 10.dp),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = previewTextColor,
-                )
-            }
-
-            Text(
-                text = messageLength.toString(),
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("${index + 1}  ·  ${stringResource(senderLabelRes(preview.sender))}",
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+                color = if (isCurrent) colors.primary else colors.onSurfaceVariant)
+            Text(marked, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                color = colors.onSurface, style = MaterialTheme.typography.bodyMedium)
+        }
+        if (canFavorite) IconButton(onClick = onToggleFavorite, modifier = Modifier.size(48.dp)) {
+            Icon(if (isFavorite) Icons.Rounded.Bookmark else Icons.Outlined.BookmarkBorder,
+                stringResource(if (isFavorite) R.string.chat_menu_unfavorite else R.string.chat_menu_favorite),
+                tint = if (isFavorite) colors.primary else colors.onSurfaceVariant)
         }
     }
 }
@@ -1261,7 +1058,7 @@ private fun senderLabelRes(sender: String): Int =
         else -> R.string.chat_sender_other
     }
 
-private fun toLocatorPreview(message: ChatMessage): ChatMessageLocatorPreview {
+private fun toLocatorPreview(index: Int, message: ChatMessage): ChatMessageLocatorPreview {
     val previewContent =
         if (
             message.sender == "user" &&
@@ -1269,18 +1066,11 @@ private fun toLocatorPreview(message: ChatMessage): ChatMessageLocatorPreview {
         ) {
             ""
         } else {
-            normalizeMessageSearchText(message.content).take(LOCATOR_PREVIEW_CHAR_COUNT)
+            locatorText(message.sender, message.content, "").orEmpty()
         }
-    val contentLength =
-        if (
-            message.sender == "user" &&
-            message.displayMode == ChatMessageDisplayMode.HIDDEN_PLACEHOLDER
-        ) {
-            0
-        } else {
-            normalizeMessageSearchText(message.content).length
-        }
+    val contentLength = previewContent.length
     return ChatMessageLocatorPreview(
+        messageIndex = index,
         timestamp = message.timestamp,
         sender = message.sender,
         previewContent = previewContent,
@@ -1299,21 +1089,6 @@ private fun visibleLocatorContent(preview: ChatMessageLocatorPreview, hiddenPlac
     } else {
         preview.previewContent
     }
-}
-
-private fun messageContentLength(
-    preview: ChatMessageLocatorPreview,
-    hiddenPlaceholderText: String,
-): Int =
-    preview.contentLength
-        .takeIf { it > 0 }
-        ?: visibleLocatorContent(preview, hiddenPlaceholderText).length.coerceAtLeast(1)
-
-private fun messageBarFraction(messageLength: Int, maxMessageLength: Int): Float {
-    if (maxMessageLength <= 0) {
-        return 0.18f
-    }
-    return sqrt(messageLength.toFloat() / maxMessageLength.toFloat()).coerceIn(0.18f, 1f)
 }
 
 private fun buildMessagePreview(

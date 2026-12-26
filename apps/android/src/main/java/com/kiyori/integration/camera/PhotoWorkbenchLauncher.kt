@@ -11,6 +11,10 @@ internal fun launchPhotoWorkbench(context: Context) {
     launch(context, PhotoWorkbenchActivity.intent(context))
 }
 
+internal fun launchPhotoScanner(context: Context) {
+    launch(context, PhotoWorkbenchActivity.intent(context, PhotoTool.COUNT))
+}
+
 /** AI 附件入口传递既有聊天身份，真正的选中与持久化仍由原聊天 owner 决定。 */
 internal fun launchPhotoAttachmentWorkbench(context: Context, chatId: String?) {
     launch(context, PhotoWorkbenchActivity.intent(context, PhotoTool.ASK_AI, useCurrentChat = true, chatId = chatId))

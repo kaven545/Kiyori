@@ -224,81 +224,66 @@ internal fun InteractiveTelemetryChart(
     allowNegative: Boolean = false,
     referenceLine: Double? = null,
     height: Dp = 156.dp,
+    missingReason: String? = null,
 ) {
     val finite = remember(values) { values.filterNotNull().filter { it.isFinite() } }
-    val minData = finite.minOrNull() ?: 0.0
-    val maxData = finite.maxOrNull() ?: minimumPeak
-    val chartMin = if (allowNegative) minOf(0.0, minData * 1.1) else 0.0
-    val chartMax = maxOf(
-        minimumPeak,
-        if (maxData > 0.0) maxData * 1.12 else minimumPeak,
-        referenceLine ?: 0.0,
-    )
+    if (finite.isEmpty()) {
+        Text(missingReason?.takeIf { it.isNotBlank() } ?: "暂无有效采样", modifier = modifier.fillMaxWidth().padding(vertical = 16.dp),
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        return
+    }
+    val minData = finite.min()
+    val maxData = finite.max()
+    var zoom by remember(unit) { mutableStateOf(false) }
+    val (chartMin, chartMax) = telemetryBounds(unit, minData, maxData, minimumPeak, allowNegative, referenceLine, zoom)
     val chartRange = (chartMax - chartMin).coerceAtLeast(1e-3)
 
-    var inspectedIndex by remember(values.size) { mutableStateOf<Int?>(null) }
+    // 采样期间点数会增长。手指固定在横轴比例上，避免每个新样本都取消手势。
+    var pressed by remember(unit) { mutableStateOf<Float?>(null) }
+    var dragged by remember(unit) { mutableStateOf<Float?>(null) }
+    val inspectedIndex = (dragged ?: pressed)?.let { (it * values.lastIndex).roundToInt() }
 
     val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
     val refColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.65f)
     val crosshairColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
     val surfaceColor = MaterialTheme.colorScheme.surface
 
-    val summaryText = if (finite.isEmpty()) {
-        "暂无有效采样趋势"
-    } else {
-        String.format(
-            androidx.compose.ui.platform.LocalConfiguration.current.locales[0],
-            "最低 %.1f · 平均 %.1f · 最高 %.1f %s",
-            finite.min(),
-            finite.average(),
-            finite.max(),
-            unit,
-        )
-    }
-
+    val stats = listOf("最低" to minData, "平均" to finite.average(), "最高" to maxData)
+    val summaryText = stats.joinToString(" · ") { (name, value) -> "$name ${telemetryLabel(value, unit)}" }
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        // 顶部统计摘要或当前触摸探针值
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val activeIdx = inspectedIndex?.takeIf { it in values.indices }
-            if (activeIdx != null) {
-                val activeVal = values[activeIdx]
-                val ts = timestampsMs.getOrNull(activeIdx)
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    KiyoriStatusBadge(
-                        label = "${monitorNumber(activeVal)} $unit",
-                        containerColor = accentColor.copy(alpha = 0.16f),
-                        contentColor = accentColor,
-                    )
-                    if (ts != null) {
-                        Text(
-                            text = "偏移 ${formatDurationClock(ts)}",
-                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val narrow = maxWidth.value / androidx.compose.ui.platform.LocalDensity.current.fontScale < 300f
+            if (narrow) {
+                Column {
+                    stats.forEach { (name, value) ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(name, style = MaterialTheme.typography.labelSmall)
+                            Text(telemetryLabel(value, unit), style = MaterialTheme.typography.labelMedium)
+                        }
                     }
                 }
             } else {
-                Text(
-                    text = summaryText,
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    stats.forEach { (name, value) ->
+                        Column(Modifier.weight(1f)) {
+                            Text(name, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(telemetryLabel(value, unit), style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"))
+                        }
+                    }
+                }
             }
-            Text(
-                text = if (activeIdx != null) "松开恢复" else "拖动查看明细",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-            )
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            val active = inspectedIndex?.takeIf { it in values.indices }
+            val hint = if (active == null) "拖动查看明细" else {
+                val time = timestampsMs.getOrNull(active)?.let { " · ${formatDurationClock(it)}" }.orEmpty()
+                telemetryLabel(values[active], unit) + time
+            }
+            Text(hint, Modifier.weight(1f), style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            androidx.compose.material3.TextButton(onClick = { zoom = !zoom }) {
+                Text(if (zoom) "局部 · 恢复全量" else "全量 · 局部放大")
+            }
         }
 
         // 刻度 + 画布
@@ -307,29 +292,18 @@ internal fun InteractiveTelemetryChart(
                 modifier = Modifier
                     .matchParentSize()
                     .semantics { contentDescription = summaryText }
-                    .pointerInput(values.size) {
-                        detectTapGestures(
-                            onPress = { offset ->
-                                if (values.isNotEmpty() && size.width > 0) {
-                                    val idx = ((offset.x / size.width) * (values.size - 1))
-                                        .roundToInt().coerceIn(0, values.lastIndex)
-                                    inspectedIndex = idx
-                                }
-                                tryAwaitRelease()
-                                inspectedIndex = null
-                            },
-                        )
+                    .pointerInput(unit) {
+                        detectTapGestures(onPress = { offset ->
+                            pressed = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                            try { tryAwaitRelease() } finally { pressed = null }
+                        })
                     }
-                    .pointerInput(values.size) {
+                    .pointerInput(unit) {
                         detectHorizontalDragGestures(
-                            onDragEnd = { inspectedIndex = null },
-                            onDragCancel = { inspectedIndex = null },
+                            onDragEnd = { dragged = null },
+                            onDragCancel = { dragged = null },
                             onHorizontalDrag = { change, _ ->
-                                if (values.isNotEmpty() && size.width > 0) {
-                                    val idx = ((change.position.x / size.width) * (values.size - 1))
-                                        .roundToInt().coerceIn(0, values.lastIndex)
-                                    inspectedIndex = idx
-                                }
+                                dragged = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
                             },
                         )
                     },
@@ -452,13 +426,13 @@ internal fun InteractiveTelemetryChart(
 
             // 左上/左下简洁刻度标注
             Text(
-                text = "${monitorNumber(chartMax, 0)} $unit",
+                text = telemetryLabel(chartMax, unit),
                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                 modifier = Modifier.align(Alignment.TopStart).padding(top = 2.dp, start = 2.dp),
             )
             Text(
-                text = "${monitorNumber(chartMin, 0)} $unit",
+                text = telemetryLabel(chartMin, unit),
                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                 modifier = Modifier.align(Alignment.BottomStart).padding(bottom = 2.dp, start = 2.dp),

@@ -1,5 +1,7 @@
 package com.kiyori.feature.extensions.screens
 
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriPopupMenu
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,8 +23,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -438,12 +438,12 @@ private fun RepoCategoryDropdown(
             },
             isError = enabled && selectedCategory.isBlank()
         )
-        DropdownMenu(
+        KiyoriPopupMenu(
             expanded = expanded && enabled && isCurrentScreen,
             onDismissRequest = { expanded = false }
         ) {
             categories.forEach { category ->
-                DropdownMenuItem(
+                KiyoriMenuItem(
                     text = { Text(marketCategoryLabel(category.id)) },
                     onClick = {
                         onCategorySelected(category.id)

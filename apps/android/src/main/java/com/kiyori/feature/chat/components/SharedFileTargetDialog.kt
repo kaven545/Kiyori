@@ -1,5 +1,8 @@
 package com.kiyori.feature.chat.components
 
+import com.kiyori.ui.components.KiyoriModalDialog
+import com.kiyori.ui.components.kiyoriModalDialogSurface
+import com.kiyori.design.theme.KiyoriUiShapes
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -55,15 +58,13 @@ fun SharedFileTargetDialog(
     val maxDialogHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() * 0.8f }
     val scrollState = rememberScrollState()
 
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
+    KiyoriModalDialog(onDismissRequest = onDismiss) {
+        androidx.compose.foundation.layout.Box(
             modifier = Modifier
-                .padding(horizontal = 24.dp, vertical = 24.dp)
                 .fillMaxWidth()
                 .widthIn(max = 560.dp)
-                .heightIn(max = maxDialogHeight),
-            shape = MaterialTheme.shapes.extraLarge,
-            tonalElevation = 6.dp
+                .heightIn(max = maxDialogHeight)
+                .kiyoriModalDialogSurface(shape = KiyoriUiShapes.dialog),
         ) {
             Column(
                 modifier = Modifier.padding(24.dp)

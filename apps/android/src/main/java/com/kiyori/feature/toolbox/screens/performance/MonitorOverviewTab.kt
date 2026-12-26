@@ -83,7 +83,10 @@ internal fun MonitorOverviewTab(
     val cpuPeakFreq = sample?.cores?.mapNotNull { it.mhz.value }?.maxOrNull()
     val socTemp = sample?.readings?.get("soc_temp")?.value
 
-    var selectedChartKey by rememberSaveable { mutableStateOf("cpu") }
+    var selectedByUser by rememberSaveable { mutableStateOf<String?>(null) }
+    val chartKeys = listOf("cpu", "gpu", "temperature", "power", "memory")
+    val selectedChartKey = selectedByUser ?: "memory"
+    val valid = state.history.count { it.readings[selectedChartKey]?.value?.isFinite() == true }
     var showProvenance by rememberSaveable { mutableStateOf(false) }
 
     Box(
@@ -97,66 +100,39 @@ internal fun MonitorOverviewTab(
                 .padding(horizontal = KiyoriLayoutTokens.pagePadding, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // 1. 英雄四宫格实时遥测仪表盘（CPU / GPU / 内存 / 温功耗）
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                val cpuColors = loadToneForPercent(cpuReading?.value)
-                HeroGaugeCard(
-                    title = "CPU 整机",
-                    progress = cpuReading?.value?.div(100.0)?.toFloat(),
-                    centerValue = monitorNumber(cpuReading?.value, 0),
-                    centerUnit = "%",
-                    subtitle = cpuPeakFreq?.let { "峰值 ${formatFrequency(it)}" }
-                        ?: cpuReading?.reason?.take(14) ?: "等待采样",
-                    accentColor = cpuColors.icon,
-                    sparkValues = state.history.takeLast(24).map { it.readings["cpu"]?.value },
-                    modifier = Modifier.weight(1f),
-                )
-
-                val gpuColors = performanceToneColors(KiyoriSemanticTone.PURPLE)
-                HeroGaugeCard(
-                    title = "GPU 图形",
-                    progress = gpuReading?.value?.div(100.0)?.toFloat(),
-                    centerValue = monitorNumber(gpuReading?.value, 0),
-                    centerUnit = "%",
-                    subtitle = gpuMhzReading?.value?.let { formatFrequency(it) }
-                        ?: if (state.config.access == MonitorAccess.BASIC) "需特权权限" else "未公开节点",
-                    accentColor = gpuColors.icon,
-                    sparkValues = state.history.takeLast(24).map { it.readings["gpu"]?.value },
-                    modifier = Modifier.weight(1f),
-                )
+            val memColors = performanceToneColors(KiyoriSemanticTone.CYAN)
+            if (memory != null) {
+                HeroGaugeCard("系统内存", (memory.usedPercent / 100.0).toFloat(),
+                    monitorNumber(memory.usedPercent, 0), "%",
+                    "已用 ${formatMemorySize(memory.usedMiB)} / ${formatMemorySize(memory.totalMiB)}",
+                    memColors.icon, state.history.takeLast(24).map { it.memory?.usedPercent }, Modifier.fillMaxWidth())
+            } else {
+                Text(sample?.readings?.get("memory")?.reason ?: "等待内存采样", style = MaterialTheme.typography.bodyMedium)
             }
-
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                val memColors = performanceToneColors(KiyoriSemanticTone.CYAN)
-                HeroGaugeCard(
-                    title = "系统内存",
-                    progress = memory?.usedPercent?.div(100.0)?.toFloat(),
-                    centerValue = monitorNumber(memory?.usedPercent, 0),
-                    centerUnit = "%",
-                    subtitle = memory?.let { "${formatMemorySize(it.usedMiB)} / ${formatMemorySize(it.totalMiB)}" } ?: "等待采样",
-                    accentColor = memColors.icon,
-                    sparkValues = state.history.takeLast(24).map { it.memory?.usedPercent },
-                    modifier = Modifier.weight(1f),
-                )
-
-                val tempColors = thermalToneForCelsius(tempReading?.value)
-                HeroGaugeCard(
-                    title = "温度与功耗",
-                    progress = tempReading?.value?.let { ((it - 20.0) / 40.0).toFloat() },
-                    centerValue = monitorNumber(tempReading?.value, 1),
-                    centerUnit = "°C",
-                    subtitle = buildString {
-                        append(formatPowerWatts(powerReading?.value))
-                        if (socTemp != null) append(" · 芯 ${monitorNumber(socTemp, 0)}°")
-                    },
-                    accentColor = tempColors.icon,
-                    sparkValues = state.history.takeLast(24).map { it.readings["temperature"]?.value },
-                    modifier = Modifier.weight(1f),
-                )
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val wide = maxWidth.value / androidx.compose.ui.platform.LocalDensity.current.fontScale >= 314f
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp), maxItemsInEachRow = if (wide) 2 else 1) {
+                    val tile = Modifier.weight(1f).fillMaxRowHeight()
+                    tempReading?.value?.takeIf { it.isFinite() }?.let {
+                        CompactKpiTile("电池温度", "${monitorNumber(it, 1)} °C", tile, thermalToneForCelsius(it).icon,
+                            socTemp?.let { t -> "芯片 ${monitorNumber(t, 1)} °C" })
+                    }
+                    powerReading?.value?.takeIf { it.isFinite() }?.let {
+                        CompactKpiTile("电池端功率", formatPowerWatts(it), tile)
+                    }
+                    cpuReading?.value?.takeIf { it.isFinite() }?.let {
+                        CompactKpiTile("CPU 整机", "${monitorNumber(it, 0)} %", tile, loadToneForPercent(it).icon,
+                            cpuPeakFreq?.let { freq -> "峰值 ${formatFrequency(freq)}" })
+                    }
+                    gpuReading?.value?.takeIf { it.isFinite() }?.let {
+                        CompactKpiTile("GPU 图形", "${monitorNumber(it, 0)} %", tile,
+                            performanceToneColors(KiyoriSemanticTone.PURPLE).icon, gpuMhzReading?.value?.let { freq -> formatFrequency(freq) })
+                    }
+                }
             }
-
-            // 普通模式升级提示条（仅普通模式且 GPU 或 CPU 不可读时克制提示）
-            if (state.config.access == MonitorAccess.BASIC && (cpuReading?.value == null || gpuReading?.value == null)) {
+            val unavailable = chartKeys.filter { it != "memory" && sample?.readings?.get(it)?.value?.isFinite() != true }
+            if (sample != null && unavailable.isNotEmpty()) {
                 Surface(
                     shape = KiyoriUiShapes.card,
                     color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
@@ -178,7 +154,8 @@ internal fun MonitorOverviewTab(
                             tint = MaterialTheme.colorScheme.primary,
                         )
                         Text(
-                            text = "部分系统节点（/proc/stat、GPU、热区）受普通沙箱限制，点此配置 Shizuku / Root 解锁完整采集",
+                            text = unavailable.joinToString("、") { PerformanceMetricCatalog.spec(it).shortLabel } +
+                                " 暂无读数 · 查看采集权限",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                             modifier = Modifier.weight(1f),
@@ -193,13 +170,12 @@ internal fun MonitorOverviewTab(
                 icon = Icons.AutoMirrored.Outlined.ShowChart,
                 trailing = {
                     Text(
-                        text = "${state.history.size} 点 · ${sample?.samplingMs ?: 0} ms",
+                        text = "有效 $valid / ${state.history.size} 点",
                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 },
             ) {
-                val chartKeys = listOf("cpu", "gpu", "temperature", "power", "memory")
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -209,7 +185,7 @@ internal fun MonitorOverviewTab(
                         KiyoriCapsuleChip(
                             label = spec.shortLabel,
                             selected = selectedChartKey == key,
-                            onClick = { selectedChartKey = key },
+                            onClick = { selectedByUser = key },
                             compact = true,
                         )
                     }
@@ -229,6 +205,11 @@ internal fun MonitorOverviewTab(
                     minimumPeak = if (selectedChartKey == "memory") (memory?.totalMiB ?: 1024.0) else spec.defaultPeak,
                     allowNegative = selectedChartKey == "power" || selectedChartKey == "current",
                     referenceLine = spec.referenceLine,
+                    missingReason = when {
+                        state.paused -> "采样已暂停"
+                        sample == null -> "等待首次采样"
+                        else -> sample.readings[selectedChartKey]?.reason ?: "当前设备未提供此指标"
+                    },
                 )
             }
 
@@ -505,7 +486,7 @@ internal fun HeroGaugeCard(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                RadialTelemetryGauge(
+                if (androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.25f) RadialTelemetryGauge(
                     progress = progress,
                     valueText = centerValue,
                     unitText = centerUnit,
@@ -514,12 +495,12 @@ internal fun HeroGaugeCard(
                     strokeWidth = 6.dp,
                 )
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.25f)
+                        Text("$centerValue $centerUnit", style = MaterialTheme.typography.titleLarge, color = accentColor)
                     Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+                        text = subtitle.replace(" GiB", "\u00a0GiB").replace(" MiB", "\u00a0MiB"),
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -557,8 +538,6 @@ internal fun CompactKpiTile(
                 style = MaterialTheme.typography.titleSmall.copy(fontFamily = FontFamily.Monospace),
                 fontWeight = FontWeight.SemiBold,
                 color = accent ?: MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
             if (supporting != null) {
                 Text(

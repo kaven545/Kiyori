@@ -25,24 +25,13 @@ class CharacterSelectorVisualContractTest {
     }
 
     @Test
-    fun `character sort menu keeps rounded corners without elevation shadow`() {
-        val source =
-            repositoryFile(
-                "apps/android/src/main/java/com/kiyori/feature/chat/components/CharacterSelectorPanel.kt",
-            ).readText()
-        val sortMenu =
-            source
-                .substringAfter("expanded = sortMenuExpanded")
-                .substringBefore("DropdownMenuItem(")
-
-        assertTrue(sortMenu.contains("shape = KiyoriUiShapes.control"))
-        assertEquals(RoundedCornerShape(14.dp), KiyoriUiShapes.control)
-        assertTrue(sortMenu.contains("containerColor = MaterialTheme.colorScheme.surface"))
-        assertTrue(sortMenu.contains("tonalElevation = 0.dp"))
-        assertTrue(sortMenu.contains("shadowElevation = 0.dp"))
-        assertTrue(sortMenu.contains("width = 0.5.dp"))
-        assertTrue(sortMenu.contains("color = MaterialTheme.colorScheme.outlineVariant"))
-        assertFalse(sortMenu.contains(".shadow("))
+    fun `character sort uses shared popup and shows selected order`() {
+        val source = repositoryFile(
+            "apps/android/src/main/java/com/kiyori/feature/chat/components/CharacterSelectorPanel.kt",
+        ).readText()
+        assertTrue(source.substringBefore("expanded = sortMenuExpanded").trimEnd().endsWith("KiyoriPopupMenu("))
+        assertEquals(RoundedCornerShape(22.dp), KiyoriUiShapes.popupMenu)
+        assertEquals(3, source.split("selected = sortOptionNameState.value ==").size - 1)
     }
 
     @Test

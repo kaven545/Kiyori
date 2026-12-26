@@ -9,9 +9,31 @@ import androidx.room.Update
 import com.ai.assistance.operit.data.model.ChatMessageLocatorPreview
 import com.ai.assistance.operit.data.model.MessageEntity
 
+data class LocatorSource(
+    val messageId: Long, val timestamp: Long, val sender: String, val body: String,
+    val size: Int, val displayMode: String, val isFavorite: Boolean,
+)
+
 /** 消息DAO接口，定义对消息表的数据访问方法 */
 @Dao
 interface MessageDao {
+    // Keep each CursorWindow row bounded. Hidden placeholders never yield their original body.
+    @Query("""
+        SELECT messageId, timestamp, sender, displayMode, isFavorite,
+            CASE WHEN sender = 'user' AND displayMode = 'HIDDEN_PLACEHOLDER' THEN ''
+                 ELSE SUBSTR(content, 1, :chunk) END AS body,
+            CASE WHEN sender = 'user' AND displayMode = 'HIDDEN_PLACEHOLDER' THEN 0
+                 ELSE LENGTH(content) END AS size
+        FROM messages WHERE chatId = :chatId AND
+            (:afterTime IS NULL OR timestamp > :afterTime OR (timestamp = :afterTime AND messageId > :afterId))
+        ORDER BY timestamp, messageId LIMIT 32
+    """)
+    suspend fun locatorPage(chatId: String, afterTime: Long?, afterId: Long, chunk: Int): List<LocatorSource>
+
+    @Query("""SELECT SUBSTR(content, :start, :chunk) FROM messages
+        WHERE chatId = :chatId AND messageId = :id AND NOT (sender = 'user' AND displayMode = 'HIDDEN_PLACEHOLDER')""")
+    suspend fun locatorChunk(chatId: String, id: Long, start: Int, chunk: Int): String?
+
     /** null 表示目标已不存在；0 只表示目标确实是该对话的第一条消息。 */
     @Query("""
         SELECT COALESCE((SELECT MAX(previous.timestamp) FROM messages AS previous

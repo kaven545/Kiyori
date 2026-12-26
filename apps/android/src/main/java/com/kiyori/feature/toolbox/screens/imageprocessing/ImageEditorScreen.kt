@@ -1,5 +1,7 @@
 package com.kiyori.feature.toolbox.screens.imageprocessing
 
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriPopupMenu
 import android.app.Application
 import android.content.Intent
 import android.graphics.Color as AndroidColor
@@ -1425,15 +1427,15 @@ private fun EditorTopBar(
                 IconButton(onClick = onToggleMore, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Outlined.MoreVert, stringResource(R.string.image_editor_action_more))
                 }
-                DropdownMenu(expanded = showMoreMenu, onDismissRequest = onDismissMore) {
+                KiyoriPopupMenu(expanded = showMoreMenu, onDismissRequest = onDismissMore) {
                     if (doc != null) {
-                        DropdownMenuItem(text = { Text("立即保存草稿") }, enabled = !busy, onClick = onSaveDraft, leadingIcon = { Icon(Icons.Outlined.Save, null) })
-                        DropdownMenuItem(text = { Text(if (compareSplit) "关闭分屏对比" else "开启分屏对比") }, onClick = onToggleSplitCompare, leadingIcon = { Icon(Icons.Outlined.Compare, null) })
-                        DropdownMenuItem(text = { Text("返回图片编辑首页") }, enabled = !busy, onClick = onReturnToHub, leadingIcon = { Icon(Icons.Outlined.Home, null) })
+                        KiyoriMenuItem(text = { Text("立即保存草稿") }, enabled = !busy, onClick = onSaveDraft, leadingIcon = { Icon(Icons.Outlined.Save, null) })
+                        KiyoriMenuItem(text = { Text(if (compareSplit) "关闭分屏对比" else "开启分屏对比") }, onClick = onToggleSplitCompare, leadingIcon = { Icon(Icons.Outlined.Compare, null) })
+                        KiyoriMenuItem(text = { Text("返回图片编辑首页") }, enabled = !busy, onClick = onReturnToHub, leadingIcon = { Icon(Icons.Outlined.Home, null) })
                     }
-                    DropdownMenuItem(text = { Text("从文件选择器导入 (SAF)") }, enabled = !busy, onClick = onOpenSafPicker, leadingIcon = { Icon(Icons.Outlined.FolderOpen, null) })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.image_editor_hub_new_canvas)) }, enabled = !busy, onClick = onNewCanvas, leadingIcon = { Icon(Icons.Outlined.AddBox, null) })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.image_editor_hub_batch)) }, enabled = !busy, onClick = onOpenBatch, leadingIcon = { Icon(Icons.Outlined.Collections, null) })
+                    KiyoriMenuItem(text = { Text("从文件选择器导入 (SAF)") }, enabled = !busy, onClick = onOpenSafPicker, leadingIcon = { Icon(Icons.Outlined.FolderOpen, null) })
+                    KiyoriMenuItem(text = { Text(stringResource(R.string.image_editor_hub_new_canvas)) }, enabled = !busy, onClick = onNewCanvas, leadingIcon = { Icon(Icons.Outlined.AddBox, null) })
+                    KiyoriMenuItem(text = { Text(stringResource(R.string.image_editor_hub_batch)) }, enabled = !busy, onClick = onOpenBatch, leadingIcon = { Icon(Icons.Outlined.Collections, null) })
                 }
             }
         },

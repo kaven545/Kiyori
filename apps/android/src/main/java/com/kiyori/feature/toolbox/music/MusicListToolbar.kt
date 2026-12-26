@@ -1,5 +1,7 @@
 package com.kiyori.feature.toolbox.music
 
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriPopupMenu
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -37,9 +39,9 @@ internal fun MusicListToolbar(
             Spacer(Modifier.weight(1f))
             Box {
                 TextButton(onClick = { sorting = true }) { Text(order.label); Icon(Icons.Filled.ArrowDropDown, null) }
-                DropdownMenu(sorting, onDismissRequest = { sorting = false }) {
-                    MusicListOrder.entries.forEach { value -> DropdownMenuItem(text = { Text(value.label) },
-                        trailingIcon = if (order == value) { { Icon(Icons.Filled.Check, null) } } else null,
+                KiyoriPopupMenu(sorting, onDismissRequest = { sorting = false }) {
+                    MusicListOrder.entries.forEach { value -> KiyoriMenuItem(text = { Text(value.label) },
+                        selected = order == value,
                         onClick = { sorting = false; onOrder(value) }) }
                 }
             }

@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -125,8 +124,8 @@ import kotlinx.coroutines.launch
 /**
  * 顶栏第二行数据统计圆环左侧的「子智能体实时胶囊」。
  * - 关闭且无历史子智能体时：零占位；
- * - 模式开启但未派发：32dp 柔和语义图标按钮；
- * - 存在子智能体时：32dp 紧凑计数胶囊，运行中/待审批/排队中附带节能脉冲点；
+ * - 模式开启但未派发：与输入框共用圆形描边按钮；
+ * - 存在子智能体时：紧凑计数胶囊，运行中/待审批/排队中附带节能脉冲点；
  * - 点击打开标准 0.64f 谱系底部抽屉。
  */
 @Composable
@@ -177,34 +176,19 @@ fun SubagentHeaderCapsule(
         val useSemanticColor = resolvedAppearance?.config?.topBarIconTintMode == com.kiyori.design.theme.KiyoriTopBarIconTintMode.SEMANTIC_COLOR
         val idleColors = resolveKiyoriIconColors(KiyoriIconRole.BACKUP, MaterialTheme.colorScheme)
         val idleInk = if (useSemanticColor) idleColors.icon else com.kiyori.design.theme.kiyoriTopBarIconSecondary()
-        com.kiyori.ui.components.KiyoriActionTooltip(description) {
-            Surface(
-                onClick = { drawerOpen = true },
-                modifier = modifier
-                    .requiredSize(KIYORI_SECONDARY_BAR_CONTENT_HEIGHT_DP.dp)
-                    .semantics {
-                        contentDescription = description
-                        role = Role.Button
-                    },
-                shape = KiyoriUiShapes.control,
-                color = Color.Transparent,
-                tonalElevation = 0.dp,
-                shadowElevation = 0.dp,
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = KiyoriSubagentIcons.SubagentSquad,
-                        contentDescription = null,
-                        tint = idleInk,
-                        modifier = Modifier.size(19.dp),
-                    )
-                }
-            }
-        }
+        ChatHeaderAction(
+            icon = KiyoriSubagentIcons.SubagentSquad,
+            description = description,
+            tint = idleInk,
+            onClick = { drawerOpen = true },
+            modifier = modifier,
+            active = drawerOpen,
+        )
     } else {
         Surface(
             onClick = { drawerOpen = true },
             modifier = modifier
+                .padding(start = 3.dp)
                 .height(KIYORI_SECONDARY_BAR_CONTENT_HEIGHT_DP.dp)
                 .semantics {
                     contentDescription = description
@@ -217,7 +201,7 @@ fun SubagentHeaderCapsule(
             } else null,
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 8.dp),
+                modifier = Modifier.padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {

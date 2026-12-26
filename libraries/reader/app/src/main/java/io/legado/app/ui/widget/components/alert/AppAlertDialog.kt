@@ -97,11 +97,12 @@ fun AppAlertDialog(
         )
     } else {
         if (show) {
+            val mist = io.legado.app.ui.theme.rememberReaderMistTokens()
             AlertDialog(
                 onDismissRequest = onDismissRequest,
                 modifier = modifier,
                 shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
-                containerColor = LegadoTheme.colorScheme.surfaceContainerHigh,
+                containerColor = mist?.sheetFill ?: LegadoTheme.colorScheme.surfaceContainerHigh,
                 iconContentColor = LegadoTheme.colorScheme.primary,
                 titleContentColor = LegadoTheme.colorScheme.onSurface,
                 textContentColor = LegadoTheme.colorScheme.onSurfaceVariant,

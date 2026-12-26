@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.Density
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriToolboxTheme
 import com.kiyori.feature.toolbox.screens.apppermissions.AppPermissionFilters
+import com.kiyori.feature.toolbox.screens.apppermissions.AppScope
 import java.time.Duration
 import org.junit.Assert.*
 import org.junit.Test
@@ -62,18 +63,19 @@ class KiyoriCompactTextFieldTest {
             } finally { bitmap.recycle() }
         }
     }
-    @Test fun permissionSearchKeepsTheSystemToggleToItsRightAtLargeFonts() {
+    @Test fun permissionSearchKeepsAllScopesAccessibleAtLargeFonts() {
         for (font in listOf(1f, 2f)) {
-            var checked = false
-            render(font) { AppPermissionFilters("", {}, checked, { checked = it }) }.use { rendered ->
+            var selected = AppScope.USER
+            render(font) { AppPermissionFilters("", {}, selected, { selected = it }) }.use { rendered ->
                 val query = rendered.node("permission-query")
-                val system = rendered.node("permission-system")
-                assertTrue("搜索必须保留可编辑宽度", query.boundsInRoot.width >= 100f)
-                assertTrue("筛选必须位于输入框右侧", system.boundsInRoot.left >= query.boundsInRoot.right)
-                assertEquals(Role.Checkbox, system.config[SemanticsProperties.Role])
-                assertTrue(system.config[SemanticsActions.OnClick].action!!.invoke())
-                assertTrue(checked)
-                if (font == 1f) assertTrue("默认字号紧凑高度", system.boundsInRoot.height <= 52f)
+                val scopes = rendered.nodes().filter { it.config.getOrNull(SemanticsProperties.Role) == Role.RadioButton }
+                assertEquals(3, scopes.size)
+                assertTrue(scopes[1].boundsInRoot.top >= query.boundsInRoot.bottom)
+                assertTrue(scopes[1].config[SemanticsActions.OnClick].action!!.invoke())
+                assertEquals(AppScope.SYSTEM, selected)
+                assertTrue(selected.includes(true) && !selected.includes(false))
+                assertTrue(scopes[2].config[SemanticsActions.OnClick].action!!.invoke())
+                assertTrue(selected.includes(true) && selected.includes(false))
                 rendered.nodes().forEach { node ->
                     val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
                     node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)

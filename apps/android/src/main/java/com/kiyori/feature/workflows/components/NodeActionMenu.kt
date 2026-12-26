@@ -1,5 +1,7 @@
 package com.kiyori.feature.workflows.components
 
+import com.kiyori.ui.components.KiyoriModalDialog
+import com.kiyori.ui.components.kiyoriModalDialogSurface
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -41,14 +43,12 @@ fun NodeActionMenuDialog(
     onDelete: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
+    KiyoriModalDialog(onDismissRequest = onDismiss) {
+        Box(
             modifier = Modifier
+                .widthIn(max = 360.dp)
                 .fillMaxWidth()
-                .padding(16.dp),
-            color = kiyoriSurfaceColors().popup,
-            shadowElevation = KiyoriSurfaceTokens.popupElevation,
-            shape = KiyoriUiShapes.dialog,
+                .kiyoriModalDialogSurface(shape = KiyoriUiShapes.dialog),
         ) {
             Column(
                 modifier = Modifier

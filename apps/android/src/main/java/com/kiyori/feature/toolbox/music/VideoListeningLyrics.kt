@@ -1,5 +1,7 @@
 package com.kiyori.feature.toolbox.music
 
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriPopupMenu
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -25,11 +27,11 @@ internal fun VideoListeningLyrics(state: PlayerSessionState, session: PlayerSess
             TextButton(onClick = { tracks = true }, enabled = owns && state.subtitleTracks.isNotEmpty()) {
                 Text("视频字幕 · ${state.subtitleTracks.firstOrNull { it.id == state.selectedSubtitleTrackId }?.title ?: "未开启"}", style = MaterialTheme.typography.bodySmall)
             }
-            DropdownMenu(tracks, { tracks = false }) {
-                state.subtitleTracks.forEach { track -> DropdownMenuItem(text = { Text(track.title) }, onClick = {
+            KiyoriPopupMenu(tracks, { tracks = false }) {
+                state.subtitleTracks.forEach { track -> KiyoriMenuItem(text = { Text(track.title) }, onClick = {
                     session.setSubtitleTrack(track.id); tracks = false
                 }) }
-                DropdownMenuItem(text = { Text("关闭字幕") }, onClick = { session.setSubtitleTrack(null); tracks = false })
+                KiyoriMenuItem(text = { Text("关闭字幕") }, onClick = { session.setSubtitleTrack(null); tracks = false })
             }
         }
         Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), contentAlignment = Alignment.Center) {

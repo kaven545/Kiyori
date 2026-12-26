@@ -1,5 +1,7 @@
 package com.kiyori.feature.chat.webview.workspace.editor
 
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriPopupMenu
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
@@ -50,9 +52,6 @@ import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Tag
 import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -375,10 +374,9 @@ fun KiyoriCodeEditorStudio(
                                 ) {
                                     Icon(Icons.Outlined.Edit, "编辑菜单", modifier = Modifier.size(19.dp))
                                 }
-                                DropdownMenu(
+                                KiyoriPopupMenu(
                                     expanded = showEditMenu,
                                     onDismissRequest = { showEditMenu = false },
-                                    shape = KiyoriUiShapes.card,
                                 ) {
                                     EditorMenuAction("复制行", Icons.Outlined.ContentCopy) {
                                         showEditMenu = false
@@ -458,10 +456,9 @@ fun KiyoriCodeEditorStudio(
                             ) {
                                 Icon(Icons.Outlined.MoreVert, "更多选项", modifier = Modifier.size(19.dp))
                             }
-                            DropdownMenu(
+                            KiyoriPopupMenu(
                                 expanded = showOverflowMenu,
                                 onDismissRequest = { showOverflowMenu = false },
-                                shape = KiyoriUiShapes.card,
                             ) {
                                 EditorMenuAction("搜索与替换", Icons.Outlined.FindReplace) {
                                     showOverflowMenu = false
@@ -901,9 +898,9 @@ private fun EditorMenuAction(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    DropdownMenuItem(
-        text = { Text(label, style = MaterialTheme.typography.bodyMedium) },
-        leadingIcon = { Icon(icon, null, modifier = Modifier.size(18.dp)) },
+    KiyoriMenuItem(
+        text = { Text(label) },
+        leadingIcon = { Icon(icon, null, modifier = Modifier.size(20.dp)) },
         enabled = enabled,
         onClick = onClick,
     )
@@ -916,16 +913,10 @@ private fun EditorMenuToggle(
     checked: Boolean,
     onToggle: () -> Unit,
 ) {
-    DropdownMenuItem(
-        text = { Text(label, style = MaterialTheme.typography.bodyMedium) },
-        leadingIcon = { Icon(icon, null, modifier = Modifier.size(18.dp)) },
-        trailingIcon = {
-            Checkbox(
-                checked = checked,
-                onCheckedChange = null,
-                modifier = Modifier.size(20.dp),
-            )
-        },
+    KiyoriMenuItem(
+        text = { Text(label) },
+        leadingIcon = { Icon(icon, null, modifier = Modifier.size(20.dp)) },
+        checked = checked,
         onClick = onToggle,
     )
 }

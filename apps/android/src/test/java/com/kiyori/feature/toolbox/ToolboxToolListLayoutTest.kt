@@ -689,7 +689,7 @@ class ToolboxToolListLayoutTest {
                         timestamp = 1L, sender = "user", previewContent = "A message to locate",
                         contentLength = 19, displayMode = "NORMAL", isFavorite = false,
                     ),
-                    isFavorite = false, isCurrent = false, maxMessageLength = 30, searchQuery = "",
+                    isFavorite = false, isCurrent = false, searchQuery = "",
                     onToggleFavorite = { favorite = true }, onClick = { opened = true },
                 )
             }.use { rendered ->

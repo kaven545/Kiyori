@@ -175,6 +175,7 @@ internal fun KiyoriCollapsingSettingsPage(
     listState: LazyListState = rememberLazyListState(),
     snackbarHostState: SnackbarHostState? = null,
     bottomContentPadding: Dp = 0.dp,
+    actionMenu: (@Composable (Dp) -> Unit)? = null,
     content: LazyListScope.() -> Unit,
 ) {
     KiyoriSettingsTheme {
@@ -188,6 +189,7 @@ internal fun KiyoriCollapsingSettingsPage(
             headerAction = headerAction,
             headerActionWidth = headerActionWidth,
             bottomContentPadding = bottomContentPadding,
+            actionMenu = actionMenu,
             modifier = modifier,
             listState = listState,
             content = content,
@@ -206,6 +208,7 @@ private fun KiyoriCollapsingSettingsPageContent(
     headerAction: (@Composable () -> Unit)?,
     headerActionWidth: Dp,
     bottomContentPadding: Dp,
+    actionMenu: (@Composable (Dp) -> Unit)?,
     modifier: Modifier,
     listState: LazyListState,
     content: LazyListScope.() -> Unit,
@@ -246,8 +249,12 @@ private fun KiyoriCollapsingSettingsPageContent(
 
     val shouldCaptureGlass = rememberShouldRenderRealtimeLiquidGlass()
     val headerBackdrop = if (shouldCaptureGlass) com.kiyori.design.theme.rememberKiyoriSolidLayerBackdrop() else null
+    val overlayHost = remember { com.kiyori.ui.components.KiyoriOverlayHostState() }
 
-    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+    CompositionLocalProvider(
+        LocalContentColor provides MaterialTheme.colorScheme.onSurface,
+        com.kiyori.ui.components.LocalKiyoriOverlayHost provides overlayHost,
+    ) {
         Box(modifier = modifier.fillMaxSize()) {
             // 将全屏晨雾基底与滚动列表置于同一兄弟采样层，确保顶栏返回圆钮与右上悬浮按钮
             // 无论在顶部静止还是卡片滚过时，都能实时折射真实的背景与列表内容。
@@ -256,9 +263,9 @@ private fun KiyoriCollapsingSettingsPageContent(
                     Modifier
                         .fillMaxSize()
                         // 先铺实色基底再绘全屏晨雾渐变，确保半透明软件底栏与系统导航区永不透出底层页面。
+                        .then(if (headerBackdrop != null) Modifier.layerBackdrop(headerBackdrop) else Modifier)
                         .background(MaterialTheme.colorScheme.background)
-                        .kiyoriMistBackdrop(mistColors, appearance = resolvedAppearance)
-                        .then(if (headerBackdrop != null) Modifier.layerBackdrop(headerBackdrop) else Modifier),
+                        .kiyoriMistBackdrop(mistColors, appearance = resolvedAppearance),
             ) {
                 LazyColumn(
                     state = listState,
@@ -296,6 +303,12 @@ private fun KiyoriCollapsingSettingsPageContent(
                     progress = collapseProgress,
                     veilAlpha = scrollVeilAlpha,
                     modifier = Modifier.zIndex(1f),
+                )
+                // 与标题按钮共享同一采样源，避免跨 Popup 窗口采样错位。
+                actionMenu?.invoke(statusBarHeight + KiyoriSearchGeometry.verticalPadding.dp + 48.dp)
+                com.kiyori.ui.components.KiyoriOverlayHostLayer(
+                    state = overlayHost,
+                    modifier = Modifier.zIndex(60f),
                 )
             }
             snackbarHostState?.let { host ->

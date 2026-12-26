@@ -251,17 +251,21 @@ internal fun ToolboxPage(
         }
         val shouldCaptureGlass = rememberShouldRenderRealtimeLiquidGlass()
         val headerBackdrop = if (shouldCaptureGlass) rememberKiyoriSolidLayerBackdrop() else null
+        val toolboxOverlayHost = remember { com.kiyori.ui.components.KiyoriOverlayHostState() }
         val expandedHeaderHeight = statusBarHeight + calculateKiyoriSettingsHeaderFrame(0f).contentHeightDp.dp
         val searchHeaderHeight = statusBarHeight + 64.dp
         Box(modifier.fillMaxSize()) {
-            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+            CompositionLocalProvider(
+                LocalContentColor provides MaterialTheme.colorScheme.onSurface,
+                com.kiyori.ui.components.LocalKiyoriOverlayHost provides toolboxOverlayHost,
+            ) {
             // 将全屏晨雾背景与滚动列表置于同一兄弟实底采样层，使右上角 3 图标悬浮胶囊与搜索顶栏圆钮实时折射卡片与背景。
             Box(
                 Modifier
                     .fillMaxSize()
+                    .then(if (headerBackdrop != null) Modifier.layerBackdrop(headerBackdrop) else Modifier)
                     .background(MaterialTheme.colorScheme.background)
-                    .kiyoriMistBackdrop(mistColors)
-                    .then(if (headerBackdrop != null) Modifier.layerBackdrop(headerBackdrop) else Modifier),
+                    .kiyoriMistBackdrop(mistColors),
             ) {
                 // Shell 决定全屏呈现；搜索与 AI 来源不占用底栏留白。
                 Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(
@@ -607,6 +611,10 @@ internal fun ToolboxPage(
                         }
                     }
                 }
+                com.kiyori.ui.components.KiyoriOverlayHostLayer(
+                    state = toolboxOverlayHost,
+                    modifier = Modifier.fillMaxSize(),
+                )
             }
             }
         }

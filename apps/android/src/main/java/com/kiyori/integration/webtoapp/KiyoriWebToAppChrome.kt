@@ -1,5 +1,7 @@
 package com.kiyori.integration.webtoapp
 
+import com.kiyori.design.theme.kiyoriMistBackdrop
+
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -378,7 +380,7 @@ internal object KiyoriWebToAppChrome : WebToAppChrome {
         overlay: @Composable BoxScope.() -> Unit,
     ) {
         com.kiyori.design.theme.KiyoriLiquidGlassBackdropBox(
-            modifier = modifier,
+            modifier = modifier.kiyoriMistBackdrop(com.kiyori.design.theme.kiyoriMistBackdropColors()),
             content = content,
             overlay = overlay,
         )

@@ -1,5 +1,7 @@
 package com.kiyori.feature.anime
 
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriPopupMenu
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -227,21 +229,21 @@ internal fun AnimeRulesPage(
                                             MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
-                                DropdownMenu(proxyMenu, { proxyMenu = false }) {
-                                    DropdownMenuItem(
+                                KiyoriPopupMenu(proxyMenu, { proxyMenu = false }) {
+                                    KiyoriMenuItem(
                                         text = { Text("规则模式：强制走代理") },
                                         onClick = { proxyMenu = false; onSetHostProxy(host, KiyoriNetworkRuleMode.PROXY) },
-                                        trailingIcon = { if (hostRouting == AnimeHostProxyRouting.CUSTOM_PROXY) Icon(Icons.Outlined.Check, null) },
+                                        selected = hostRouting == AnimeHostProxyRouting.CUSTOM_PROXY,
                                     )
-                                    DropdownMenuItem(
+                                    KiyoriMenuItem(
                                         text = { Text("规则模式：强制直连") },
                                         onClick = { proxyMenu = false; onSetHostProxy(host, KiyoriNetworkRuleMode.DIRECT) },
-                                        trailingIcon = { if (hostRouting == AnimeHostProxyRouting.CUSTOM_DIRECT) Icon(Icons.Outlined.Check, null) },
+                                        selected = hostRouting == AnimeHostProxyRouting.CUSTOM_DIRECT,
                                     )
-                                    DropdownMenuItem(
+                                    KiyoriMenuItem(
                                         text = { Text("规则模式：跟随订阅规则") },
                                         onClick = { proxyMenu = false; onSetHostProxy(host, null) },
-                                        trailingIcon = { if (hostRouting == AnimeHostProxyRouting.SUBSCRIPTION_RULE) Icon(Icons.Outlined.Check, null) },
+                                        selected = hostRouting == AnimeHostProxyRouting.SUBSCRIPTION_RULE,
                                     )
                                 }
                             }

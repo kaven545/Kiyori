@@ -14,8 +14,6 @@ import com.kiyori.feature.files.models.fileManagerFileKind
 import com.kiyori.platform.util.AppLogger
 import java.text.SimpleDateFormat
 import java.util.*
-import kotlin.math.log10
-import kotlin.math.pow
 import kotlinx.serialization.json.Json
 
 /** 图标与语义色使用同一个文件类别，避免相同扩展名出现不同分类。 */
@@ -69,12 +67,11 @@ fun getFileType(context: Context, fileName: String): String {
 
 /** 格式化文件大小 */
 fun formatFileSize(size: Long): String {
-    if (size <= 0) return "0.00B"
-
-    val units = arrayOf("B", "K", "M", "G", "T", "P", "E")
-    val digitGroups = (log10(size.toDouble()) / log10(1024.0)).toInt().coerceIn(0, units.lastIndex)
-
-    return String.format(java.util.Locale.US, "%.2f%s", size / 1024.0.pow(digitGroups.toDouble()), units[digitGroups])
+    if (size < 1024) return "${size.coerceAtLeast(0)} B"
+    val units = arrayOf("B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB")
+    val group = (63 - java.lang.Long.numberOfLeadingZeros(size)) / 10
+    val value = size.toDouble() / (1L shl (group * 10))
+    return String.format(Locale.US, if (value < 10) "%.2f %s" else "%.1f %s", value, units[group])
 }
 
 /** 格式化日期 */

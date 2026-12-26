@@ -1,5 +1,7 @@
 package com.kiyori.feature.knowledge.screens
 
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriPopupMenu
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -53,8 +55,6 @@ import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -203,33 +203,33 @@ internal fun MemoryDetailInspectorContent(
                 IconButton(onClick = { menu = true }, enabled = !isSaving) {
                     Icon(Icons.Outlined.MoreVert, stringResource(R.string.library_more))
                 }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(
+                KiyoriPopupMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    KiyoriMenuItem(
                         text = { Text(stringResource(R.string.library_reinforce_action)) },
                         leadingIcon = { Icon(Icons.Outlined.Bolt, null) },
                         onClick = { menu = false; onReinforce() },
                     )
-                    DropdownMenuItem(
+                    KiyoriMenuItem(
                         text = { Text(stringResource(R.string.library_links_add)) },
                         leadingIcon = { Icon(Icons.Outlined.AddLink, null) },
                         onClick = { menu = false; onAddLink() },
                     )
-                    DropdownMenuItem(
+                    KiyoriMenuItem(
                         text = { Text(stringResource(R.string.library_move_to_folder)) },
                         leadingIcon = { Icon(Icons.AutoMirrored.Outlined.DriveFileMove, null) },
                         onClick = { menu = false; onMoveFolder() },
                     )
-                    DropdownMenuItem(
+                    KiyoriMenuItem(
                         text = { Text(stringResource(R.string.library_copy_uuid)) },
                         leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) },
                         onClick = { menu = false; copyToClipboard("UUID", memory.uuid) },
                     )
-                    DropdownMenuItem(
+                    KiyoriMenuItem(
                         text = { Text(stringResource(if (memory.archived) R.string.library_restore else R.string.library_archive)) },
                         leadingIcon = { Icon(if (memory.archived) Icons.Outlined.Unarchive else Icons.Outlined.Archive, null) },
                         onClick = { menu = false; onArchive() },
                     )
-                    DropdownMenuItem(
+                    KiyoriMenuItem(
                         text = { Text(stringResource(R.string.memory_delete), color = MaterialTheme.colorScheme.error) },
                         leadingIcon = { Icon(Icons.Outlined.Delete, null, tint = MaterialTheme.colorScheme.error) },
                         onClick = { menu = false; confirmDelete = true },

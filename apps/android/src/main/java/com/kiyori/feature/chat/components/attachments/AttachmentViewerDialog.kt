@@ -1,5 +1,7 @@
 package com.kiyori.feature.chat.components.attachments
 
+import com.kiyori.ui.components.KiyoriModalDialog
+import com.kiyori.ui.components.kiyoriModalDialogSurface
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -193,15 +195,12 @@ fun AttachmentViewerDialog(
         }
     }
 
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
+    KiyoriModalDialog(onDismissRequest = onDismiss) {
+        Box(
             modifier = Modifier
-                .safeDrawingPadding()
                 .fillMaxWidth()
-                .compactDialogHeightWhenShort(dialogMetrics, defaultMaxHeight = 520.dp),
-            shape = KiyoriUiShapes.dialog,
-            color = surfaceColors.popup,
-            tonalElevation = 4.dp
+                .compactDialogHeightWhenShort(dialogMetrics, defaultMaxHeight = 520.dp)
+                .kiyoriModalDialogSurface(shape = KiyoriUiShapes.dialog),
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Row(

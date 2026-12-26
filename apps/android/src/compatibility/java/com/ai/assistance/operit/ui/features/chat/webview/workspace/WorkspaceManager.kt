@@ -1240,7 +1240,7 @@ fun WorkspaceManager(
         
         // 解绑确认对话框
         if (isVisible && showUnbindConfirmDialog) {
-            AlertDialog(
+            com.kiyori.ui.components.KiyoriAlertDialog(
                 onDismissRequest = { if (!isUnbinding) showUnbindConfirmDialog = false },
                 title = { Text(observableResources.getString(R.string.unbind_workspace_title)) },
                 text = { Column {
@@ -1276,7 +1276,7 @@ fun WorkspaceManager(
         }
 
         if (isVisible && showRenameWorkspaceDialog) {
-            AlertDialog(
+            com.kiyori.ui.components.KiyoriAlertDialog(
                 onDismissRequest = {
                     if (!isRenamingWorkspace) {
                         showRenameWorkspaceDialog = false
@@ -1363,7 +1363,7 @@ fun WorkspaceManager(
         if (isVisible && fileToClosePath != null) {
             val file = editorState.openFiles.find { it.path == fileToClosePath }
             if (file != null) {
-                AlertDialog(
+                com.kiyori.ui.components.KiyoriAlertDialog(
                     onDismissRequest = { if (file.path !in editorState.savingFiles) fileToClosePath = null },
                     title = { Text(observableResources.getString(R.string.save_changes_question)) },
                     text = { Text(observableResources.getString(R.string.file_modified_save_prompt, file.name)) },
@@ -1418,7 +1418,7 @@ fun WorkspaceManager(
             )
         }
         if (isVisible && editorState.isRestoring) {
-            AlertDialog(
+            com.kiyori.ui.components.KiyoriAlertDialog(
                 onDismissRequest = {},
                 title = { Text(observableResources.getString(R.string.workspace_restoring)) },
                 text = { LinearProgressIndicator(modifier = Modifier.fillMaxWidth()) },
@@ -1651,23 +1651,23 @@ fun ExpandableFabMenu(
                 Icon(if (isExpanded) Icons.Outlined.Close else Icons.Outlined.MoreVert,
                     contentDescription = stringResource(if (isExpanded) R.string.workspace_close_menu else R.string.workspace_open_menu))
             }
-            DropdownMenu(expanded = isExpanded, onDismissRequest = onToggle,
+            com.kiyori.ui.components.KiyoriPopupMenu(expanded = isExpanded, onDismissRequest = onToggle,
                 modifier = Modifier.widthIn(min = 200.dp, max = 280.dp).heightIn(max = menuMaxHeight)) {
-                DropdownMenuItem(text = { Text(stringResource(R.string.undo)) },
-                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.Undo, null) }, enabled = canUndo, onClick = { onToggle(); onUndoClick() })
-                DropdownMenuItem(text = { Text(stringResource(R.string.redo)) },
-                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.Redo, null) }, enabled = canRedo, onClick = { onToggle(); onRedoClick() })
-                if (canFormat) DropdownMenuItem(text = { Text(stringResource(R.string.format_code)) },
-                    leadingIcon = { Icon(Icons.Default.AutoFixHigh, null) }, onClick = { onToggle(); onFormatClick() })
+                com.kiyori.ui.components.KiyoriMenuItem(text = { Text(stringResource(R.string.undo)) },
+                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.Undo, null, Modifier.size(20.dp)) }, enabled = canUndo, onClick = { onToggle(); onUndoClick() })
+                com.kiyori.ui.components.KiyoriMenuItem(text = { Text(stringResource(R.string.redo)) },
+                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.Redo, null, Modifier.size(20.dp)) }, enabled = canRedo, onClick = { onToggle(); onRedoClick() })
+                if (canFormat) com.kiyori.ui.components.KiyoriMenuItem(text = { Text(stringResource(R.string.format_code)) },
+                    leadingIcon = { Icon(Icons.Default.AutoFixHigh, null, Modifier.size(20.dp)) }, onClick = { onToggle(); onFormatClick() })
                 HorizontalDivider()
-                DropdownMenuItem(text = { Text(stringResource(R.string.files)) },
+                com.kiyori.ui.components.KiyoriMenuItem(text = { Text(stringResource(R.string.files)) },
                     leadingIcon = { KiyoriFolderIcon(Icons.Default.Folder, null) }, onClick = { onToggle(); onFileManagerClick() })
-                if (exportEnabled) DropdownMenuItem(text = { Text(stringResource(R.string.export)) },
-                    leadingIcon = { Icon(Icons.Default.Upload, null) }, onClick = { onToggle(); onExportClick() })
-                if (renameEnabled) DropdownMenuItem(text = { Text(stringResource(R.string.workspace_rename_action)) },
-                    leadingIcon = { Icon(Icons.Outlined.Edit, null) }, onClick = { onToggle(); onRenameWorkspaceClick() })
-                DropdownMenuItem(text = { Text(stringResource(R.string.unbind)) },
-                    leadingIcon = { Icon(Icons.Default.LinkOff, null) }, onClick = { onToggle(); onUnbindClick() })
+                if (exportEnabled) com.kiyori.ui.components.KiyoriMenuItem(text = { Text(stringResource(R.string.export)) },
+                    leadingIcon = { Icon(Icons.Default.Upload, null, Modifier.size(20.dp)) }, onClick = { onToggle(); onExportClick() })
+                if (renameEnabled) com.kiyori.ui.components.KiyoriMenuItem(text = { Text(stringResource(R.string.workspace_rename_action)) },
+                    leadingIcon = { Icon(Icons.Outlined.Edit, null, Modifier.size(20.dp)) }, onClick = { onToggle(); onRenameWorkspaceClick() })
+                com.kiyori.ui.components.KiyoriMenuItem(text = { Text(stringResource(R.string.unbind)) },
+                    leadingIcon = { Icon(Icons.Default.LinkOff, null, Modifier.size(20.dp)) }, destructive = true, onClick = { onToggle(); onUnbindClick() })
             }
         }
     }

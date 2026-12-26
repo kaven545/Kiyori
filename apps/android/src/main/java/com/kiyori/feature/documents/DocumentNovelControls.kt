@@ -1,5 +1,7 @@
 package com.kiyori.feature.documents
 
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriPopupMenu
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -197,18 +199,18 @@ internal fun DocumentNovelDirectory(workspace: DocumentWorkspace, sections: List
             }
             Box {
                 DocumentIconButton("更多目录操作", Icons.Outlined.MoreVert) { menuExpanded = true }
-                DropdownMenu(menuExpanded, { menuExpanded = false }) {
-                    DropdownMenuItem(text = { Text("定位当前章节") }, onClick = {
+                KiyoriPopupMenu(menuExpanded, { menuExpanded = false }) {
+                    KiyoriMenuItem(text = { Text("定位当前章节") }, onClick = {
                         menuExpanded = false; tab = 0; query = ""; searchExpanded = false
                         locateRequest++
                     })
-                    DropdownMenuItem(text = { Text(if (reverseOrder) "正序目录" else "倒序目录") }, onClick = {
+                    KiyoriMenuItem(text = { Text(if (reverseOrder) "正序目录" else "倒序目录") }, onClick = {
                         menuExpanded = false; reverseOrder = !reverseOrder
                     })
-                    DropdownMenuItem(text = { Text("筛选目录") }, onClick = {
+                    KiyoriMenuItem(text = { Text("筛选目录") }, onClick = {
                         menuExpanded = false; tab = 0; query = ""; searchExpanded = true
                     })
-                    DropdownMenuItem(text = { Text("添加当前位置书签") }, onClick = {
+                    KiyoriMenuItem(text = { Text("添加当前位置书签") }, onClick = {
                         menuExpanded = false; workspace.addBookmark(); tab = 1; query = ""; searchExpanded = false
                     })
                 }

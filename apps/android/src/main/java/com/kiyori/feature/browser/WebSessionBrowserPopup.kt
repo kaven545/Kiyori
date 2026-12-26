@@ -1,5 +1,7 @@
 package com.kiyori.feature.browser
 
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.kiyoriModalDialogSurface
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -9,7 +11,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -40,8 +40,6 @@ import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriSurfaceColors
 
-internal val WebSessionBrowserPopupShape = KiyoriUiShapes.control
-internal val WebSessionBrowserPopupElevation = KiyoriSurfaceTokens.popupElevation
 internal val WebSessionBrowserPopupItemHeight = 48.dp
 
 @Composable
@@ -83,36 +81,21 @@ internal fun WebSessionBrowserDialogSurface(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val identity = tone.resolveColors()
-    // 弹窗的输入焦点、确认按钮与入口同色；这是局部投影，不读取或持久化第二份主题偏好。
-    MaterialTheme(
-        colorScheme = MaterialTheme.colorScheme.copy(
-            primary = identity.content,
-            onPrimary = if (identity.content.luminance() > 0.179f) Color.Black else Color.White,
-            primaryContainer = identity.container,
-            onPrimaryContainer = identity.content,
-        ),
+    val mist = com.kiyori.design.theme.kiyoriMistBackdropColors()
+    // 语义色仅保留在左上角图标徽章，不再覆写全局 MaterialTheme.colorScheme，
+    // 确保输入框焦点、单选圈与确认按钮始终跟随用户的全局主题色。
+    Column(
+        modifier = modifier.kiyoriModalDialogSurface(shape = KiyoriUiShapes.dialog),
     ) {
-        Surface(
-            modifier = modifier,
-            shape = KiyoriUiShapes.dialog,
-            color = kiyoriSurfaceColors().popup,
-            border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, kiyoriSurfaceColors().outline),
-            tonalElevation = KiyoriSurfaceTokens.flatElevation,
-            shadowElevation = KiyoriSurfaceTokens.popupElevation,
-        ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                WebSessionBrowserDialogHeader(
-                    icon = icon,
-                    tone = tone,
-                    title = title,
-                )
-                HorizontalDivider(color = kiyoriSurfaceColors().outline)
-                // 标题先占位，再给正文剩余的有界高度；子页自己的 LazyColumn/滚动区负责溢出。
-                // 不在公共宿主强加 verticalScroll，避免嵌套列表收到无限高度。
-                Column(Modifier.weight(1f, fill = false)) { content() }
-            }
-        }
+        WebSessionBrowserDialogHeader(
+            icon = icon,
+            tone = tone,
+            title = title,
+        )
+        HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.rowDivider)
+        // 标题先占位，再给正文剩余的有界高度；子页自己的 LazyColumn/滚动区负责溢出。
+        // 不在公共宿主强加 verticalScroll，避免嵌套列表收到无限高度。
+        Column(Modifier.weight(1f, fill = false)) { content() }
     }
 }
 
@@ -141,12 +124,11 @@ internal fun WebSessionBrowserDropdownItem(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    DropdownMenuItem(
+    KiyoriMenuItem(
         text = { Text(title, style = MaterialTheme.typography.bodyMedium) },
         onClick = onClick,
         enabled = enabled,
         modifier = modifier.heightIn(min = WebSessionBrowserPopupItemHeight),
-        contentPadding = PaddingValues(horizontal = 14.dp),
     )
 }
 

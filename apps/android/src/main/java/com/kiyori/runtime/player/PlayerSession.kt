@@ -3331,6 +3331,9 @@ internal class PlayerSession private constructor(context: Context) {
 
         @Volatile private var instance: PlayerSession? = null
 
+        /** 只读查看进程内是否已有活跃播放器实例，不触发初始化或服务绑定。 */
+        fun peekInstance(): PlayerSession? = instance
+
         fun getInstance(context: Context): PlayerSession =
             instance ?: synchronized(this) {
                 instance

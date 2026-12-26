@@ -1,15 +1,24 @@
 package com.kiyori.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -17,32 +26,42 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AlertDialogDefaults
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.dismiss
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -50,6 +69,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriMotion
@@ -60,10 +80,11 @@ import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.ui.common.copyPlainTextToClipboard
 
 /**
- * 全应用唯一的 Material 警示弹窗骨架。参数与 Material3 `AlertDialog` 对齐，便于业务弹窗只换骨架；
- * 形状固定为 [KiyoriUiShapes.dialog]，容器默认使用浮层表面。调用方不能再传入自定义圆角，
- * 否则同一产品里会出现 4/16/20/28dp 等多种弹窗外形。按钮顺序沿用 Material：取消在左、确认在右。
+ * 全应用唯一的 C 类警示/确认/输入弹窗骨架。参数与 Material3 `AlertDialog` 对齐，便于全仓 500+ 业务弹窗零破坏自动升级；
+ * 形状固定为 [KiyoriUiShapes.dialog]（28dp），容器采用 L2 晨雾实润浮层 + 0.5dp 发丝描边 + 顶缘高光，
+ * 自动避让键盘与安全区并响应降低透明度/减弱动效。按钮顺序统一：取消在左、确认在右。
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun KiyoriAlertDialog(
     onDismissRequest: () -> Unit,
@@ -73,32 +94,125 @@ fun KiyoriAlertDialog(
     icon: @Composable (() -> Unit)? = null,
     title: @Composable (() -> Unit)? = null,
     text: @Composable (() -> Unit)? = null,
-    containerColor: Color = kiyoriSurfaceColors().popup,
+    containerColor: Color = Color.Unspecified,
     iconContentColor: Color = AlertDialogDefaults.iconContentColor,
     titleContentColor: Color = AlertDialogDefaults.titleContentColor,
     textContentColor: Color = AlertDialogDefaults.textContentColor,
     tonalElevation: Dp = 0.dp,
     properties: DialogProperties = DialogProperties(),
 ) {
-    AlertDialog(
-        onDismissRequest = onDismissRequest,
-        confirmButton = confirmButton,
-        modifier = modifier,
-        dismissButton = dismissButton,
-        icon = icon,
-        title = title,
-        text = text,
-        shape = KiyoriUiShapes.dialog,
-        containerColor = containerColor,
-        iconContentColor = iconContentColor,
-        titleContentColor = titleContentColor,
-        textContentColor = textContentColor,
-        tonalElevation = tonalElevation,
-        properties = properties,
-    )
+    val reducedMotion = rememberKiyoriReducedMotion()
+    val effectiveContainer = containerColor.takeIf { it != Color.Unspecified }
+    val dismissLatest by rememberUpdatedState(onDismissRequest)
+    Dialog(
+        onDismissRequest = { if (properties.dismissOnBackPress) dismissLatest() },
+        properties = DialogProperties(
+            dismissOnBackPress = properties.dismissOnBackPress,
+            dismissOnClickOutside = false,
+            securePolicy = properties.securePolicy,
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
+    ) {
+        KiyoriDialogOwnsScrim(enableBlurBehind = true)
+        val enterProgress = remember(reducedMotion) { Animatable(if (reducedMotion) 1f else 0f) }
+        LaunchedEffect(reducedMotion) {
+            if (!reducedMotion) {
+                enterProgress.animateTo(1f, KiyoriMotion.standardEffectsSpec(reducedMotion = false))
+            }
+        }
+        val scrimColor = kiyoriSurfaceColors().modalScrim
+        val dismissOnOutsideLatest by rememberUpdatedState(properties.dismissOnClickOutside)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawBehind { drawRect(scrimColor.copy(alpha = scrimColor.alpha * enterProgress.value)) },
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                Modifier.matchParentSize().pointerInput(Unit) {
+                    detectTapGestures { if (dismissOnOutsideLatest) dismissLatest() }
+                },
+            )
+            Column(
+                modifier = modifier
+                    .safeDrawingPadding()
+                    .imePadding()
+                    .padding(horizontal = 24.dp, vertical = 20.dp)
+                    .widthIn(min = 280.dp, max = 400.dp)
+                    .fillMaxWidth()
+                    .graphicsLayer {
+                        val progress = enterProgress.value
+                        alpha = progress
+                        val scale = 0.95f + 0.05f * progress
+                        scaleX = scale
+                        scaleY = scale
+                    }
+                    .kiyoriModalDialogSurface(
+                        shape = KiyoriUiShapes.dialog,
+                        containerColor = effectiveContainer,
+                    )
+                    .pointerInput(Unit) {}
+                    .semantics {
+                        if (properties.dismissOnBackPress) {
+                            dismiss {
+                                dismissLatest()
+                                true
+                            }
+                        }
+                    }
+                    .padding(24.dp),
+            ) {
+                if (icon != null) {
+                    Box(
+                        modifier = Modifier
+                            .padding(bottom = 12.dp)
+                            .align(Alignment.CenterHorizontally),
+                    ) {
+                        CompositionLocalProvider(LocalContentColor provides iconContentColor, content = icon)
+                    }
+                }
+                if (title != null) {
+                    Box(
+                        modifier = Modifier
+                            .padding(bottom = 12.dp)
+                            .align(if (icon != null) Alignment.CenterHorizontally else Alignment.Start)
+                            .semantics { heading() },
+                    ) {
+                        CompositionLocalProvider(LocalContentColor provides titleContentColor) {
+                            ProvideTextStyle(
+                                MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
+                                title,
+                            )
+                        }
+                    }
+                }
+                if (text != null) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .padding(bottom = 20.dp)
+                            .fillMaxWidth(),
+                    ) {
+                        CompositionLocalProvider(LocalContentColor provides textContentColor) {
+                            ProvideTextStyle(MaterialTheme.typography.bodyMedium, text)
+                        }
+                    }
+                }
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+                ) {
+                    dismissButton?.invoke()
+                    confirmButton()
+                }
+            }
+        }
+    }
 }
 
-/** 弹窗确认按钮。危险操作使用 error 色；忙碌时内嵌进度并禁用，防止重复提交。 */
+/** 弹窗确认按钮：统一 14dp 圆角胶囊层级；危险操作使用语义错误容器色；忙碌时内嵌进度并禁用。 */
 @Composable
 fun KiyoriDialogConfirmButton(
     text: String,
@@ -107,13 +221,7 @@ fun KiyoriDialogConfirmButton(
     destructive: Boolean = false,
     busy: Boolean = false,
 ) {
-    TextButton(
-        onClick = onClick,
-        enabled = enabled && !busy,
-        colors =
-            if (destructive) ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
-            else ButtonDefaults.textButtonColors(),
-    ) {
+    val content: @Composable () -> Unit = {
         if (busy) {
             CircularProgressIndicator(
                 modifier = Modifier.size(16.dp),
@@ -122,14 +230,41 @@ fun KiyoriDialogConfirmButton(
             )
             Box(Modifier.size(8.dp))
         }
-        Text(text)
+        Text(text, fontWeight = FontWeight.Medium)
+    }
+    if (destructive) {
+        FilledTonalButton(
+            onClick = onClick,
+            enabled = enabled && !busy,
+            shape = KiyoriUiShapes.control,
+            modifier = Modifier.heightIn(min = 44.dp),
+            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+            colors = ButtonDefaults.filledTonalButtonColors(
+                containerColor = MaterialTheme.colorScheme.errorContainer,
+                contentColor = MaterialTheme.colorScheme.error,
+            ),
+        ) { content() }
+    } else {
+        Button(
+            onClick = onClick,
+            enabled = enabled && !busy,
+            shape = KiyoriUiShapes.control,
+            modifier = Modifier.heightIn(min = 44.dp),
+            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+        ) { content() }
     }
 }
 
-/** 弹窗取消按钮；通用任务弹窗忙碌时禁用，中止任务需由业务提供显式操作。 */
+/** 弹窗取消按钮；统一柔和文字层级，通用任务弹窗忙碌时禁用。 */
 @Composable
 fun KiyoriDialogDismissButton(text: String, onClick: () -> Unit, enabled: Boolean = true) {
-    TextButton(onClick = onClick, enabled = enabled) { Text(text) }
+    TextButton(
+        onClick = onClick,
+        enabled = enabled,
+        shape = KiyoriUiShapes.control,
+        modifier = Modifier.heightIn(min = 44.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+    ) { Text(text) }
 }
 
 /**

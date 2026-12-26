@@ -258,9 +258,8 @@ fun ChatScreenHeader(
                             .fillMaxWidth()
                             .background(Color.Transparent)
                             // 对齐 dsh-Go 悬浮玻璃顶栏：无整条实底色带，靠悬浮胶囊与滚动顶缘羽化表达层级。
-                            .padding(horizontal = 16.dp, vertical = KIYORI_SECONDARY_BAR_VERTICAL_PADDING_DP.dp),
+                            .padding(horizontal = 8.dp, vertical = KIYORI_SECONDARY_BAR_VERTICAL_PADDING_DP.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         ChatHeader(
                 showChatHistorySelector = showChatHistorySelector,

@@ -1,5 +1,9 @@
 package com.kiyori.feature.browser
 
+import com.kiyori.ui.components.KiyoriPopupMenu
+import com.kiyori.ui.components.KiyoriSheetBackHandler
+import com.kiyori.ui.components.KiyoriSegmentedPill
+import androidx.compose.runtime.key
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -41,7 +45,6 @@ import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -49,7 +52,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -208,46 +210,27 @@ internal fun WebSessionUserscriptSheet(
         val installedIds = state.installedScripts.mapTo(hashSetOf(), UserscriptListItem::id)
         selectedScriptIds = selectedScriptIds.intersect(installedIds)
     }
-    LaunchedEffect(initialTab, initialSearchQuery) {
-        selectedTab = initialTab
-        searchQuery = initialSearchQuery
-        selectedScriptIds = emptySet()
-    }
-    LaunchedEffect(state.pendingInstall) {
-        if (state.pendingInstall != null) {
-            selectedTab = WebSessionUserscriptWorkbenchTab.UPDATES
+    // 从详情返回时沿用已保存的页签、检索词和滚动位置，避免初始化覆盖恢复值。
+    fun navigateBack() {
+        when {
+            selectedScriptIds.isNotEmpty() -> selectedScriptIds = emptySet()
+            searchQuery.isNotEmpty() -> searchQuery = ""
+            else -> onNavigateBack()
         }
     }
-
-    val mist = kiyoriMistBackdropColors()
+    KiyoriSheetBackHandler(selectedScriptIds.isNotEmpty() || searchQuery.isNotEmpty(), ::navigateBack)
     Box(
         modifier =
             modifier
-                .fillMaxSize()
-                .background(mist.sheetFallbackFill),
+                .fillMaxSize(),
     ) {
     Column(
         modifier = Modifier.fillMaxSize(),
     ) {
         if (selectedScriptIds.isEmpty()) {
-            WebSessionDrawerHeader(
+            BrowserExtensionBar(
                 title = stringResource(R.string.web_session_userscript_manager_title),
-                leadingIcon = Icons.Filled.Extension,
-                tone = WebSessionBrowserMenuTone.PLUGINS,
-                countText =
-                    pluralStringResource(
-                        R.plurals.web_session_plugins_script_count,
-                        state.installedScripts.size,
-                        state.installedScripts.size,
-                    ),
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack, modifier = Modifier.size(48.dp)) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.back),
-                        )
-                    }
-                },
+                onBack = ::navigateBack,
                 actions = {
                     BrowserPluginAddMenu(
                         onOpenNewUserscript = onOpenNewEditor,
@@ -262,13 +245,9 @@ internal fun WebSessionUserscriptSheet(
                                 contentDescription = stringResource(R.string.more),
                             )
                         }
-                        DropdownMenu(
+                        KiyoriPopupMenu(
                             expanded = settingsMenuExpanded,
                             onDismissRequest = { settingsMenuExpanded = false },
-                            shape = WebSessionBrowserPopupShape,
-                            containerColor = mist.sheetFallbackFill,
-                            border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.sheetHairline),
-                            shadowElevation = WebSessionBrowserPopupElevation,
                         ) {
                             WebSessionBrowserDropdownItem(
                                 title =
@@ -307,6 +286,21 @@ internal fun WebSessionUserscriptSheet(
             )
         }
 
+        KiyoriSegmentedPill(
+            segments = listOf(
+                WebSessionUserscriptWorkbenchTab.CURRENT_PAGE to stringResource(R.string.web_session_plugins_tab_current_page),
+                WebSessionUserscriptWorkbenchTab.INSTALLED to stringResource(R.string.web_session_plugins_tab_installed),
+                WebSessionUserscriptWorkbenchTab.UPDATES to stringResource(R.string.web_session_userscript_tab_updates),
+                WebSessionUserscriptWorkbenchTab.LOGS to stringResource(R.string.web_session_userscript_logs),
+            ),
+            selected = selectedTab,
+            enabled = true,
+            onSelect = { tab ->
+                selectedTab = tab
+                selectedScriptIds = emptySet()
+            },
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+        )
         WebSessionSearchField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
@@ -316,47 +310,23 @@ internal fun WebSessionUserscriptSheet(
             modifier = Modifier.padding(horizontal = 14.dp),
         )
 
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 14.dp, vertical = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            WebSessionUserscriptWorkbenchTab.entries.forEach { tab ->
-                KiyoriCapsuleChip(
-                    label =
-                        when (tab) {
-                            WebSessionUserscriptWorkbenchTab.CURRENT_PAGE ->
-                                "${stringResource(R.string.web_session_plugins_tab_current_page)} ${currentPageEntries.size}"
-                            WebSessionUserscriptWorkbenchTab.INSTALLED ->
-                                "${stringResource(R.string.web_session_plugins_tab_installed)} ${state.installedScripts.size}"
-                            WebSessionUserscriptWorkbenchTab.UPDATES ->
-                                "${stringResource(R.string.web_session_userscript_tab_updates)} ${state.updateCandidates.size}"
-                            WebSessionUserscriptWorkbenchTab.LOGS ->
-                                "${stringResource(R.string.web_session_userscript_logs)} ${state.recentLogs.size}"
-                        },
-                    selected = selectedTab == tab,
-                    compact = true,
-                    onClick = {
-                        selectedTab = tab
-                        selectedScriptIds = emptySet()
-                    },
-                )
+        val scrollState = key(selectedTab) { rememberScrollState() }
+        LaunchedEffect(state.pendingInstall) {
+            if (state.pendingInstall != null) {
+                selectedScriptIds = emptySet()
+                if (selectedTab == WebSessionUserscriptWorkbenchTab.UPDATES) {
+                    scrollState.scrollTo(0)
+                } else {
+                    selectedTab = WebSessionUserscriptWorkbenchTab.UPDATES
+                }
             }
         }
-        HorizontalDivider(
-            thickness = KiyoriSurfaceTokens.outlineWidth,
-            color = mist.rowDivider,
-        )
-
         Column(
             modifier =
                 Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(scrollState)
                     .animateContentSize(animationSpec = KiyoriMotion.standardEffectsSpec(reducedMotion))
                     .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -438,41 +408,55 @@ internal fun WebSessionUserscriptSheet(
                             tone = WebSessionBrowserMenuTone.PLUGINS,
                         )
                     } else {
+                        val enabledCount = visibleScripts.count { it.enabled }
+                        WebSessionSectionLabel(
+                            text = "已启用 " + enabledCount + " / " + visibleScripts.size,
+                            tone = WebSessionBrowserMenuTone.PLUGINS,
+                        )
                         visibleScripts.forEach { script ->
-                            UserscriptInstalledRow(
-                                script = script,
-                                status = state.currentPageStatuses[script.id],
-                                currentPageUrl = state.currentPageUrl,
-                                runtimeAllowed = state.userScriptsAllowed,
-                                runtimeSupported = state.supportState.isSupported,
-                                runtimeUnsupportedReason = state.supportState.reason,
-                                selected = script.id in selectedScriptIds,
-                                selectionMode = selectedScriptIds.isNotEmpty(),
-                                checkingUpdate = script.id in state.checkingUpdateIds,
-                                onClick = {
-                                    if (selectedScriptIds.isEmpty()) {
-                                        onOpenScriptDetail(script.id)
-                                    } else {
+                            key(script.id) {
+                                UserscriptInstalledRow(
+                                    script = script,
+                                    status = state.currentPageStatuses[script.id],
+                                    currentPageUrl = state.currentPageUrl,
+                                    runtimeAllowed = state.userScriptsAllowed,
+                                    runtimeSupported = state.supportState.isSupported,
+                                    runtimeUnsupportedReason = state.supportState.reason,
+                                    selected = script.id in selectedScriptIds,
+                                    selectionMode = selectedScriptIds.isNotEmpty(),
+                                    checkingUpdate = script.id in state.checkingUpdateIds,
+                                    onClick = {
+                                        if (selectedScriptIds.isEmpty()) {
+                                            onOpenScriptDetail(script.id)
+                                        } else {
+                                            selectedScriptIds =
+                                                toggleSelectedId(selectedScriptIds, script.id)
+                                        }
+                                    },
+                                    onLongClick = {
                                         selectedScriptIds =
                                             toggleSelectedId(selectedScriptIds, script.id)
-                                    }
-                                },
-                                onLongClick = {
-                                    selectedScriptIds =
-                                        toggleSelectedId(selectedScriptIds, script.id)
-                                },
-                                onSetEnabled = { enabled ->
-                                    onSetScriptEnabled(script.id, enabled)
-                                },
-                                onEdit = { onOpenExistingEditor(script.id) },
-                                onCheckUpdate = { onCheckUpdate(script.id) },
-                                onDelete = { pendingSingleDeleteId = script.id },
-                            )
+                                    },
+                                    onSetEnabled = { enabled ->
+                                        onSetScriptEnabled(script.id, enabled)
+                                    },
+                                    onEdit = { onOpenExistingEditor(script.id) },
+                                    onCheckUpdate = { onCheckUpdate(script.id) },
+                                    onDelete = { pendingSingleDeleteId = script.id },
+                                )
+                            }
                         }
                     }
                 }
 
                 WebSessionUserscriptWorkbenchTab.UPDATES -> {
+                    state.pendingInstall?.let { preview ->
+                        UserscriptPendingInstallCard(
+                            preview = preview,
+                            onConfirmInstall = onConfirmInstall,
+                            onCancelInstall = onCancelInstall,
+                        )
+                    }
                     UserscriptUpdateToolbar(
                         isChecking = state.isCheckingAllUpdates,
                         isApplying = state.isApplyingSafeUpdates,
@@ -483,13 +467,6 @@ internal fun WebSessionUserscriptSheet(
                         onCheckAll = onCheckAllUpdates,
                         onApplyAll = onApplyAllSafeUpdates,
                     )
-                    state.pendingInstall?.let { preview ->
-                        UserscriptPendingInstallCard(
-                            preview = preview,
-                            onConfirmInstall = onConfirmInstall,
-                            onCancelInstall = onCancelInstall,
-                        )
-                    }
                     val candidates =
                         state.updateCandidates.values.filter { candidate ->
                             val script =
@@ -879,6 +856,13 @@ private fun UserscriptInstalledRow(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                script.description?.takeIf(String::isNotBlank)?.let { summary ->
+                    Text(
+                        summary, style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 resolvedStatus.detail?.takeIf(String::isNotBlank)?.let { detail ->
                     Text(
                         text = detail,
@@ -895,7 +879,6 @@ private fun UserscriptInstalledRow(
                 }
             }
             if (!selectionMode) {
-                val mist = kiyoriMistBackdropColors()
                 KiyoriSwitch(
                     checked = script.enabled,
                     onCheckedChange = onSetEnabled,
@@ -909,13 +892,9 @@ private fun UserscriptInstalledRow(
                             contentDescription = stringResource(R.string.more),
                         )
                     }
-                    DropdownMenu(
+                    KiyoriPopupMenu(
                         expanded = menuExpanded,
                         onDismissRequest = { menuExpanded = false },
-                        shape = WebSessionBrowserPopupShape,
-                        containerColor = mist.sheetFallbackFill,
-                        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.sheetHairline),
-                        shadowElevation = WebSessionBrowserPopupElevation,
                     ) {
                         WebSessionBrowserDropdownItem(
                             title = stringResource(R.string.web_session_userscript_edit),
@@ -1137,6 +1116,8 @@ private fun UserscriptPendingInstallCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.rowDivider)
+            Text("权限与匹配范围", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             UserscriptPermissionSnapshot(preview = preview)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedButton(
@@ -1168,70 +1149,57 @@ private fun UserscriptPendingInstallCard(
 private fun UserscriptPermissionSnapshot(
     preview: UserscriptInstallPreview,
 ) {
-    val mist = kiyoriMistBackdropColors()
     val metadata = preview.metadata
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = KiyoriUiShapes.control,
-        color = mist.sunkenFill,
-        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        UserscriptPermissionLine(
+            label = stringResource(R.string.web_session_userscript_execution_world),
+            value =
+                when (preview.executionWorld) {
+                    UserscriptExecutionWorld.PAGE ->
+                        stringResource(R.string.web_session_userscript_execution_world_page)
+                    UserscriptExecutionWorld.ISOLATED ->
+                        stringResource(R.string.web_session_userscript_execution_world_isolated)
+                    null -> "-"
+                },
+        )
+        if (preview.unsafeWindowMode != UserscriptUnsafeWindowMode.NONE) {
             UserscriptPermissionLine(
-                label = stringResource(R.string.web_session_userscript_execution_world),
+                label = stringResource(R.string.web_session_userscript_page_context_access),
                 value =
-                    when (preview.executionWorld) {
-                        UserscriptExecutionWorld.PAGE ->
-                            stringResource(R.string.web_session_userscript_execution_world_page)
-                        UserscriptExecutionWorld.ISOLATED ->
-                            stringResource(R.string.web_session_userscript_execution_world_isolated)
-                        null -> "-"
+                    when (preview.unsafeWindowMode) {
+                        UserscriptUnsafeWindowMode.DIRECT_PAGE ->
+                            stringResource(R.string.web_session_userscript_page_context_direct)
+                        UserscriptUnsafeWindowMode.ISOLATED_PAGE_BRIDGE ->
+                            stringResource(R.string.web_session_userscript_page_context_bridge)
+                        UserscriptUnsafeWindowMode.NONE -> "-"
                     },
             )
-            if (preview.unsafeWindowMode != UserscriptUnsafeWindowMode.NONE) {
-                UserscriptPermissionLine(
-                    label = stringResource(R.string.web_session_userscript_page_context_access),
-                    value =
-                        when (preview.unsafeWindowMode) {
-                            UserscriptUnsafeWindowMode.DIRECT_PAGE ->
-                                stringResource(R.string.web_session_userscript_page_context_direct)
-                            UserscriptUnsafeWindowMode.ISOLATED_PAGE_BRIDGE ->
-                                stringResource(R.string.web_session_userscript_page_context_bridge)
-                            UserscriptUnsafeWindowMode.NONE -> "-"
-                        },
-                )
-            }
+        }
+        UserscriptPermissionLine(
+            label = stringResource(R.string.web_session_userscript_grants),
+            value = summarizeUserscriptValues(metadata.grants),
+        )
+        UserscriptPermissionLine(
+            label = stringResource(R.string.web_session_userscript_connects),
+            value = summarizeUserscriptValues(metadata.connects),
+        )
+        UserscriptPermissionLine(
+            label = stringResource(R.string.web_session_userscript_matches),
+            value = summarizeUserscriptValues(metadata.matches + metadata.includes),
+        )
+        if (preview.unknownGrants.isNotEmpty()) {
             UserscriptPermissionLine(
-                label = stringResource(R.string.web_session_userscript_grants),
-                value = summarizeUserscriptValues(metadata.grants),
+                label = stringResource(R.string.web_session_userscript_unknown_grants_label),
+                value = preview.unknownGrants.joinToString(),
+                error = true,
             )
+        }
+        if (preview.blockedReasons.isNotEmpty()) {
             UserscriptPermissionLine(
-                label = stringResource(R.string.web_session_userscript_connects),
-                value = summarizeUserscriptValues(metadata.connects),
+                label = stringResource(R.string.web_session_userscript_blocked_reasons_label),
+                value = preview.blockedReasons.joinToString(),
+                error = true,
             )
-            UserscriptPermissionLine(
-                label = stringResource(R.string.web_session_userscript_matches),
-                value = summarizeUserscriptValues(metadata.matches + metadata.includes),
-            )
-            if (preview.unknownGrants.isNotEmpty()) {
-                UserscriptPermissionLine(
-                    label = stringResource(R.string.web_session_userscript_unknown_grants_label),
-                    value = preview.unknownGrants.joinToString(),
-                    error = true,
-                )
-            }
-            if (preview.blockedReasons.isNotEmpty()) {
-                UserscriptPermissionLine(
-                    label = stringResource(R.string.web_session_userscript_blocked_reasons_label),
-                    value = preview.blockedReasons.joinToString(),
-                    error = true,
-                )
-            }
         }
     }
 }
@@ -1263,29 +1231,12 @@ private fun UserscriptPermissionLine(
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis,
         )
     }
 }
 
-private fun summarizeUserscriptValues(
-    values: List<String>,
-    visibleCount: Int = 3,
-): String {
-    if (values.isEmpty()) {
-        return "-"
-    }
-    val visible = values.take(visibleCount)
-    val remaining = values.size - visible.size
-    return buildString {
-        append(visible.joinToString())
-        if (remaining > 0) {
-            append(" · +")
-            append(remaining)
-        }
-    }
-}
+private fun summarizeUserscriptValues(values: List<String>): String =
+    values.joinToString().ifBlank { "-" }
 
 @Composable
 private fun UserscriptLogToolbar(

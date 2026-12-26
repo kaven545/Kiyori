@@ -48,6 +48,13 @@ class IntegrationTest(unittest.TestCase):
         self.assertIn("onDeviceInfo = { vm.setDeviceInfoVisible(true) }", main)
         canvas = sources["java/com/abrah/nightmare/canvas/CanvasScreen.kt"]
         self.assertNotIn("ViewsInfoDialog", canvas)
+        self.assertIn("CanvasViewMenu(", canvas)
+        self.assertNotIn("LockButton(", canvas)
+        self.assertIn("ViewSwitch(picked, go, hideChat)", canvas)
+        viewport = sources["java/com/abrah/nightmare/canvas/CanvasState.kt"]
+        self.assertIn("focus == null || it.id == focus", viewport)
+        self.assertIn("framePending = view == null", viewport)
+        self.assertIn("zoomLocked || panLocked", viewport)
         self.assertIn("Icons.Outlined.Memory", canvas)
         self.assertIn("Icons.Outlined.Save", canvas)
         self.assertNotIn("Icons.Outlined.Collections", canvas)
@@ -139,6 +146,10 @@ class IntegrationTest(unittest.TestCase):
             (subject.MODULE / "upstream/app/src/main/java/com/abrah/nightmare/ui/LibraryScreen.kt").read_text(encoding="utf-8")))
         zh = subject.MODULE / "upstream/app/src/main/res/values-zh/strings.xml"
         localized = adapt_values(zh, zh.read_text(encoding="utf-8"))
+        self.assertIn('name="view_nodes">快捷生成<', localized)
+        self.assertIn('name="view_graph">工作流<', localized)
+        english = zh.parent.parent / "values/strings.xml"
+        self.assertIn('name="view_graph">Graph<', adapt_values(english, english.read_text(encoding="utf-8")))
         self.assertIn('<string name="nav_flows">工作流</string>', localized)
         self.assertIn('<string name="nav_results">作品</string>', localized)
 

@@ -1,5 +1,9 @@
 package com.kiyori.feature.settings.screens
 
+import com.kiyori.ui.components.KiyoriModalDialog
+import com.kiyori.ui.components.kiyoriModalDialogSurface
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriPopupMenu
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -144,17 +148,17 @@ fun CustomEmojiManagementScreen(
                 KiyoriTopBarIconButton(onClick = { menuOpen = true }) {
                     Icon(Icons.Default.MoreVert, stringResource(R.string.more))
                 }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DropdownMenuItem(
+                KiyoriPopupMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    KiyoriMenuItem(
                         text = { Text(stringResource(R.string.create_group)) },
                         onClick = { menuOpen = false; showCreateCategoryDialog = true },
                     )
-                    DropdownMenuItem(
+                    KiyoriMenuItem(
                         text = { Text(stringResource(R.string.delete_group)) },
                         enabled = canDeleteSelectedCategory && !isLoading,
                         onClick = { menuOpen = false; deletingGroup = selectedCategory },
                     )
-                    DropdownMenuItem(
+                    KiyoriMenuItem(
                         text = { Text(stringResource(R.string.reset_to_default)) },
                         enabled = !isLoading,
                         onClick = { menuOpen = false; showResetDialog = true },
@@ -326,14 +330,12 @@ fun CustomEmojiManagementScreen(
 
     // 图片预览对话框
     showImagePreview?.let { uri ->
-        Dialog(onDismissRequest = { showImagePreview = null }) {
-            Surface(
+        KiyoriModalDialog(onDismissRequest = { showImagePreview = null }) {
+            Box(
                 modifier = Modifier
                     .widthIn(max = 420.dp)
-                    .fillMaxWidth(),
-                shape = KiyoriUiShapes.dialog,
-                color = kiyoriSurfaceColors().popup,
-                tonalElevation = 0.dp,
+                    .fillMaxWidth()
+                    .kiyoriModalDialogSurface(shape = KiyoriUiShapes.dialog),
             ) {
                 Column(
                     modifier = Modifier

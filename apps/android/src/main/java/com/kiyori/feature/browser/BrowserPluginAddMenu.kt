@@ -1,6 +1,6 @@
 package com.kiyori.feature.browser
 
-import androidx.compose.foundation.BorderStroke
+import com.kiyori.ui.components.KiyoriPopupMenu
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -67,13 +66,9 @@ internal fun BrowserPluginAddMenu(
                 )
             }
         }
-        DropdownMenu(
+        KiyoriPopupMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
-            shape = WebSessionBrowserPopupShape,
-            containerColor = mist.sheetFallbackFill,
-            border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.sheetHairline),
-            shadowElevation = WebSessionBrowserPopupElevation,
         ) {
             WebSessionBrowserDropdownItem(
                 title = stringResource(R.string.web_session_userscript_new),

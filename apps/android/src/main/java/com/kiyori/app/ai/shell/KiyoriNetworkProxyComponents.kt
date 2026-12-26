@@ -1,5 +1,7 @@
 package com.kiyori.app.ai.shell
 
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriPopupMenu
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -22,8 +24,6 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -176,7 +176,6 @@ internal fun NetworkProxySubscriptionRow(
     onDelete: () -> Unit,
 ) {
     val colors = LocalKiyoriSettingsColors.current
-    val mistColors = kiyoriMistBackdropColors()
     val activeColors = KiyoriSemanticTone.GREEN.resolveColors()
     val usage = subscription.usage
     val usedBytes =
@@ -247,29 +246,27 @@ internal fun NetworkProxySubscriptionRow(
             IconButton(enabled = enabled, onClick = onOpenMenu, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Outlined.MoreVert, contentDescription = "管理 ${subscription.displayName}", tint = colors.mutedIcon)
             }
-            DropdownMenu(
+            KiyoriPopupMenu(
                 expanded = menuExpanded,
                 onDismissRequest = onDismissMenu,
-                shape = KiyoriUiShapes.card,
-                containerColor = mistColors.sheetFill,
             ) {
-                DropdownMenuItem(
+                KiyoriMenuItem(
                     text = { Text("更新订阅") },
                     leadingIcon = { Icon(Icons.Outlined.Refresh, contentDescription = null) },
                     onClick = onUpdate,
                 )
-                DropdownMenuItem(
+                KiyoriMenuItem(
                     text = { Text("编辑") },
                     leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null) },
                     onClick = onEdit,
                 )
-                DropdownMenuItem(
+                KiyoriMenuItem(
                     text = { Text("创建副本") },
                     leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
                     onClick = onCopy,
                 )
                 HorizontalDivider()
-                DropdownMenuItem(
+                KiyoriMenuItem(
                     text = { Text("删除", color = MaterialTheme.colorScheme.error) },
                     leadingIcon = { Icon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
                     onClick = onDelete,

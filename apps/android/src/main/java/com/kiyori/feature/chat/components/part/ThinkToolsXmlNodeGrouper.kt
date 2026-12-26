@@ -153,8 +153,9 @@ internal class ThinkToolsXmlNodeGrouper(
             }
             val stableKey = if (startsWithThink) "think-tools-$i" else "tools-only-$i"
             val provisional = !forceExpandGroups && (streaming || stableKey in session.interacted)
+            val searchPair = calls == 1 && toolNodes == 2 && GenericWebSearchEvidenceParser.isSupportedTool(first?.name)
             if (toolNodes > 0 && (provisional || toolCollapseMode == ToolCollapseMode.FULL ||
-                    hostedSearch || calls >= 2)) {
+                    hostedSearch || searchPair || calls >= 2)) {
                 out.add(MarkdownGroupedItem.Group(i, end - 1, stableKey))
                 i = end
             } else {
@@ -258,7 +259,8 @@ internal class ThinkToolsXmlNodeGrouper(
             label = "executionTraceVisibility",
         )
         var manual by remember(session, storeKey) { mutableStateOf(TraceGroupExpansionStore.get(storeKey)) }
-        val expanded = traceExpanded(streaming, manual)
+        val needsReview = timeline != null && (timeline.failures.isNotEmpty() || timeline.pendingCount > 0)
+        val expanded = traceExpanded(streaming || needsReview, manual)
         val stableHost = LocalChatTraceDrawerHost.current
         val hostChatId = LocalXmlRenderHostContext.current?.chatId
         if (stableHost != null) {
@@ -270,35 +272,59 @@ internal class ThinkToolsXmlNodeGrouper(
             manual = value
             TraceGroupExpansionStore.put(storeKey, value)
         }
-        ExecutionTracePanel(
-            timeline = timeline,
-            expanded = expanded,
-            modifier = modifier.padding(top = 2.dp, bottom = 6.dp).graphicsLayer { alpha = fade.value },
-            onToggle = { setExpanded(!expanded) },
-            onDetails = if (dialogsEnabled) {
-                {
-                    // Pin a provisional single-tool group while inspecting it, without writing an
-                    // explicit expand/collapse override that would block automatic end-of-turn collapse.
-                    session.interacted.add(group.stableKey)
-                    if (stableHost != null) {
-                        stableHost.openTrace(
-                            TraceDrawerOpenRequest(
-                                chatId = hostChatId,
-                                groupKey = storeKey,
-                                timeline = timeline,
-                                renderStep = renderStep,
-                            ),
-                        )
-                    } else {
-                        session.reader.value = TraceReader(
+        val openDetails: (() -> Unit)? = if (dialogsEnabled) {
+            {
+                // Pin a provisional single-tool group while inspecting it, without writing an
+                // explicit expand/collapse override that would block automatic end-of-turn collapse.
+                session.interacted.add(group.stableKey)
+                if (stableHost != null) {
+                    stableHost.openTrace(
+                        TraceDrawerOpenRequest(
+                            chatId = hostChatId,
                             groupKey = storeKey,
-                            initialIndex = timeline?.entries?.lastIndex ?: 0,
-                            pendingInitialJump = timeline == null,
-                        )
-                    }
+                            timeline = timeline,
+                            renderStep = renderStep,
+                        ),
+                    )
+                } else {
+                    session.reader.value = TraceReader(
+                        groupKey = storeKey,
+                        initialIndex = timeline?.entries?.lastIndex ?: 0,
+                        pendingInitialJump = timeline == null,
+                    )
                 }
-            } else null,
-        )
+            }
+        } else null
+        // 只合并已配对、可解析的单次搜索。异常、未完成及手动展开仍走时间线。
+        val step = timeline?.entries?.singleOrNull() as? ExecutionTraceEntry.PairedToolStep
+        val evidence = if (!streaming && manual == null && toolCollapseMode != ToolCollapseMode.FULL &&
+            step != null && !step.isOrphanResult && step.indicator() == ToolStepStatus.SUCCESS &&
+            GenericWebSearchEvidenceParser.isSupportedTool(step.rawToolName)
+        ) {
+            remember(step.rawToolName, step.resultContent) {
+                GenericWebSearchEvidenceParser.parse(step.rawToolName, step.resultContent.orEmpty())
+            }
+        } else null
+        val panelModifier = modifier.padding(top = 2.dp, bottom = 6.dp).graphicsLayer { alpha = fade.value }
+        if (evidence != null) {
+            Column(panelModifier) {
+                GenericWebSearchToolResultDisplay(evidence, storeKey, onDetails = openDetails)
+                if (start == 0 && end == nodes.size) {
+                    androidx.compose.material3.Text("暂无回答正文",
+                        style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                        color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        } else {
+            ExecutionTracePanel(
+                timeline = timeline,
+                expanded = expanded,
+                traceOnly = !streaming && start == 0 && end == nodes.size,
+                modifier = panelModifier,
+                onToggle = { setExpanded(!expanded) },
+                onDetails = openDetails,
+            )
+        }
         if (reader != null && dialogsEnabled) {
             TraceTimelineDrawer(
                 reader = reader,

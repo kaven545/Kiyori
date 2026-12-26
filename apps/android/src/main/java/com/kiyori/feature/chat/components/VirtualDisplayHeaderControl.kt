@@ -40,7 +40,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -145,8 +144,7 @@ import kotlinx.coroutines.launch
 
 /**
  * AI 对话顶栏第二行「子智能体」图标左侧的「AI 控屏」统一风格入口：
- * - 与「历史」「悬浮窗」「子智能体」严格对齐：32dp 高度 + `KiyoriUiShapes.control` + 18dp 统一细线矢量图标；
- * - 常态完全透明无底色无边框（清透克制），采用专属 `KiyoriSubagentIcons.ScreenControl` 图标；
+ * - 常态与输入框共用圆形描边按钮，采用专属 `KiyoriSubagentIcons.ScreenControl` 图标；
  * - 活跃小窗或主屏接管运行中时，平滑亮起统一的 `KiyoriUiShapes.control` 柔和语义色胶囊与呼吸点。
  */
 @Composable
@@ -183,6 +181,7 @@ fun VirtualDisplayHeaderCapsule(
             Surface(
                 onClick = { drawerOpen = true },
                 modifier = modifier
+                    .padding(start = 3.dp)
                     .height(barHeight)
                     .semantics {
                         contentDescription = desc
@@ -194,7 +193,7 @@ fun VirtualDisplayHeaderCapsule(
                 shadowElevation = 0.dp,
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 8.dp),
+                    modifier = Modifier.padding(horizontal = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
@@ -229,6 +228,7 @@ fun VirtualDisplayHeaderCapsule(
             Surface(
                 onClick = { drawerOpen = true },
                 modifier = modifier
+                    .padding(start = 3.dp)
                     .height(barHeight)
                     .semantics {
                         contentDescription = desc
@@ -240,7 +240,7 @@ fun VirtualDisplayHeaderCapsule(
                 shadowElevation = 0.dp,
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 8.dp),
+                    modifier = Modifier.padding(horizontal = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
@@ -271,30 +271,14 @@ fun VirtualDisplayHeaderCapsule(
             val useSemanticColor = resolvedAppearance?.config?.topBarIconTintMode == com.kiyori.design.theme.KiyoriTopBarIconTintMode.SEMANTIC_COLOR
             val screenControlColors = resolveKiyoriIconColors(KiyoriIconRole.DOWNLOAD, colors)
             val idleInk = if (useSemanticColor) screenControlColors.icon else com.kiyori.design.theme.kiyoriTopBarIconSecondary()
-            com.kiyori.ui.components.KiyoriActionTooltip(desc) {
-                Surface(
-                    onClick = { drawerOpen = true },
-                    modifier = modifier
-                        .requiredSize(barHeight)
-                        .semantics {
-                            contentDescription = desc
-                            role = Role.Button
-                        },
-                    shape = KiyoriUiShapes.control,
-                    color = Color.Transparent,
-                    tonalElevation = 0.dp,
-                    shadowElevation = 0.dp,
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = KiyoriSubagentIcons.ScreenControl,
-                            contentDescription = null,
-                            tint = if (pluginEnabled) idleInk else idleInk.copy(alpha = 0.42f),
-                            modifier = Modifier.size(19.dp),
-                        )
-                    }
-                }
-            }
+            ChatHeaderAction(
+                icon = KiyoriSubagentIcons.ScreenControl,
+                description = desc,
+                tint = if (pluginEnabled) idleInk else idleInk.copy(alpha = 0.42f),
+                onClick = { drawerOpen = true },
+                modifier = modifier,
+                active = drawerOpen,
+            )
         }
     }
 

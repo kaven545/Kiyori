@@ -101,7 +101,6 @@ import com.kiyori.platform.window.KiyoriStatusBarAppearanceOverride
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriFloatingCapsuleBottomBar
 import com.kiyori.ui.components.KiyoriDialogOwnsScrim
-import com.kiyori.ui.components.KiyoriFolderIcon
 import com.kiyori.ui.components.KiyoriStateMessage
 import com.kiyori.ui.components.rememberKiyoriFloatingBottomBarClearance
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -195,9 +194,9 @@ internal fun FileManagerCategoryScreen(manager: FileManagerViewModel, onBack: ()
         Box(
             Modifier
                 .fillMaxSize()
+                .then(if (catBgBackdrop != null) Modifier.layerBackdrop(catBgBackdrop) else Modifier)
                 .background(MaterialTheme.colorScheme.background)
-                .kiyoriMistBackdrop(mist)
-                .then(if (catBgBackdrop != null) Modifier.layerBackdrop(catBgBackdrop) else Modifier),
+                .kiyoriMistBackdrop(mist),
         )
         Scaffold(Modifier.fillMaxSize(), containerColor = androidx.compose.ui.graphics.Color.Transparent,
             contentWindowInsets = WindowInsets.safeDrawing,
@@ -565,8 +564,9 @@ internal fun CategoryCatalogItem(file: FileItem, grid: Boolean, selectionMode: B
     @Composable fun locationButton(modifier: Modifier = Modifier, corner: Boolean = false) {
         if (!selectionMode && onLocation != null) IconButton(onClick = onLocation, enabled = enabled,
             modifier = modifier.size(48.dp)) {
-            KiyoriFolderIcon(Icons.Rounded.FolderOpen, "打开${file.displayName}所在目录",
-                Modifier.then(if (corner) Modifier.offset(x = 6.dp, y = 6.dp) else Modifier).size(20.dp))
+            Icon(Icons.Rounded.FolderOpen, "打开${file.displayName}所在目录",
+                Modifier.then(if (corner) Modifier.background(mist.chromeFallbackFill, KiyoriUiShapes.small) else Modifier)
+                    .size(24.dp).padding(2.dp), tint = tokens.metaColor)
         }
     }
     Box(outerModifier) {
@@ -587,13 +587,41 @@ internal fun CategoryCatalogItem(file: FileItem, grid: Boolean, selectionMode: B
         } else Row(innerVisualModifier.padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             thumbnail(Modifier.size(56.dp).clip(MaterialTheme.shapes.small))
             Column(Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(name, color = tokens.titleColor, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                CatalogFileName(name, query, tokens.titleColor)
                 val date = remember(file.lastModified) { SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.getDefault()).format(Date(file.lastModified)) }
                 Text("$date · ${formatFileSize(file.size)}", style = MaterialTheme.typography.bodySmall, color = tokens.metaColor)
-                Text(file.name.substringBeforeLast('/', "内部存储"), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                Text(file.name.substringBeforeLast('/', "内部存储"), maxLines = 1, overflow = TextOverflow.StartEllipsis,
                     style = MaterialTheme.typography.labelSmall, color = tokens.metaColor)
             }
             locationButton()
+        }
+    }
+}
+
+/** 首行保留时间戳等前缀，次行保留扩展名。命中较远处时从匹配词开始第二行。 */
+@Composable
+private fun CatalogFileName(
+    name: androidx.compose.ui.text.AnnotatedString,
+    query: String,
+    color: androidx.compose.ui.graphics.Color,
+) {
+    val style = MaterialTheme.typography.bodyMedium
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    BoxWithConstraints(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = name.text }) {
+        val layout = measurer.measure(name, style, maxLines = 3,
+            constraints = androidx.compose.ui.unit.Constraints(maxWidth = constraints.maxWidth))
+        if (layout.lineCount <= 2) {
+            Text(name, color = color, style = style)
+        } else {
+            val end = layout.getLineEnd(0)
+            val match = name.text.indexOf(query.trim(), ignoreCase = true)
+            val split = if (match in 1 until end && match + query.trim().length > end) match else end
+            Column {
+                Text(name.subSequence(0, split), color = color, style = style, maxLines = 1)
+                val tail = if (match > split) androidx.compose.ui.text.AnnotatedString("…") +
+                    name.subSequence(match, name.length) else name.subSequence(split, name.length)
+                Text(tail, color = color, style = style, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+            }
         }
     }
 }
@@ -656,9 +684,9 @@ internal fun CategoryDestinationPicker(root: String, move: Boolean, onDismiss: (
             Box(
                 Modifier
                     .fillMaxSize()
+                    .then(if (pickerBgBackdrop != null) Modifier.layerBackdrop(pickerBgBackdrop) else Modifier)
                     .background(MaterialTheme.colorScheme.background)
-                    .kiyoriMistBackdrop(mist)
-                    .then(if (pickerBgBackdrop != null) Modifier.layerBackdrop(pickerBgBackdrop) else Modifier),
+                    .kiyoriMistBackdrop(mist),
             )
             Scaffold(
                 modifier = Modifier.fillMaxSize(),

@@ -1,5 +1,7 @@
 package com.kiyori.app.ai.shell
 
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriPopupMenu
 import android.content.Intent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -139,19 +141,19 @@ internal fun KiyoriFileHomeManager(group: String, entries: List<KiyoriFileHomeEn
                     } }, enabled = !dragging, modifier = Modifier.semantics { contentDescription = "在首页显示${entry.title}" })
                     Box {
                         IconButton({ menu = true }, enabled = !dragging) { Icon(Icons.Outlined.MoreVert, "${entry.title}的更多操作", Modifier.size(20.dp)) }
-                        DropdownMenu(menu, { menu = false }) {
-                            DropdownMenuItem(text = { Text("向前移动") }, leadingIcon = { Icon(Icons.Outlined.ArrowUpward, null) },
+                        KiyoriPopupMenu(menu, { menu = false }) {
+                            KiyoriMenuItem(text = { Text("向前移动") }, leadingIcon = { Icon(Icons.Outlined.ArrowUpward, null) },
                                 enabled = index > 0, onClick = {
                                     menu = false
                                     preferences.update { it.withHomeLayout(group) { value -> value.move(ids, entry.id, -1) } }
                                 })
-                            DropdownMenuItem(text = { Text("向后移动") }, leadingIcon = { Icon(Icons.Outlined.ArrowDownward, null) },
+                            KiyoriMenuItem(text = { Text("向后移动") }, leadingIcon = { Icon(Icons.Outlined.ArrowDownward, null) },
                                 enabled = index < ordered.lastIndex, onClick = {
                                     menu = false
                                     preferences.update { it.withHomeLayout(group) { value -> value.move(ids, entry.id, 1) } }
                                 })
                             if (entry.shortcut?.application != true) {
-                                DropdownMenuItem(
+                                KiyoriMenuItem(
                                     text = { Text("设置图标颜色") },
                                     leadingIcon = { Icon(Icons.Outlined.Palette, null) },
                                     onClick = {
@@ -162,9 +164,9 @@ internal fun KiyoriFileHomeManager(group: String, entries: List<KiyoriFileHomeEn
                             }
                             settings.homeShortcuts.firstOrNull { group == "quick" && it.id == entry.id }?.let { custom ->
                                 HorizontalDivider()
-                                DropdownMenuItem(text = { Text("编辑") }, leadingIcon = { Icon(Icons.Outlined.Edit, null) },
+                                KiyoriMenuItem(text = { Text("编辑") }, leadingIcon = { Icon(Icons.Outlined.Edit, null) },
                                     onClick = { menu = false; editing = custom })
-                                DropdownMenuItem(text = { Text("移除快捷入口", color = MaterialTheme.colorScheme.error) },
+                                KiyoriMenuItem(text = { Text("移除快捷入口", color = MaterialTheme.colorScheme.error) },
                                     leadingIcon = { Icon(Icons.Outlined.DeleteOutline, null, tint = MaterialTheme.colorScheme.error) },
                                     onClick = { menu = false; removing = custom })
                             }

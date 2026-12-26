@@ -851,20 +851,23 @@ fun FileBrowser(
                                 )
                             }
 
-                            DropdownMenu(
+                            com.kiyori.ui.components.KiyoriPopupMenu(
                                     expanded = showSortMenu,
                                     onDismissRequest = { showSortMenu = false }
                             ) {
-                                DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.file_manager_sort_name) + "${if (sortMode == 0) " ✓" else ""}") },
+                                com.kiyori.ui.components.KiyoriMenuItem(
+                                        text = { Text(stringResource(R.string.file_manager_sort_name)) },
+                                        selected = sortMode == 0,
                                         onClick = { sortMode = 0; showSortMenu = false }
                                 )
-                                DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.file_manager_sort_size) + "${if (sortMode == 1) " ✓" else ""}") },
+                                com.kiyori.ui.components.KiyoriMenuItem(
+                                        text = { Text(stringResource(R.string.file_manager_sort_size)) },
+                                        selected = sortMode == 1,
                                         onClick = { sortMode = 1; showSortMenu = false }
                                 )
-                                DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.file_manager_sort_by_modified) + "${if (sortMode == 2) " ✓" else ""}") },
+                                com.kiyori.ui.components.KiyoriMenuItem(
+                                        text = { Text(stringResource(R.string.file_manager_sort_by_modified)) },
+                                        selected = sortMode == 2,
                                         onClick = { sortMode = 2; showSortMenu = false }
                                 )
                             }
@@ -974,12 +977,13 @@ fun FileBrowser(
                                     },
                                     onLongPress = { if (!isManageMode && !isLoading) menuExpanded = true }
                                 )
-                                DropdownMenu(
+                                com.kiyori.ui.components.KiyoriPopupMenu(
                                     expanded = menuExpanded,
                                     onDismissRequest = { menuExpanded = false }
                                 ) {
-                                    DropdownMenuItem(
+                                    com.kiyori.ui.components.KiyoriMenuItem(
                                         text = { Text(stringResource(R.string.repo_bookmark_delete)) },
+                                        destructive = true,
                                         onClick = {
                                             menuExpanded = false
                                             bookmarkToRemove = bookmark

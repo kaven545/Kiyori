@@ -2,6 +2,8 @@
 
 package com.kiyori.feature.settings.sections
 
+import com.kiyori.ui.components.KiyoriExposedDropdownMenu
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -821,12 +823,12 @@ private fun AddCustomParameterDialog(
                             .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                             .fillMaxWidth()
                     )
-                    ExposedDropdownMenu(
+                    KiyoriExposedDropdownMenu(
                         expanded = valueTypeExpanded,
                         onDismissRequest = { valueTypeExpanded = false }
                     ) {
                         ParameterValueType.values().forEach { type ->
-                            DropdownMenuItem(
+                            com.kiyori.ui.components.KiyoriMenuItem(
                                 text = { Text(type.toDisplayString()) },
                                 onClick = {
                                     valueType = type
@@ -959,12 +961,12 @@ private fun AddCustomParameterDialog(
                             .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                             .fillMaxWidth()
                     )
-                    ExposedDropdownMenu(
+                    KiyoriExposedDropdownMenu(
                         expanded = categoryExpanded,
                         onDismissRequest = { categoryExpanded = false }
                     ) {
                         ParameterCategory.values().forEach { cat ->
-                            DropdownMenuItem(
+                            com.kiyori.ui.components.KiyoriMenuItem(
                                 text = { Text(cat.toDisplayString()) },
                                 onClick = {
                                     category = cat

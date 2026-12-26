@@ -7,6 +7,23 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CodeScannerTest {
+    @Test fun recentScansAreUniqueAndBoundedToTheCurrentSession() {
+        val session = ScannerSession()
+        val history = session.recent
+        repeat(24) { session.record(CodeScannerResult(it.toString(), "QR_CODE")) }
+        session.record(CodeScannerResult("9", "QR_CODE"))
+        assertEquals(20, history.size)
+        assertEquals("9", history.first().text)
+        assertEquals("4", history.last().text)
+        assertEquals(20, history.distinct().size)
+        assertEquals(history.first(), session.current.value)
+        session.browsing.value = true
+        session.clear()
+        assertTrue(history.isEmpty())
+        assertNull(session.current.value)
+        assertFalse(session.browsing.value)
+    }
+
     @Test fun `recognizes actual QR and rotated barcode pixels`() {
         listOf(BarcodeFormat.QR_CODE to "https://example.com/path?x=1", BarcodeFormat.CODE_128 to "123456789012").forEach { (format, text) ->
             val matrix = MultiFormatWriter().encode(text, format, 360, 240)

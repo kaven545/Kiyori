@@ -1,5 +1,7 @@
 package com.kiyori.feature.knowledge.screens.dialogs
 
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriPopupMenu
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriCompactTextField
 import com.kiyori.ui.components.KiyoriConfirmDialog
@@ -109,18 +111,18 @@ fun DiaryViewDialog(
                         IconButton(onClick = { menu = true }, enabled = !isSaving) {
                             Icon(Icons.Outlined.MoreVert, stringResource(R.string.library_more))
                         }
-                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            DropdownMenuItem(
+                        KiyoriPopupMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            KiyoriMenuItem(
                                 text = { Text(stringResource(R.string.library_diary_edit_full)) },
                                 leadingIcon = { Icon(Icons.Outlined.Edit, null) },
                                 onClick = { menu = false; onEdit() },
                             )
-                            DropdownMenuItem(
+                            KiyoriMenuItem(
                                 text = { Text(stringResource(if (memory.archived) R.string.library_restore else R.string.library_archive)) },
                                 leadingIcon = { Icon(if (memory.archived) Icons.Outlined.Unarchive else Icons.Outlined.Archive, null) },
                                 onClick = { menu = false; onArchive() },
                             )
-                            DropdownMenuItem(
+                            KiyoriMenuItem(
                                 text = { Text(stringResource(R.string.memory_delete), color = MaterialTheme.colorScheme.error) },
                                 leadingIcon = { Icon(Icons.Outlined.Delete, null, tint = MaterialTheme.colorScheme.error) },
                                 onClick = { menu = false; confirmDelete = true },

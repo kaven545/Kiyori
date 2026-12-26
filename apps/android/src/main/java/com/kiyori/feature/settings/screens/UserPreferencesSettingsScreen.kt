@@ -1,5 +1,7 @@
 package com.kiyori.feature.settings.screens
 
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriPopupMenu
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -34,8 +36,6 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -209,11 +209,11 @@ fun UserPreferencesSettingsScreen(onNavigateBack: () -> Unit) {
                             contentDescription = stringResource(R.string.more)
                         )
                     }
-                    DropdownMenu(
+                    KiyoriPopupMenu(
                         expanded = showMoreMenu,
                         onDismissRequest = { showMoreMenu = false }
                     ) {
-                        DropdownMenuItem(
+                        KiyoriMenuItem(
                             text = { Text(stringResource(R.string.copy_content)) },
                             leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
                             enabled = draftMarkdown.isNotBlank(),
@@ -227,7 +227,7 @@ fun UserPreferencesSettingsScreen(onNavigateBack: () -> Unit) {
                                 }
                             }
                         )
-                        DropdownMenuItem(
+                        KiyoriMenuItem(
                             text = { Text(stringResource(R.string.user_md_reset)) },
                             leadingIcon = { Icon(Icons.Outlined.Restore, contentDescription = null) },
                             onClick = {
@@ -236,7 +236,7 @@ fun UserPreferencesSettingsScreen(onNavigateBack: () -> Unit) {
                             }
                         )
                         archiveMarkdown?.let { archive ->
-                            DropdownMenuItem(
+                            KiyoriMenuItem(
                                 text = { Text(stringResource(R.string.user_md_legacy_archive)) },
                                 leadingIcon = { Icon(Icons.Outlined.Archive, contentDescription = null) },
                                 onClick = {

@@ -1,5 +1,7 @@
 package com.kiyori.feature.bilibili
 
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriPopupMenu
 import android.content.ClipData
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -118,16 +120,14 @@ internal fun BiliVideoCard(item: BiliItem, onOpen: () -> Unit) {
                         tint = if (copied) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                DropdownMenu(
+                KiyoriPopupMenu(
                     expanded = menu,
                     onDismissRequest = { menu = false },
-                    shape = KiyoriUiShapes.card,
-                    containerColor = mist.sheetFallbackFill,
                 ) {
-                    DropdownMenuItem(text = { Text(if (item.folderId > 0) "打开收藏夹" else "播放或下载") },
+                    KiyoriMenuItem(text = { Text(if (item.folderId > 0) "打开收藏夹" else "播放或下载") },
                         leadingIcon = { Icon(Icons.Outlined.PlayCircle, null, tint = kiyoriIconColor(Icons.Outlined.PlayCircle)) },
                         onClick = { menu = false; onOpen() })
-                    if (item.target.isNotBlank()) DropdownMenuItem(text = { Text("复制链接") },
+                    if (item.target.isNotBlank()) KiyoriMenuItem(text = { Text("复制链接") },
                         leadingIcon = { Icon(Icons.Outlined.ContentCopy, null, tint = kiyoriIconColor(Icons.Outlined.ContentCopy)) },
                         onClick = {
                             val link = if (item.target.startsWith("ep") || item.target.startsWith("ss"))

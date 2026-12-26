@@ -1,5 +1,7 @@
 package com.kiyori.feature.browser
 
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriPopupMenu
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -14,7 +16,6 @@ import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Translate
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -474,36 +475,15 @@ internal fun <T> TranslationChoice(label: String, selected: T, choices: Map<T, S
                     )
                 }
             }
-            DropdownMenu(
+            KiyoriPopupMenu(
                 expanded = expanded,
                 onDismissRequest = { expanded = false },
-                shape = WebSessionBrowserPopupShape,
-                containerColor = mist.sheetFallbackFill,
-                border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.sheetHairline),
-                shadowElevation = WebSessionBrowserPopupElevation,
             ) {
                 choices.forEach { (value, title) ->
                     val isSelected = value == selected
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = title,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                            )
-                        },
-                        trailingIcon = if (isSelected) {
-                            {
-                                Icon(
-                                    imageVector = Icons.Rounded.Check,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                    tint = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                        } else null,
-                        modifier = Modifier.heightIn(min = 48.dp),
+                    KiyoriMenuItem(
+                        text = { Text(title) },
+                        selected = isSelected,
                         onClick = { expanded = false; onSelect(value) },
                     )
                 }

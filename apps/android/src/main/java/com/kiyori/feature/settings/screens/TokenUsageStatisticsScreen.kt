@@ -1,5 +1,7 @@
 package com.kiyori.feature.settings.screens
 
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriPopupMenu
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -583,11 +585,11 @@ fun TokenUsageStatisticsScreen(
                             contentDescription = stringResource(R.string.more),
                         )
                     }
-                    DropdownMenu(
+                    KiyoriPopupMenu(
                         expanded = showHeaderMenu,
                         onDismissRequest = { showHeaderMenu = false },
                     ) {
-                        DropdownMenuItem(
+                        KiyoriMenuItem(
                             text = {
                                 Column {
                                     Text(stringResource(id = R.string.settings_exchange_rate_title))
@@ -610,7 +612,7 @@ fun TokenUsageStatisticsScreen(
                             },
                         )
                         val canResetAll = selectedRange == UsageTimeRange.ALL
-                        DropdownMenuItem(
+                        KiyoriMenuItem(
                             text = {
                                 Text(
                                     text = stringResource(id = R.string.settings_reset_all_counts),

@@ -1,5 +1,7 @@
 package com.kiyori.feature.settings.screens
 
+import com.kiyori.ui.components.KiyoriExposedDropdownMenu
+
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -1689,11 +1691,11 @@ private fun ChatHistoryBatchSelectorCard(
                             .fillMaxWidth(),
                         colors = ExposedDropdownMenuDefaults.textFieldColors()
                     )
-                    ExposedDropdownMenu(
+                    KiyoriExposedDropdownMenu(
                         expanded = dropdownExpanded,
                         onDismissRequest = { dropdownExpanded = false }
                     ) {
-                        DropdownMenuItem(
+                        com.kiyori.ui.components.KiyoriMenuItem(
                             text = { Text(localizedResources.getString(R.string.remove_character_card_binding)) },
                             onClick = {
                                 targetIsUnbind = true
@@ -1704,14 +1706,14 @@ private fun ChatHistoryBatchSelectorCard(
                             }
                         )
                         if (characterCards.isEmpty()) {
-                            DropdownMenuItem(
+                            com.kiyori.ui.components.KiyoriMenuItem(
                                 text = { Text(localizedResources.getString(R.string.no_available_character_cards_dropdown), color = MaterialTheme.colorScheme.onSurfaceVariant) },
                                 enabled = false,
                                 onClick = {}
                             )
                         } else {
                             characterCards.forEach { card ->
-                                DropdownMenuItem(
+                                com.kiyori.ui.components.KiyoriMenuItem(
                                     text = { Text(card.name) },
                                     onClick = {
                                         selectedTargetName = card.name
@@ -1747,11 +1749,11 @@ private fun ChatHistoryBatchSelectorCard(
                             .fillMaxWidth(),
                         colors = ExposedDropdownMenuDefaults.textFieldColors()
                     )
-                    ExposedDropdownMenu(
+                    KiyoriExposedDropdownMenu(
                         expanded = groupDropdownExpanded,
                         onDismissRequest = { groupDropdownExpanded = false }
                     ) {
-                        DropdownMenuItem(
+                        com.kiyori.ui.components.KiyoriMenuItem(
                             text = { Text(localizedResources.getString(R.string.remove_character_group_binding)) },
                             onClick = {
                                 targetGroupIsUnbind = true
@@ -1762,14 +1764,14 @@ private fun ChatHistoryBatchSelectorCard(
                             }
                         )
                         if (characterGroups.isEmpty()) {
-                            DropdownMenuItem(
+                            com.kiyori.ui.components.KiyoriMenuItem(
                                 text = { Text(localizedResources.getString(R.string.no_available_character_groups_dropdown), color = MaterialTheme.colorScheme.onSurfaceVariant) },
                                 enabled = false,
                                 onClick = {}
                             )
                         } else {
                             characterGroups.forEach { group ->
-                                DropdownMenuItem(
+                                com.kiyori.ui.components.KiyoriMenuItem(
                                     text = { Text(group.name) },
                                     onClick = {
                                         selectedTargetGroupId = group.id
@@ -1973,12 +1975,12 @@ private fun ChatHistoryBatchSelectorCard(
                                 .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                                 .fillMaxWidth(),
                         )
-                        ExposedDropdownMenu(
+                        KiyoriExposedDropdownMenu(
                             expanded = expanded,
                             onDismissRequest = { expanded = false },
                         ) {
                             listOf(16, 24, 32, 48).forEach { size ->
-                                DropdownMenuItem(
+                                com.kiyori.ui.components.KiyoriMenuItem(
                                     text = {
                                         Text(
                                             localizedResources.getString(

@@ -1,5 +1,7 @@
 package com.kiyori.feature.toolbox
 
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriPopupMenu
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
@@ -326,8 +328,8 @@ internal fun ToolboxLibrary(
                         IconButton(enabled = enabled, onClick = { menu = true }) {
                             Icon(Icons.Outlined.MoreVert, stringResource(R.string.ktm_choose, tool.title))
                         }
-                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            DropdownMenuItem(
+                        KiyoriPopupMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            KiyoriMenuItem(
                                 text = { Text(stringResource(if (favorite) R.string.ktm_unpin else R.string.ktm_pin)) },
                                 onClick = {
                                     menu = false
@@ -338,7 +340,7 @@ internal fun ToolboxLibrary(
                                     }
                                 },
                             )
-                            DropdownMenuItem(
+                            KiyoriMenuItem(
                                 text = { Text(stringResource(if (shortcut) R.string.ktm_unlink else R.string.ktm_link)) },
                                 onClick = {
                                     menu = false
@@ -349,9 +351,9 @@ internal fun ToolboxLibrary(
                                     }
                                 },
                             )
-                            DropdownMenuItem(text = { Text(stringResource(R.string.ktm_color)) },
+                            KiyoriMenuItem(text = { Text(stringResource(R.string.ktm_color)) },
                                 onClick = { menu = false; colorId = tool.id })
-                            DropdownMenuItem(text = { Text(stringResource(R.string.ktm_move)) },
+                            KiyoriMenuItem(text = { Text(stringResource(R.string.ktm_move)) },
                                 onClick = { menu = false; moveId = tool.id })
                         }
                     }

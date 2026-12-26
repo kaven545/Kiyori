@@ -1,5 +1,7 @@
 package com.kiyori.feature.files.components
 
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriPopupMenu
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -32,7 +34,6 @@ import com.ai.assistance.operit.core.tools.FileSearchNameMode
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.*
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.feature.files.models.*
 import com.kiyori.feature.files.models.FileItem
 import com.kiyori.feature.files.models.FileManagerSearchForm
@@ -145,13 +146,11 @@ private fun SearchChoice(label: String, values: List<String>, onSelect: (Int) ->
         OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
             Text(label, Modifier.weight(1f)); Icon(Icons.Rounded.ExpandMore, null)
         }
-        DropdownMenu(
+        KiyoriPopupMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
-            shape = KiyoriUiShapes.card,
-            containerColor = kiyoriSurfaceColors().popup,
         ) {
-            values.forEachIndexed { index, value -> DropdownMenuItem(text = { Text(value) }, onClick = { expanded = false; onSelect(index) }) }
+            values.forEachIndexed { index, value -> KiyoriMenuItem(text = { Text(value) }, onClick = { expanded = false; onSelect(index) }) }
         }
     }
 }

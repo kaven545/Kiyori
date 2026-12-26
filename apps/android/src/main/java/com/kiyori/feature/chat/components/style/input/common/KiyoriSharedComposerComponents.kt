@@ -1,5 +1,7 @@
 package com.kiyori.feature.chat.components.style.input.common
 
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriPopupMenu
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -48,8 +50,6 @@ import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.OpenInFull
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -125,7 +125,7 @@ object KiyoriComposerMetrics {
     val MinCornerRadius: Dp = 22.dp
     val MaxCornerRadius: Dp = 26.dp
     val SurfaceHorizontalPadding: Dp = 12.dp
-    val SurfaceVerticalPadding: Dp = 8.dp
+    val SurfaceVerticalPadding: Dp = 5.dp
 }
 
 /**
@@ -222,18 +222,14 @@ fun KiyoriComposerSurface(
             isLiquidGlassSupported()
 
     val fillColor = when {
-        waterGlassEnabled || liquidGlassEnabled -> Color.Transparent
-        chatInputTransparent && !reduceTransparency -> mist.chromeFill.copy(alpha = if (isDark) 0.54f else 0.62f)
+        waterGlassEnabled || liquidGlassEnabled -> MaterialTheme.colorScheme.surface.copy(alpha = 0.38f)
+        chatInputTransparent && !reduceTransparency -> mist.chromeFill.copy(alpha = if (isDark) 0.90f else 0.94f)
         reduceTransparency -> mist.chromeFallbackFill
-        hasBackgroundImage -> mist.chromeFill
-        else -> mist.chromeFallbackFill
+        hasBackgroundImage -> mist.chromeFill.copy(alpha = 0.96f)
+        else -> mist.chromeFallbackFill.copy(alpha = 1f)
     }
 
-    val outerMargin = if (chatInputFloating) {
-        Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-    } else {
-        Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-    }
+    val outerMargin = Modifier.padding(horizontal = 12.dp, vertical = if (chatInputFloating) 6.dp else 4.dp)
 
     val glassSurfaceModifier =
         Modifier
@@ -873,17 +869,11 @@ fun KiyoriComposerSendOptionsMenu(
     onOpenFullscreen: () -> Unit,
     onClearDraft: () -> Unit,
 ) {
-    val mist = kiyoriMistBackdropColors()
-    DropdownMenu(
+    KiyoriPopupMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
-        shape = KiyoriUiShapes.control,
-        containerColor = mist.sheetFallbackFill,
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.sheetHairline),
     ) {
-        DropdownMenuItem(
+        KiyoriMenuItem(
             text = { Text(stringResource(R.string.send)) },
             leadingIcon = {
                 Icon(
@@ -897,7 +887,7 @@ fun KiyoriComposerSendOptionsMenu(
                 onSendNow()
             },
         )
-        DropdownMenuItem(
+        KiyoriMenuItem(
             text = { Text(stringResource(R.string.chat_queue_add_message)) },
             leadingIcon = {
                 Icon(
@@ -911,7 +901,7 @@ fun KiyoriComposerSendOptionsMenu(
                 onQueueMessage()
             },
         )
-        DropdownMenuItem(
+        KiyoriMenuItem(
             text = { Text(stringResource(R.string.chat_fullscreen_input)) },
             leadingIcon = {
                 Icon(
@@ -926,7 +916,7 @@ fun KiyoriComposerSendOptionsMenu(
             },
         )
         if (hasText) {
-            DropdownMenuItem(
+            KiyoriMenuItem(
                 text = { Text("清空草稿") },
                 leadingIcon = {
                     Icon(

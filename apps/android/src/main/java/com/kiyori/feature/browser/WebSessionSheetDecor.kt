@@ -614,12 +614,14 @@ internal fun WebSessionEmptyState(
     title: String,
     modifier: Modifier = Modifier,
     message: String? = null,
+    action: (@Composable () -> Unit)? = null,
     tone: KiyoriSemanticTone = KiyoriSemanticTone.BLUE,
 ) {
     WebSessionEmptyStateContent(
         title = title,
         message = message,
         modifier = modifier,
+        action = action,
         badge = {
             KiyoriSemanticIconBadge(
                 imageVector = icon,
@@ -640,11 +642,13 @@ internal fun WebSessionEmptyState(
     tone: WebSessionBrowserMenuTone,
     modifier: Modifier = Modifier,
     message: String? = null,
+    action: (@Composable () -> Unit)? = null,
 ) {
     WebSessionEmptyStateContent(
         title = title,
         message = message,
         modifier = modifier,
+        action = action,
         badge = {
             WebSessionBrowserMenuIconBadge(
                 imageVector = icon,
@@ -663,24 +667,14 @@ private fun WebSessionEmptyStateContent(
     title: String,
     message: String?,
     modifier: Modifier,
+    action: (@Composable () -> Unit)?,
     badge: @Composable () -> Unit,
 ) {
-    val mist = kiyoriMistBackdropColors()
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(KiyoriUiShapes.groupCard)
-            .kiyoriGlassCardEdge(cornerRadius = 20.dp, colors = mist),
-        shape = KiyoriUiShapes.groupCard,
-        color = mist.cardFill,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-    ) {
-        com.kiyori.ui.components.KiyoriStateMessage(
-            title = title,
-            description = message.orEmpty(),
-            badge = badge,
-        )
-    }
+    com.kiyori.ui.components.KiyoriStateMessage(
+        title = title,
+        description = message.orEmpty(),
+        modifier = modifier,
+        badge = badge,
+        action = action,
+    )
 }

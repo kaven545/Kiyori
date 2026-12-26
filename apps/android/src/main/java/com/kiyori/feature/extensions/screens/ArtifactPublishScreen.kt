@@ -1,5 +1,7 @@
 package com.kiyori.feature.extensions.screens
 
+import com.kiyori.ui.components.KiyoriExposedDropdownMenu
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -548,12 +550,12 @@ fun ArtifactPublishScreen(
                         }
                     }
                 )
-                ExposedDropdownMenu(
+                KiyoriExposedDropdownMenu(
                     expanded = selectorExpanded && !isFormLocked && isCurrentScreen,
                     onDismissRequest = { selectorExpanded = false }
                 ) {
                     filteredArtifacts.forEach { artifact ->
-                        DropdownMenuItem(
+                        com.kiyori.ui.components.KiyoriMenuItem(
                             text = {
                                 Column {
                                     Text(artifact.displayName)
@@ -668,12 +670,12 @@ fun ArtifactPublishScreen(
                                     ExposedDropdownMenuDefaults.TrailingIcon(expanded = releaseSelectorExpanded)
                                 }
                             )
-                            ExposedDropdownMenu(
+                            KiyoriExposedDropdownMenu(
                                 expanded = releaseSelectorExpanded && !isFormLocked && isCurrentScreen,
                                 onDismissRequest = { releaseSelectorExpanded = false }
                             ) {
                                 catalog.releases.forEach { release ->
-                                    DropdownMenuItem(
+                                    com.kiyori.ui.components.KiyoriMenuItem(
                                         text = {
                                             Column {
                                                 Text(release.name.orEmpty().ifBlank { release.tag_name })
@@ -713,12 +715,12 @@ fun ArtifactPublishScreen(
                                         ExposedDropdownMenuDefaults.TrailingIcon(expanded = releaseAssetSelectorExpanded)
                                     }
                                 )
-                                ExposedDropdownMenu(
+                                KiyoriExposedDropdownMenu(
                                     expanded = releaseAssetSelectorExpanded && !isFormLocked && isCurrentScreen,
                                     onDismissRequest = { releaseAssetSelectorExpanded = false }
                                 ) {
                                     release.assets.forEach { asset ->
-                                        DropdownMenuItem(
+                                        com.kiyori.ui.components.KiyoriMenuItem(
                                             text = { Text(asset.name) },
                                             onClick = {
                                                 viewModel.clearPendingMarketRegistrationRetry()
@@ -810,12 +812,12 @@ fun ArtifactPublishScreen(
                 },
                 isError = categoryId.isBlank()
             )
-            ExposedDropdownMenu(
+            KiyoriExposedDropdownMenu(
                 expanded = categoryExpanded && !isFormLocked && isCurrentScreen,
                 onDismissRequest = { categoryExpanded = false }
             ) {
                 categories.forEach { category ->
-                    DropdownMenuItem(
+                    com.kiyori.ui.components.KiyoriMenuItem(
                         text = { Text(marketCategoryLabel(category.id)) },
                         onClick = {
                             viewModel.clearPendingMarketRegistrationRetry()

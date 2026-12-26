@@ -83,11 +83,12 @@ fun RoundDropdownMenu(
     } else {
         val colorScheme = rememberOpaqueColorScheme()
         val embeddedKiyori = io.legado.app.embedded.LocalReaderDesign.current != null
-        val popupContainerColor = LegadoTheme.colorScheme.surfaceContainerHigh
+        val mist = io.legado.app.ui.theme.rememberReaderMistTokens()
+        val popupContainerColor = mist?.sheetFill ?: LegadoTheme.colorScheme.surfaceContainerHigh
         val menuBorder = if (embeddedKiyori) {
             androidx.compose.foundation.BorderStroke(
                 0.5.dp,
-                LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+                mist?.sheetHairline ?: LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
             )
         } else {
             null
@@ -97,8 +98,8 @@ fun RoundDropdownMenu(
             expanded = expanded,
             onDismissRequest = onDismissRequest,
             modifier = modifier,
-            shape = if (embeddedKiyori) androidx.compose.foundation.shape.RoundedCornerShape(14.dp) else shape,
-            shadowElevation = shadowElevation,
+            shape = if (embeddedKiyori) androidx.compose.foundation.shape.RoundedCornerShape(22.dp) else shape,
+            shadowElevation = if (embeddedKiyori) 8.dp else shadowElevation,
             containerColor = popupContainerColor,
             border = menuBorder,
         ) {
@@ -172,11 +173,12 @@ fun RoundDropdownMenuLazy(
     } else {
         val colorScheme = rememberOpaqueColorScheme()
         val embeddedKiyori = io.legado.app.embedded.LocalReaderDesign.current != null
-        val popupContainerColor = LegadoTheme.colorScheme.surfaceContainerHigh
+        val mist = io.legado.app.ui.theme.rememberReaderMistTokens()
+        val popupContainerColor = mist?.sheetFill ?: LegadoTheme.colorScheme.surfaceContainerHigh
         val menuBorder = if (embeddedKiyori) {
             androidx.compose.foundation.BorderStroke(
                 0.5.dp,
-                LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+                mist?.sheetHairline ?: LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
             )
         } else {
             null
@@ -186,8 +188,8 @@ fun RoundDropdownMenuLazy(
             expanded = expanded,
             onDismissRequest = onDismissRequest,
             modifier = modifier,
-            shape = if (embeddedKiyori) androidx.compose.foundation.shape.RoundedCornerShape(14.dp) else shape,
-            shadowElevation = shadowElevation,
+            shape = if (embeddedKiyori) androidx.compose.foundation.shape.RoundedCornerShape(22.dp) else shape,
+            shadowElevation = if (embeddedKiyori) 8.dp else shadowElevation,
             containerColor = popupContainerColor,
             border = menuBorder,
         ) {

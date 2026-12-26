@@ -198,47 +198,16 @@ internal fun SearchHistoryClearConfirmationDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    KiyoriModalDialog(onDismissRequest = onDismiss, contentAlignment = Alignment.BottomCenter) {
-        Surface(
-            modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth(),
-            shape = KiyoriUiShapes.dialog,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-        ) {
-            Column(
-                Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    stringResource(R.string.web_session_clear_search_history_confirmation),
-                    Modifier.semantics { heading() },
-                    style = MaterialTheme.typography.titleMedium,
-                    textAlign = TextAlign.Center,
-                )
-                Spacer(Modifier.height(16.dp))
-                FilledTonalButton(
-                    onClick = onConfirm,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    shape = KiyoriUiShapes.control,
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer,
-                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                    ),
-                ) {
-                    Text(stringResource(R.string.web_session_clear_search_history_confirm), textAlign = TextAlign.Center)
-                }
-                Spacer(Modifier.height(4.dp))
-                TextButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    shape = KiyoriUiShapes.control,
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
-                ) {
-                    Text(stringResource(R.string.cancel_action), textAlign = TextAlign.Center)
-                }
-            }
-        }
-    }
+    // 统一收编至标准 C 类居中危险确认弹窗，与全软件确认弹窗保持同一形态与按钮秩序。
+    KiyoriConfirmDialog(
+        title = stringResource(R.string.web_session_clear_search_history_confirmation),
+        message = "",
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+        confirmText = stringResource(R.string.web_session_clear_search_history_confirm),
+        dismissText = stringResource(R.string.cancel_action),
+        destructive = true,
+    )
 }
 
 @Composable

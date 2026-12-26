@@ -65,8 +65,8 @@ internal fun CanvasToolSummaryRow(
     val textMeasurer = rememberTextMeasurer()
     val iconPainter = rememberVectorPainter(leadingIcon)
     val chevronPainter = rememberVectorPainter(Icons.AutoMirrored.Filled.KeyboardArrowRight)
-    val surfaceFill = MaterialTheme.colorScheme.surfaceContainerLow
-    val surfaceBorder = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+    val surfaceFill = com.kiyori.design.theme.kiyoriMistBackdropColors().cardFill
+    val surfaceBorder = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.32f)
     val chevronTint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
     val titleStyle = MaterialTheme.typography.labelMedium.copy(
         color = titleColor,
@@ -94,7 +94,7 @@ internal fun CanvasToolSummaryRow(
 
     BoxWithConstraints(modifier = modifier.fillMaxWidth().then(clickableModifier)) {
         val widthPx = with(density) { maxWidth.roundToPx() }.fastCoerceAtLeast(1)
-        val outerVerticalPx = with(density) { 3.dp.roundToPx() }
+        val outerVerticalPx = with(density) { 2.dp.roundToPx() }
         val horizontalPadPx = with(density) { 10.dp.roundToPx() }
         val innerVerticalPadPx = with(density) { 7.dp.roundToPx() }
         val cornerRadiusPx = with(density) { 10.dp.toPx() }
@@ -104,7 +104,7 @@ internal fun CanvasToolSummaryRow(
         val gap1Px = with(density) { 8.dp.roundToPx().toFloat() }
         val gap2Px = with(density) { 8.dp.roundToPx().toFloat() }
         val titleMinWidthPx = with(density) { 64.dp.roundToPx() }
-        val titleMaxWidthPx = with(density) { 148.dp.roundToPx() }
+        val titleMaxWidthPx = (widthPx - with(density) { 76.dp.roundToPx() }).coerceAtLeast(1)
 
         val unconstrainedTitleLayout =
             remember(toolName, titleStyle, textMeasurer) {
@@ -147,7 +147,7 @@ internal fun CanvasToolSummaryRow(
 
         val contentHeightPx =
             max(
-                iconSizePx.toInt(),
+                with(density) { 30.dp.roundToPx() },
                 max(titleLayout.size.height, summaryLayout.size.height),
             )
         val cardHeightPx = contentHeightPx + innerVerticalPadPx * 2

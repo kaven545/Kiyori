@@ -532,6 +532,7 @@ object ToolCallPairingResolver {
         val rawLower = rawToolName.lowercase()
         return rawToolName.trim() == OpenAIHostedWebSearchContract.TOOL_NAME ||
             rawToolName.trim() == DeepSeekWebSearchContract.TOOL_NAME ||
+            GenericWebSearchEvidenceParser.isSupportedTool(rawToolName) ||
             lower.contains("weather") ||
             lower.contains("qweather") ||
             lower.contains("web_search") ||
@@ -550,6 +551,15 @@ object ToolCallPairingResolver {
         val lower = toolName.trim().lowercase()
         return when {
             lower == SmokeAssessment.TOOL -> "页面模拟检查"
+            lower == "brave_search:news_search" -> "Brave 新闻搜索"
+            lower == "brave_search:web_search" -> "Brave 网页搜索"
+            lower == "brave_search:answers" -> "Brave 问答"
+            lower == "brave_search:llm_context" -> "Brave 上下文检索"
+            lower == "tavily_search:search" -> "Tavily 搜索"
+            lower == "tavily_search:extract" -> "Tavily 内容提取"
+            lower == "serpapi_search:search" -> "SerpApi 搜索"
+            lower == "duckduckgo_search:search" -> "DuckDuckGo 搜索"
+            lower == "zhipu_search:search" -> "智谱搜索"
             lower == OpenAIHostedWebSearchContract.TOOL_NAME ||
                 lower == DeepSeekWebSearchContract.TOOL_NAME ||
                 lower.contains("web_search") ||

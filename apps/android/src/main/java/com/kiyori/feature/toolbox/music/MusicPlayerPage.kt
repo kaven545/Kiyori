@@ -129,6 +129,7 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
     var queue by remember { mutableStateOf(false) }
     var localQuery by rememberSaveable { mutableStateOf("") }
     var menuTrack by remember { mutableStateOf<MusicTrack?>(null) }
+    var menuExcerpt by remember(detail, music.queue.getOrNull(music.index)?.requestId) { mutableStateOf<(() -> Unit)?>(null) }
     var infoTrack by remember { mutableStateOf<MusicTrack?>(null) }
     var downloadTrack by remember { mutableStateOf<MusicTrack?>(null) }
     var commentsTrack by remember { mutableStateOf<MusicTrack?>(null) }
@@ -292,7 +293,7 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
                     onClose = { keyboard?.hide(); drawerOpen = false; onClose() },
                 )
             }) {
-                // 背景延伸至系统栏边缘；内容层按角色单次消费安全区，顶栏延伸进状态栏、迷你底栏延伸进导航栏。
+                // 仅背景延伸至系统栏边缘，迷你播放器浮在导航栏安全区上方。
                 Column(Modifier.fillMaxSize()
                     .then(if (settingsOpen) Modifier.clearAndSetSemantics {} else Modifier)
                     .musicSheetBackgroundSemantics(sheetController.hasActiveSheet)
@@ -321,7 +322,10 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
                                     onBack = ::back,
                                     onVideoOpened = onBack,
                                     onQueue = { queue = true },
-                                    onMenu = { menuTrack = it },
+                                    onMenu = { song, excerpt ->
+                                        menuExcerpt = excerpt
+                                        menuTrack = song
+                                    },
                                     onDownload = { downloadTrack = it },
                                     onComments = { commentsTrack = it },
                                     visible = !settingsOpen && !drawerOpen && !sheetController.hasActiveSheet,
@@ -686,7 +690,7 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
             MusicDrawerEx(
                 title = track.title,
                 subtitle = listOfNotNull(track.artist.takeIf(String::isNotBlank), track.album.takeIf(String::isNotBlank)).joinToString(" · "),
-                onDismiss = { menuTrack = null },
+                onDismiss = { menuTrack = null; menuExcerpt = null },
             ) { close, closeThen ->
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 listOf("播放" to Icons.Filled.PlayArrow, (if (workspace.favorites.any { it.key == track.key }) "取消收藏" else "收藏歌曲") to Icons.Filled.FavoriteBorder,
@@ -711,6 +715,11 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
                                     catch (failure: Exception) { error = failure.message?.takeIf { !it.contains("http") } ?: "下载失败，请重试" } }
                             }
                         }
+                    }
+                }
+                menuExcerpt?.let { excerpt ->
+                    MusicActionRow("摘录歌词", Icons.Outlined.ContentCopy, KiyoriSemanticTone.PURPLE) {
+                        closeThen { excerpt() }
                     }
                 }
                 MusicActionRow("评论", Icons.Outlined.ChatBubbleOutline, KiyoriSemanticTone.CYAN) { closeThen { commentsTrack = track } }

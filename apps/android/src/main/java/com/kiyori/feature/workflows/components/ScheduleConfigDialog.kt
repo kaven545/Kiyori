@@ -1,5 +1,7 @@
 package com.kiyori.feature.workflows.components
 
+import com.kiyori.ui.components.KiyoriExposedDropdownMenu
+
 import android.annotation.SuppressLint
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
@@ -133,12 +135,12 @@ fun ScheduleConfigDialog(
                                 .fillMaxWidth()
                                 .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                     )
-                    ExposedDropdownMenu(
+                    KiyoriExposedDropdownMenu(
                         expanded = scheduleTypeExpanded,
                         onDismissRequest = { scheduleTypeExpanded = false }
                     ) {
                         scheduleTypes.forEach { (key, value) ->
-                            DropdownMenuItem(
+                            com.kiyori.ui.components.KiyoriMenuItem(
                                 text = { Text(value) },
                                 onClick = {
                                     scheduleType = key
@@ -188,12 +190,12 @@ fun ScheduleConfigDialog(
                                             .fillMaxWidth()
                                             .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                                 )
-                                ExposedDropdownMenu(
+                                KiyoriExposedDropdownMenu(
                                     expanded = intervalUnitExpanded,
                                     onDismissRequest = { intervalUnitExpanded = false }
                                 ) {
                                     intervalUnits.forEach { (key, value) ->
-                                        DropdownMenuItem(
+                                        com.kiyori.ui.components.KiyoriMenuItem(
                                             text = { Text(value) },
                                             onClick = {
                                                 intervalUnit = key
@@ -343,12 +345,12 @@ fun ScheduleConfigDialog(
                                         .fillMaxWidth()
                                         .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                             )
-                            ExposedDropdownMenu(
+                            KiyoriExposedDropdownMenu(
                                 expanded = cronPresetExpanded,
                                 onDismissRequest = { cronPresetExpanded = false }
                             ) {
                                 cronPresets.forEach { (expression, description) ->
-                                    DropdownMenuItem(
+                                    com.kiyori.ui.components.KiyoriMenuItem(
                                         text = { 
                                             Column {
                                                 Text(description)

@@ -12,8 +12,14 @@ import androidx.compose.runtime.compositionLocalOf
 val LocalTopBarActions =
     compositionLocalOf<(@Composable (RowScope.() -> Unit)) -> Unit> { {} }
 
+/** 宿主决定导航与标题，对话在同一壁纸采样层上布局顶栏和正文。 */
+internal val LocalChatTopBar = compositionLocalOf<(@Composable () -> Unit)?> { null }
+
 /** Requests that the Kiyori host reveal the existing browser runtime. */
 val LocalOpenBrowser = compositionLocalOf<() -> Unit> { {} }
+
+/** 仅请求显示现有音乐工作区，不创建新播放队列。 */
+internal val LocalOpenMusicPlayer = compositionLocalOf<(() -> Unit)?> { null }
 
 /** Requests that the Kiyori host open a specific URL in the shared browser runtime (which uses built-in proxy). */
 val LocalOpenUrlInBrowser

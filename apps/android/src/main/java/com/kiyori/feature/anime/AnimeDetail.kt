@@ -1,5 +1,7 @@
 package com.kiyori.feature.anime
 
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriPopupMenu
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -270,10 +272,10 @@ private val detailTabs = listOf("概览","吐槽","角色","关联","制作")
             Icon(if(status == null) Icons.Outlined.Add else Icons.Outlined.Bookmark,null,Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp)); Text(status ?: "加入追番",style = MaterialTheme.typography.labelLarge)
         }
-        DropdownMenu(expanded,{ expanded = false }) {
+        KiyoriPopupMenu(expanded,{ expanded = false }) {
             (collectionFilters.drop(1) + "取消追番").forEach { value ->
-                DropdownMenuItem(text = { Text(value) },onClick = { expanded = false; onCollect(value) },
-                    trailingIcon = { if(status == value) Icon(Icons.Outlined.Check,"已选择") })
+                KiyoriMenuItem(text = { Text(value) },onClick = { expanded = false; onCollect(value) },
+                    selected = status == value)
             }
         }
     }

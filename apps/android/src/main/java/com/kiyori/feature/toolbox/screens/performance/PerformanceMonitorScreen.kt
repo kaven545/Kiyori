@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -94,11 +95,11 @@ import com.kiyori.runtime.performance.monitor.PerformanceMonitor
 import com.kiyori.runtime.performance.monitor.PerformanceRecords
 import com.kiyori.runtime.tools.system.RootAuthorizer
 import com.kiyori.runtime.tools.system.ShizukuAuthorizer
-import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriCapsuleChip
-import com.kiyori.ui.components.KiyoriDialogConfirmButton
-import com.kiyori.ui.components.KiyoriDialogDismissButton
-import com.kiyori.ui.components.KiyoriGlassIconButton
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.PaddingValues
 import com.kiyori.ui.components.KiyoriSegmentedOption
 import com.kiyori.ui.components.KiyoriSegmentedPill
 import com.kiyori.ui.components.KiyoriSlider
@@ -150,44 +151,7 @@ internal fun PerformanceMonitorScreen(onBack: () -> Unit) {
                     if (tab == 2 && recordSelection != null) recordSelection = null
                     else onBack()
                 },
-                titleContent = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.runtime_performance_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (state.recording) {
-                            val red = performanceToneColors(KiyoriSemanticTone.RED)
-                            KiyoriStatusBadge(
-                                label = "REC · ${state.recordSamples}",
-                                containerColor = red.container,
-                                contentColor = red.icon,
-                                leadingIcon = Icons.Outlined.FiberManualRecord,
-                            )
-                        } else if (state.overlay) {
-                            val green = performanceToneColors(KiyoriSemanticTone.GREEN)
-                            KiyoriStatusBadge(
-                                label = "悬浮窗",
-                                containerColor = green.container,
-                                contentColor = green.icon,
-                            )
-                        }
-                    }
-                },
                 actions = {
-                    KiyoriTopBarIconButton(onClick = { showHudDialog = true }) {
-                        Icon(
-                            Icons.Outlined.PictureInPictureAlt,
-                            contentDescription = "悬浮窗设置",
-                            tint = if (state.overlay) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
                     KiyoriTopBarIconButton(onClick = { monitor.pauseOrResume() }) {
                         Icon(
                             if (state.paused) Icons.Outlined.PlayArrow else Icons.Outlined.Pause,
@@ -197,7 +161,7 @@ internal fun PerformanceMonitorScreen(onBack: () -> Unit) {
                     KiyoriTopBarIconButton(onClick = { showAccessDialog = true }) {
                         Icon(
                             Icons.Outlined.Tune,
-                            contentDescription = "权限与采样设置",
+                            contentDescription = "采集与悬浮窗设置",
                             tint = if (state.config.access == MonitorAccess.PRIVILEGED) {
                                 MaterialTheme.colorScheme.primary
                             } else {
@@ -307,33 +271,45 @@ internal fun PerformanceMonitorScreen(onBack: () -> Unit) {
         }
     }
 
-    if (showHudDialog) {
-        PerformanceHudStudioDialog(
-            monitor = monitor,
-            state = state,
-            onDismiss = { showHudDialog = false },
-            onToggleOverlay = { enable ->
-                if (enable) {
-                    if (Settings.canDrawOverlays(context)) {
-                        PerformanceMonitorService.showOverlay(context)
-                    } else {
-                        context.startActivity(
-                            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")),
-                        )
-                    }
-                } else {
-                    PerformanceMonitorService.hideOverlay(context)
+    if (showHudDialog || showAccessDialog) {
+        val dismiss = { showHudDialog = false; showAccessDialog = false }
+        KiyoriModalBottomDrawer(onDismissRequest = dismiss) { close ->
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("监控设置", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    TextButton(onClick = close) { Text("完成") }
                 }
-            },
-        )
-    }
-
-    if (showAccessDialog) {
-        PerformanceAccessSettingsDialog(
-            monitor = monitor,
-            state = state,
-            onDismiss = { showAccessDialog = false },
-        )
+                KiyoriSegmentedPill(
+                    options = listOf(KiyoriSegmentedOption(false, "权限与采集"), KiyoriSegmentedOption(true, "悬浮窗")),
+                    selectedValue = showHudDialog,
+                    onSelect = { hud -> showHudDialog = hud; showAccessDialog = !hud },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Box(Modifier.weight(1f, fill = false).padding(vertical = 12.dp)) {
+                    if (showHudDialog) {
+                        PerformanceHudStudio(
+                            monitor = monitor,
+                            state = state,
+                            onToggleOverlay = { enable ->
+                                if (enable) {
+                                    if (Settings.canDrawOverlays(context)) {
+                                        PerformanceMonitorService.showOverlay(context)
+                                    } else {
+                                        context.startActivity(
+                                            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")),
+                                        )
+                                    }
+                                } else {
+                                    PerformanceMonitorService.hideOverlay(context)
+                                }
+                            },
+                        )
+                    } else {
+                        PerformanceAccessSettings(monitor, state)
+                    }
+                }
+            }
+        }
     }
 
     if (showIntervalDialog) {
@@ -341,7 +317,6 @@ internal fun PerformanceMonitorScreen(onBack: () -> Unit) {
             currentMs = state.config.intervalMs,
             locked = state.recording,
             onSelect = { interval ->
-                showIntervalDialog = false
                 monitor.configure(state.config.copy(intervalMs = interval))
             },
             onDismiss = { showIntervalDialog = false },
@@ -362,123 +337,47 @@ private fun MonitorCommandRibbon(
     onOpenInterval: () -> Unit,
 ) {
     val red = performanceToneColors(KiyoriSemanticTone.RED)
-    val green = performanceToneColors(KiyoriSemanticTone.GREEN)
-    val intervalLabel = when (state.config.intervalMs) {
-        500L -> "0.5s"
-        else -> "${state.config.intervalMs / 1000}s"
+    val status = when {
+        state.paused -> "采样暂停"
+        !state.running -> "未启动"
+        state.sample == null -> "等待采样"
+        else -> "采样中"
     }
-
-    Surface(
-        color = MaterialTheme.colorScheme.surface,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+    val mode = if (state.config.access == MonitorAccess.PRIVILEGED) "特权模式" else "普通模式"
+    val interval = if (state.config.intervalMs == 500L) "0.5 秒" else "${state.config.intervalMs / 1000} 秒"
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(status, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+            TextButton(onClick = onOpenAccess, contentPadding = PaddingValues(horizontal = 6.dp)) { Text(mode) }
+            Text("·", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            TextButton(onClick = onOpenInterval, contentPadding = PaddingValues(horizontal = 6.dp)) { Text(interval) }
+        }
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            val button = Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp)
+            Button(
+                onClick = onToggleRecording, modifier = button,
+                shape = KiyoriUiShapes.control, contentPadding = PaddingValues(8.dp),
+                colors = if (state.recording) ButtonDefaults.buttonColors(
+                    containerColor = red.icon, contentColor = MaterialTheme.colorScheme.surface,
+                ) else ButtonDefaults.buttonColors(),
             ) {
-                Button(
-                    onClick = onToggleRecording,
-                    shape = KiyoriUiShapes.control,
-                    colors = if (state.recording) {
-                        ButtonDefaults.buttonColors(
-                            containerColor = red.icon,
-                            contentColor = MaterialTheme.colorScheme.surface,
-                        )
-                    } else {
-                        ButtonDefaults.buttonColors()
-                    },
-                ) {
-                    Icon(
-                        if (state.recording) Icons.Outlined.Stop else Icons.Outlined.FiberManualRecord,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = if (state.recording) "结束 (${state.recordSamples}/${PerformanceRecords.MAX_SAMPLES})" else "开始记录",
-                        maxLines = 1,
-                    )
-                }
-
-                Spacer(Modifier.weight(1f))
-
-                // 快捷悬浮窗切换胶囊
-                RibbonChip(
-                    label = if (state.overlay) "悬浮窗开" else "悬浮窗",
-                    icon = Icons.Outlined.PictureInPictureAlt,
-                    active = state.overlay,
-                    activeContainer = green.container,
-                    activeContent = green.icon,
-                    onClick = onToggleOverlay,
-                )
-
-                // 快捷权限模式切换
-                RibbonChip(
-                    label = if (state.config.access == MonitorAccess.PRIVILEGED) "特权" else "普通",
-                    icon = Icons.Outlined.Security,
-                    active = state.config.access == MonitorAccess.PRIVILEGED,
-                    activeContainer = MaterialTheme.colorScheme.primaryContainer,
-                    activeContent = MaterialTheme.colorScheme.onPrimaryContainer,
-                    onClick = onOpenAccess,
-                )
-
-                // 快捷采样频率
-                RibbonChip(
-                    label = intervalLabel,
-                    icon = Icons.Outlined.Timer,
-                    active = false,
-                    activeContainer = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    activeContent = MaterialTheme.colorScheme.onSurfaceVariant,
-                    onClick = onOpenInterval,
-                )
+                Icon(if (state.recording) Icons.Outlined.Stop else Icons.Outlined.FiberManualRecord,
+                    null, Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(if (state.recording) "结束记录" else "开始记录")
             }
-            HorizontalDivider(
-                thickness = KiyoriSurfaceTokens.outlineWidth,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-            )
+            FilledTonalButton(
+                onClick = onToggleOverlay, modifier = button,
+                shape = KiyoriUiShapes.control, contentPadding = PaddingValues(8.dp),
+            ) {
+                Icon(Icons.Outlined.PictureInPictureAlt, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(if (state.overlay) "关闭悬浮窗" else "开启悬浮窗")
+            }
         }
-    }
-}
-
-@Composable
-private fun RibbonChip(
-    label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    active: Boolean,
-    activeContainer: androidx.compose.ui.graphics.Color,
-    activeContent: androidx.compose.ui.graphics.Color,
-    onClick: () -> Unit,
-) {
-    val mistColors = com.kiyori.design.theme.kiyoriMistBackdropColors()
-    Surface(
-        shape = KiyoriUiShapes.control,
-        color = if (active) activeContainer else mistColors.sunkenFill,
-        contentColor = if (active) activeContent else MaterialTheme.colorScheme.onSurfaceVariant,
-        border = BorderStroke(
-            KiyoriSurfaceTokens.outlineWidth,
-            if (active) activeContent.copy(alpha = 0.35f) else mistColors.cardHairline,
-        ),
-        modifier = Modifier
-            .clip(KiyoriUiShapes.control)
-            .clickable(onClick = onClick),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(15.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                maxLines = 1,
-            )
-        }
+        if (state.recording) Text("记录中 · ${state.recordSamples} / ${PerformanceRecords.MAX_SAMPLES} 个样本",
+            Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelSmall, color = red.icon)
     }
 }
 
@@ -487,180 +386,176 @@ private fun RibbonChip(
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PerformanceHudStudioDialog(
+private fun PerformanceHudStudio(
     monitor: PerformanceMonitor,
     state: MonitorState,
-    onDismiss: () -> Unit,
     onToggleOverlay: (Boolean) -> Unit,
 ) {
     val context = LocalContext.current
-    val hasPermission = remember(state.overlay) { Settings.canDrawOverlays(context) }
+    var hasPermission by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(context) {
+        hasPermission = Settings.canDrawOverlays(context)
+        onPauseOrDispose { }
+    }
     val cfg = state.overlayConfig
 
-    KiyoriAlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("悬浮监控窗工坊", fontWeight = FontWeight.SemiBold) },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+    Column(
+        modifier = Modifier.verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        // 顶部开关与权限状态
+        Surface(
+            shape = KiyoriUiShapes.control,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                // 顶部开关与权限状态
-                Surface(
-                    shape = KiyoriUiShapes.control,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = if (state.overlay) "悬浮窗正在显示" else "开启悬浮监控窗",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Text(
-                                text = if (hasPermission) "无需先开始记录，可随时在游戏/应用上层实时查看与一键录制"
-                                else "尚未授予系统悬浮窗权限，点击开关将跳转系统授权页",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        KiyoriSwitch(
-                            checked = state.overlay,
-                            onCheckedChange = { onToggleOverlay(it) },
-                        )
-                    }
-                }
-
-                // 实时效果预览盒
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("实时样式预览", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(KiyoriUiShapes.control)
-                            .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f))
-                            .padding(12.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        PerformanceHudCardPreview(state = state, config = cfg)
-                    }
-                }
-
-                // 三档样式选择
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("外观模式", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(
-                            OverlayStyle.MINI_BAR to "极简条",
-                            OverlayStyle.COMPACT_CARD to "精简卡片",
-                            OverlayStyle.FULL_HUD to "专业仪表盘",
-                        ).forEach { (style, label) ->
-                            KiyoriCapsuleChip(
-                                label = label,
-                                selected = cfg.style == style,
-                                onClick = { monitor.updateOverlayConfig(cfg.copy(style = style)) },
-                                compact = true,
-                            )
-                        }
-                    }
-                }
-
-                // 不透明度滑块
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("背景不透明度", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(
-                            "${(cfg.opacity * 100).roundToInt()}%",
-                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
-                        )
-                    }
-                    KiyoriSlider(
-                        value = cfg.opacity,
-                        onValueChange = { monitor.updateOverlayConfig(cfg.copy(opacity = it.coerceIn(0.45f, 1.0f))) },
-                        valueRange = 0.45f..1.0f,
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = if (state.overlay) "悬浮窗正在显示" else "开启悬浮监控窗",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = if (hasPermission) "无需先开始记录，可随时在游戏/应用上层实时查看与一键录制"
+                        else "尚未授予系统悬浮窗权限，点击开关将跳转系统授权页",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                Spacer(Modifier.width(8.dp))
+                KiyoriSwitch(
+                    checked = state.overlay,
+                    onCheckedChange = { onToggleOverlay(it) },
+                )
+            }
+        }
 
-                // 指标显示开关
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("显示指标项", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        KiyoriCapsuleChip(
-                            label = "FPS",
-                            selected = cfg.showFps,
-                            onClick = { monitor.updateOverlayConfig(cfg.copy(showFps = !cfg.showFps)) },
-                            compact = true,
-                        )
-                        KiyoriCapsuleChip(
-                            label = "CPU",
-                            selected = cfg.showCpu,
-                            onClick = { monitor.updateOverlayConfig(cfg.copy(showCpu = !cfg.showCpu)) },
-                            compact = true,
-                        )
-                        KiyoriCapsuleChip(
-                            label = "GPU",
-                            selected = cfg.showGpu,
-                            onClick = { monitor.updateOverlayConfig(cfg.copy(showGpu = !cfg.showGpu)) },
-                            compact = true,
-                        )
-                        KiyoriCapsuleChip(
-                            label = "内存",
-                            selected = cfg.showMemory,
-                            onClick = { monitor.updateOverlayConfig(cfg.copy(showMemory = !cfg.showMemory)) },
-                            compact = true,
-                        )
-                        KiyoriCapsuleChip(
-                            label = "温度功耗",
-                            selected = cfg.showTempPower,
-                            onClick = { monitor.updateOverlayConfig(cfg.copy(showTempPower = !cfg.showTempPower)) },
-                            compact = true,
-                        )
-                    }
-                }
+        // 实时效果预览盒
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("实时样式预览", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(KiyoriUiShapes.control)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f))
+                    .padding(12.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                PerformanceHudCardPreview(state = state, config = cfg)
+            }
+        }
 
-                // 行为开关（边缘吸附 + 防误触穿透锁定）
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("拖动后自动吸附屏幕边缘", style = MaterialTheme.typography.bodyMedium)
-                        Text("保持游戏操作视野整洁", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    KiyoriSwitch(
-                        checked = cfg.snapToEdge,
-                        onCheckedChange = { monitor.updateOverlayConfig(cfg.copy(snapToEdge = it)) },
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Outlined.Lock, null, Modifier.size(15.dp))
-                            Text("锁定位置（触摸穿透）", style = MaterialTheme.typography.bodyMedium)
-                        }
-                        Text("游戏防误触；可随时在通知栏或此处解锁", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    KiyoriSwitch(
-                        checked = cfg.locked,
-                        onCheckedChange = { monitor.updateOverlayConfig(cfg.copy(locked = it)) },
+        // 三档样式选择
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("外观模式", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(
+                    OverlayStyle.MINI_BAR to "极简条",
+                    OverlayStyle.COMPACT_CARD to "精简卡片",
+                    OverlayStyle.FULL_HUD to "专业仪表盘",
+                ).forEach { (style, label) ->
+                    KiyoriCapsuleChip(
+                        label = label,
+                        selected = cfg.style == style,
+                        onClick = { monitor.updateOverlayConfig(cfg.copy(style = style)) },
+                        compact = true,
                     )
                 }
             }
-        },
-        confirmButton = { KiyoriDialogConfirmButton("完成", onClick = onDismiss) },
-    )
+        }
+
+        // 不透明度滑块
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("背景不透明度", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    "${(cfg.opacity * 100).roundToInt()}%",
+                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+                )
+            }
+            KiyoriSlider(
+                value = cfg.opacity,
+                onValueChange = { monitor.updateOverlayConfig(cfg.copy(opacity = it.coerceIn(0.45f, 1.0f))) },
+                valueRange = 0.45f..1.0f,
+            )
+        }
+
+        // 指标显示开关
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("显示指标项", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                KiyoriCapsuleChip(
+                    label = "FPS",
+                    selected = cfg.showFps,
+                    onClick = { monitor.updateOverlayConfig(cfg.copy(showFps = !cfg.showFps)) },
+                    compact = true,
+                )
+                KiyoriCapsuleChip(
+                    label = "CPU",
+                    selected = cfg.showCpu,
+                    onClick = { monitor.updateOverlayConfig(cfg.copy(showCpu = !cfg.showCpu)) },
+                    compact = true,
+                )
+                KiyoriCapsuleChip(
+                    label = "GPU",
+                    selected = cfg.showGpu,
+                    onClick = { monitor.updateOverlayConfig(cfg.copy(showGpu = !cfg.showGpu)) },
+                    compact = true,
+                )
+                KiyoriCapsuleChip(
+                    label = "内存",
+                    selected = cfg.showMemory,
+                    onClick = { monitor.updateOverlayConfig(cfg.copy(showMemory = !cfg.showMemory)) },
+                    compact = true,
+                )
+                KiyoriCapsuleChip(
+                    label = "温度功耗",
+                    selected = cfg.showTempPower,
+                    onClick = { monitor.updateOverlayConfig(cfg.copy(showTempPower = !cfg.showTempPower)) },
+                    compact = true,
+                )
+            }
+        }
+
+        // 行为开关（边缘吸附 + 防误触穿透锁定）
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("拖动后自动吸附屏幕边缘", style = MaterialTheme.typography.bodyMedium)
+                Text("保持游戏操作视野整洁", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            KiyoriSwitch(
+                checked = cfg.snapToEdge,
+                onCheckedChange = { monitor.updateOverlayConfig(cfg.copy(snapToEdge = it)) },
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.Lock, null, Modifier.size(15.dp))
+                    Text("锁定位置（触摸穿透）", style = MaterialTheme.typography.bodyMedium)
+                }
+                Text("游戏防误触；可随时在通知栏或此处解锁", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            KiyoriSwitch(
+                checked = cfg.locked,
+                onCheckedChange = { monitor.updateOverlayConfig(cfg.copy(locked = it)) },
+            )
+        }
+    }
 }
 
 /**
@@ -668,10 +563,9 @@ private fun PerformanceHudStudioDialog(
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PerformanceAccessSettingsDialog(
+private fun PerformanceAccessSettings(
     monitor: PerformanceMonitor,
     state: MonitorState,
-    onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
     val hasRoot by RootAuthorizer.hasRootAccess.collectAsStateWithLifecycle()
@@ -679,127 +573,120 @@ private fun PerformanceAccessSettingsDialog(
     var shizukuRunning by remember { mutableStateOf(runCatching { ShizukuAuthorizer.isShizukuServiceRunning() }.getOrDefault(false)) }
     var shizukuGranted by remember { mutableStateOf(runCatching { ShizukuAuthorizer.hasShizukuPermission() }.getOrDefault(false)) }
 
-    KiyoriAlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("采集权限与通道", fontWeight = FontWeight.SemiBold) },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text("选择采集模式", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column(
+        modifier = Modifier.verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text("选择采集模式", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            KiyoriCapsuleChip(
+                label = "普通沙箱读取",
+                selected = state.config.access == MonitorAccess.BASIC,
+                enabled = !state.recording,
+                onClick = { monitor.configure(MonitorConfig(intervalMs = state.config.intervalMs)) },
+                compact = true,
+            )
+            KiyoriCapsuleChip(
+                label = "Shizuku / Root 特权",
+                selected = state.config.access == MonitorAccess.PRIVILEGED,
+                enabled = !state.recording,
+                onClick = { monitor.configure(state.config.copy(access = MonitorAccess.PRIVILEGED)) },
+                compact = true,
+            )
+        }
+
+        if (state.recording) {
+            Text(
+                text = "当前正在记录，请先结束记录再切换采集权限模式。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+
+        // 实时通道状态卡
+        Surface(
+            shape = KiyoriUiShapes.control,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+        ) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Kiyori 宿主特权状态", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Shizuku 服务", style = MaterialTheme.typography.bodySmall)
+                    val tone = if (shizukuGranted) performanceToneColors(KiyoriSemanticTone.GREEN)
+                    else if (shizukuRunning) performanceToneColors(KiyoriSemanticTone.ORANGE)
+                    else performanceToneColors(KiyoriSemanticTone.RED)
+                    KiyoriStatusBadge(
+                        label = when {
+                            shizukuGranted -> "已授权可用"
+                            shizukuRunning -> "运行中 · 未授权"
+                            else -> "未启动"
+                        },
+                        containerColor = tone.container,
+                        contentColor = tone.icon,
+                    )
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Root (su) 权限", style = MaterialTheme.typography.bodySmall)
+                    val tone = if (hasRoot) performanceToneColors(KiyoriSemanticTone.GREEN)
+                    else if (isRooted) performanceToneColors(KiyoriSemanticTone.ORANGE)
+                    else performanceToneColors(KiyoriSemanticTone.BLUE)
+                    KiyoriStatusBadge(
+                        label = when {
+                            hasRoot -> "已授权可用"
+                            isRooted -> "已检测 · 未授权"
+                            else -> "未检测"
+                        },
+                        containerColor = tone.container,
+                        contentColor = tone.icon,
+                    )
+                }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    KiyoriCapsuleChip(
-                        label = "普通沙箱读取",
-                        selected = state.config.access == MonitorAccess.BASIC,
-                        enabled = !state.recording,
-                        onClick = { monitor.configure(MonitorConfig(intervalMs = state.config.intervalMs)) },
-                        compact = true,
-                    )
-                    KiyoriCapsuleChip(
-                        label = "Shizuku / Root 特权",
-                        selected = state.config.access == MonitorAccess.PRIVILEGED,
-                        enabled = !state.recording,
-                        onClick = { monitor.configure(state.config.copy(access = MonitorAccess.PRIVILEGED)) },
-                        compact = true,
-                    )
-                }
-
-                if (state.recording) {
-                    Text(
-                        text = "当前正在记录，请先结束记录再切换采集权限模式。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-
-                // 实时通道状态卡
-                Surface(
-                    shape = KiyoriUiShapes.control,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-                ) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Kiyori 宿主特权状态", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("Shizuku 服务", style = MaterialTheme.typography.bodySmall)
-                            val tone = if (shizukuGranted) performanceToneColors(KiyoriSemanticTone.GREEN)
-                            else if (shizukuRunning) performanceToneColors(KiyoriSemanticTone.ORANGE)
-                            else performanceToneColors(KiyoriSemanticTone.RED)
-                            KiyoriStatusBadge(
-                                label = when {
-                                    shizukuGranted -> "已授权可用"
-                                    shizukuRunning -> "运行中 · 未授权"
-                                    else -> "未启动"
-                                },
-                                containerColor = tone.container,
-                                contentColor = tone.icon,
-                            )
-                        }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("Root (su) 权限", style = MaterialTheme.typography.bodySmall)
-                            val tone = if (hasRoot) performanceToneColors(KiyoriSemanticTone.GREEN)
-                            else if (isRooted) performanceToneColors(KiyoriSemanticTone.ORANGE)
-                            else performanceToneColors(KiyoriSemanticTone.BLUE)
-                            KiyoriStatusBadge(
-                                label = when {
-                                    hasRoot -> "已授权可用"
-                                    isRooted -> "已检测 · 未授权"
-                                    else -> "未检测"
-                                },
-                                containerColor = tone.container,
-                                contentColor = tone.icon,
-                            )
-                        }
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            FilledTonalButton(
-                                onClick = {
-                                    ShizukuAuthorizer.requestShizukuPermission { granted ->
-                                        shizukuRunning = runCatching { ShizukuAuthorizer.isShizukuServiceRunning() }.getOrDefault(false)
-                                        shizukuGranted = granted
-                                        if (granted) {
-                                            if (!state.recording && state.config.access != MonitorAccess.PRIVILEGED) {
-                                                monitor.configure(state.config.copy(access = MonitorAccess.PRIVILEGED))
-                                            } else {
-                                                monitor.retry()
-                                            }
-                                        } else {
-                                            monitor.reportError("Shizuku 未授权：请先启动 Shizuku 服务后再授权")
-                                        }
+                    FilledTonalButton(
+                        onClick = {
+                            ShizukuAuthorizer.requestShizukuPermission { granted ->
+                                shizukuRunning = runCatching { ShizukuAuthorizer.isShizukuServiceRunning() }.getOrDefault(false)
+                                shizukuGranted = granted
+                                if (granted) {
+                                    if (!state.recording && state.config.access != MonitorAccess.PRIVILEGED) {
+                                        monitor.configure(state.config.copy(access = MonitorAccess.PRIVILEGED))
+                                    } else {
+                                        monitor.retry()
                                     }
-                                },
-                                shape = KiyoriUiShapes.control,
-                            ) { Text("授权 Shizuku") }
+                                } else {
+                                    monitor.reportError("Shizuku 未授权：请先启动 Shizuku 服务后再授权")
+                                }
+                            }
+                        },
+                        shape = KiyoriUiShapes.control,
+                    ) { Text("授权 Shizuku") }
 
-                            OutlinedButton(
-                                onClick = {
-                                    RootAuthorizer.requestRootPermission(context) { granted ->
-                                        if (granted) {
-                                            if (!state.recording && state.config.access != MonitorAccess.PRIVILEGED) {
-                                                monitor.configure(state.config.copy(access = MonitorAccess.PRIVILEGED))
-                                            } else {
-                                                monitor.retry()
-                                            }
-                                        } else {
-                                            monitor.reportError("Root 未授权：请在 Root 管理器中允许 Kiyori")
-                                        }
+                    OutlinedButton(
+                        onClick = {
+                            RootAuthorizer.requestRootPermission(context) { granted ->
+                                if (granted) {
+                                    if (!state.recording && state.config.access != MonitorAccess.PRIVILEGED) {
+                                        monitor.configure(state.config.copy(access = MonitorAccess.PRIVILEGED))
+                                    } else {
+                                        monitor.retry()
                                     }
-                                },
-                                shape = KiyoriUiShapes.control,
-                            ) { Text("授权 Root") }
-                        }
-                    }
+                                } else {
+                                    monitor.reportError("Root 未授权：请在 Root 管理器中允许 Kiyori")
+                                }
+                            }
+                        },
+                        shape = KiyoriUiShapes.control,
+                    ) { Text("授权 Root") }
                 }
-
-                Text(
-                    text = "说明：所有特权采集均为严格只读，复用 Kiyori 既有 AndroidShellExecutor 通道，不执行任何 CPU 调频、温控修改或系统写入。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
-        },
-        confirmButton = { KiyoriDialogConfirmButton("完成", onClick = onDismiss) },
-    )
+        }
+
+        Text(
+            text = "说明：所有特权采集均为严格只读，复用 Kiyori 既有 AndroidShellExecutor 通道，不执行任何 CPU 调频、温控修改或系统写入。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 @Composable
@@ -815,11 +702,10 @@ private fun SamplingIntervalDialog(
         2_000L to ("2 秒（均衡持久）" to "适合中长时游戏发热与降频曲线监测"),
         5_000L to ("5 秒（极低开销长测）" to "适合数小时续航与后台温功耗监测（最长 5 小时）"),
     )
-    KiyoriAlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("采样间隔设置", fontWeight = FontWeight.SemiBold) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    KiyoriModalBottomDrawer(onDismissRequest = onDismiss) { dismiss ->
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("采样间隔", style = MaterialTheme.typography.titleMedium)
                 if (locked) {
                     Text("正在记录期间无法更改采样间隔，请先结束当前记录。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
@@ -836,7 +722,7 @@ private fun SamplingIntervalDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(KiyoriUiShapes.control)
-                            .clickable(enabled = !locked) { onSelect(ms) },
+                            .clickable(enabled = !locked) { onSelect(ms); dismiss() },
                     ) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
@@ -853,9 +739,7 @@ private fun SamplingIntervalDialog(
                         }
                     }
                 }
-            }
-        },
-        confirmButton = {},
-        dismissButton = { KiyoriDialogDismissButton("关闭", onClick = onDismiss) },
-    )
+                TextButton(onClick = dismiss, modifier = Modifier.align(Alignment.End)) { Text("关闭") }
+        }
+    }
 }

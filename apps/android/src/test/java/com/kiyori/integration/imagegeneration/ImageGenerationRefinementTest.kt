@@ -91,18 +91,24 @@ class ImageGenerationRefinementTest {
 
     @Test fun viewPickerRetainsBothViewsAndOptionalAgentWithSelectedSemantics() {
         var view by mutableStateOf(MainView.GRAPH)
+        var hideAgent by mutableStateOf(true)
         rule.setContent { KiyoriImageGenerationChrome.Theme {
-            ImageGenerationViewPicker(view, { view = it }, hideChat = true)
+            ImageGenerationViewPicker(view, { view = it }, hideChat = hideAgent)
         } }
-        rule.onNodeWithContentDescription("切换视图").performClick()
         val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val graph = context.getString(com.abrah.nightmare.R.string.nightmare_view_graph)
+        rule.onNodeWithText(graph).assertIsSelected()
         val nodes = context.getString(com.abrah.nightmare.R.string.nightmare_view_nodes)
         val agent = context.getString(com.abrah.nightmare.R.string.nightmare_agent_title)
         rule.onNodeWithText(agent).assertDoesNotExist()
         rule.onNodeWithText(nodes).performClick()
         rule.runOnIdle { assertEquals(MainView.NODES, view) }
-        rule.onNodeWithContentDescription("切换视图").assert(SemanticsMatcher.expectValue(
-            androidx.compose.ui.semantics.SemanticsProperties.StateDescription, nodes))
+        rule.onNodeWithText(nodes).assertIsSelected()
+        rule.onNodeWithText(graph).assertIsNotSelected()
+        rule.runOnIdle { hideAgent = false }
+        rule.onNodeWithText(agent).performClick()
+        rule.runOnIdle { assertEquals(MainView.AGENT, view) }
+        rule.onNodeWithText(agent).assertIsSelected()
     }
 
     @Test fun modelSearchAndBothFilterRowsRemainFixedWhileTheActualListScrolls() {

@@ -1,5 +1,7 @@
 package com.kiyori.feature.browser
 
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriPopupMenu
 import android.os.SystemClock
 import android.webkit.WebView
 import androidx.compose.animation.AnimatedVisibility
@@ -404,13 +406,9 @@ internal fun BrowserConsoleContent(tools: BrowserPageTools, webView: WebView, do
                                 compact = true,
                                 onClick = { showExamples = true },
                             )
-                            DropdownMenu(
+                            KiyoriPopupMenu(
                                 expanded = showExamples,
                                 onDismissRequest = { showExamples = false },
-                                shape = WebSessionBrowserPopupShape,
-                                containerColor = mist.sheetFallbackFill,
-                                border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.sheetHairline),
-                                shadowElevation = WebSessionBrowserPopupElevation,
                             ) {
                                 listOf(
                                     Triple("页面信息", BrowserConsoleMode.EXPRESSION, "({title: document.title, url: location.href, readyState: document.readyState, charset: document.characterSet})"),
@@ -421,7 +419,7 @@ internal fun BrowserConsoleContent(tools: BrowserPageTools, webView: WebView, do
                                     Triple("性能指标", BrowserConsoleMode.EXPRESSION, "performance.getEntriesByType('navigation')[0]?.toJSON?.() ?? performance.timing"),
                                     Triple("多行脚本", BrowserConsoleMode.SCRIPT, "const links = document.querySelectorAll('a');\nconsole.log('链接数量', links.length);\nreturn Array.from(links).slice(0, 5).map(a => a.href);"),
                                 ).forEach { (label, snippetMode, code) ->
-                                    DropdownMenuItem(
+                                    KiyoriMenuItem(
                                         text = { Text(label, style = MaterialTheme.typography.bodyMedium) },
                                         modifier = Modifier.heightIn(min = 48.dp),
                                         onClick = { source = code; oversizedInput = false; mode = snippetMode; showExamples = false },
@@ -438,16 +436,12 @@ internal fun BrowserConsoleContent(tools: BrowserPageTools, webView: WebView, do
                                 compact = true,
                                 onClick = { showHistory = true },
                             )
-                            DropdownMenu(
+                            KiyoriPopupMenu(
                                 expanded = showHistory,
                                 onDismissRequest = { showHistory = false },
-                                shape = WebSessionBrowserPopupShape,
-                                containerColor = mist.sheetFallbackFill,
-                                border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.sheetHairline),
-                                shadowElevation = WebSessionBrowserPopupElevation,
                             ) {
                                 history.forEach { (savedMode, code) ->
-                                    DropdownMenuItem(
+                                    KiyoriMenuItem(
                                         text = {
                                             Text(
                                                 text = "${savedMode.label} · $code",

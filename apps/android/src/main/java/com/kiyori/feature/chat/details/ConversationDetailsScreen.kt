@@ -1,5 +1,6 @@
 package com.kiyori.feature.chat.details
 
+import com.kiyori.ui.components.KiyoriPopupMenu
 import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -65,7 +67,6 @@ import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -120,7 +121,6 @@ import com.kiyori.data.audit.searchFields
 import com.kiyori.data.repository.ChatHistoryManager
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSettingsTheme
-import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.design.theme.kiyoriMistBackdrop
@@ -338,14 +338,9 @@ fun ConversationDetailsScreen(
                     modifier = Modifier.size(18.dp),
                 )
             }
-            DropdownMenu(
+            KiyoriPopupMenu(
                 expanded = auditMenuOpen,
                 onDismissRequest = { auditMenuOpen = false },
-                shape = KiyoriUiShapes.card,
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                tonalElevation = 0.dp,
-                shadowElevation = 6.dp,
-                border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, kiyoriMistBackdropColors().chromeHairline),
                 modifier = Modifier.widthIn(min = 236.dp, max = 280.dp),
             ) {
                 AuditOverflowMenuItem(
@@ -482,15 +477,22 @@ fun ConversationDetailsScreen(
 
     KiyoriSettingsTheme {
         val mistColors = kiyoriMistBackdropColors()
-        Box(modifier = modifier.fillMaxSize().kiyoriMistBackdrop(mistColors)) {
+        com.kiyori.design.theme.KiyoriLiquidGlassBackdropBox(
+            modifier = modifier.fillMaxSize(),
+            content = {
+                Box(
+                    Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+                        .kiyoriMistBackdrop(mistColors, appearance = com.kiyori.design.theme.LocalKiyoriResolvedAppearance.current),
+                )
+            },
+        ) {
             androidx.compose.runtime.CompositionLocalProvider(
                 androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurface,
             ) {
             Column(
                 modifier = Modifier.fillMaxSize().imePadding(),
             ) {
-                // 顶部五等分固定导航栏：「工作台 / 变更 / 编队 / 消息 / 审计」
-                Surface(color = mistColors.chromeFill, tonalElevation = 0.dp, shadowElevation = 0.dp) {
+                Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
                     Column(
                         modifier =
                             Modifier
@@ -507,8 +509,6 @@ fun ConversationDetailsScreen(
                                 (tab == ConversationDetailsTab.AUDIT && hasAuditWarning) ||
                                     (tab == ConversationDetailsTab.SQUAD && hasSquadAttention)
                             },
-                            compact = true,
-                            showDivider = true,
                         ) { target ->
                             selectedKey = target.name
                             val index = tabs.indexOf(target).coerceAtLeast(0)
@@ -613,7 +613,7 @@ fun ConversationDetailsScreen(
                                             }
                                         }
                                         if (squadMemberScopes.isNotEmpty()) {
-                                            Surface(color = MaterialTheme.colorScheme.surface) {
+                                            Surface(color = androidx.compose.ui.graphics.Color.Transparent) {
                                                 Column {
                                                     Row(
                                                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
@@ -679,7 +679,7 @@ fun ConversationDetailsScreen(
                                             }
                                         }
                                         if (auditScopeOptions.isNotEmpty()) {
-                                            Surface(color = MaterialTheme.colorScheme.surface) {
+                                            Surface(color = androidx.compose.ui.graphics.Color.Transparent) {
                                                 Column {
                                                     WorkspaceHorizontalFilters(
                                                         options = auditScopeOptions.map { it.first },
@@ -1118,7 +1118,6 @@ private fun AuditTimeline(
     var unreadEventCount by rememberSaveable { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     val olderItemCount = if (hasOlderEvents || isLoadingOlderEvents) 1 else 0
-    val surfaces = kiyoriSurfaceColors()
 
     fun releasePayloads(eventId: String) {
         payloadJobs.remove(eventId)?.cancel()
@@ -1205,8 +1204,8 @@ private fun AuditTimeline(
         previousLastSequence = currentLastSequence
     }
 
-    Column(modifier = modifier.fillMaxSize().background(surfaces.groupedPage)) {
-        Surface(color = MaterialTheme.colorScheme.surface) {
+    Column(modifier = modifier.fillMaxSize()) {
+        Surface(color = androidx.compose.ui.graphics.Color.Transparent) {
             Column {
                 AuditSectionToolbar(
                     query = query,
@@ -1644,7 +1643,6 @@ private fun AuditRaw(
     var expandedEventIds by remember { mutableStateOf(emptySet<String>()) }
     val term = query.trim()
     val list = rememberLazyListState()
-    val surfaces = kiyoriSurfaceColors()
     // 未搜索时只序列化当前可见事件。全文过滤在后台执行；更换查询时不发布旧结果。
     val filteredAsc =
         if (term.isEmpty()) events
@@ -1672,8 +1670,8 @@ private fun AuditRaw(
     BackHandler(enabled = systemBackEnabled && (expandedEventIds.isNotEmpty() || query.isNotEmpty())) {
         if (expandedEventIds.isNotEmpty()) expandedEventIds = emptySet() else update("")
     }
-    Column(modifier = modifier.fillMaxSize().background(surfaces.groupedPage)) {
-        Surface(color = MaterialTheme.colorScheme.surface) {
+    Column(modifier = modifier.fillMaxSize()) {
+        Surface(color = androidx.compose.ui.graphics.Color.Transparent) {
             Column {
                 AuditSectionToolbar(
                     query = query,
@@ -1848,6 +1846,8 @@ private fun AuditOverflowMenuItem(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(KiyoriUiShapes.control)
+            .heightIn(min = 48.dp)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -2194,8 +2194,7 @@ internal fun AuditTextEditor(
     onSubmit: () -> Unit,
 ) {
     Dialog(onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        val surfaces = kiyoriSurfaceColors()
-        Surface(Modifier.fillMaxSize(), color = surfaces.groupedPage) {
+        Surface(Modifier.fillMaxSize(), color = com.kiyori.design.theme.kiyoriMistBackdropColors().sheetFill) {
             Column(
                 Modifier
                     .fillMaxSize()
@@ -2204,7 +2203,7 @@ internal fun AuditTextEditor(
                     .widthIn(max = 720.dp)
                     .fillMaxWidth(),
             ) {
-                Surface(color = MaterialTheme.colorScheme.surface) {
+                Surface(color = androidx.compose.ui.graphics.Color.Transparent) {
                     Column {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
@@ -2244,7 +2243,7 @@ internal fun AuditTextEditor(
                         }
                     }
                 }
-                Surface(color = MaterialTheme.colorScheme.surface) {
+                Surface(color = androidx.compose.ui.graphics.Color.Transparent) {
                     Column {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
                         FlowRow(

@@ -143,7 +143,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 /**
- * 顶栏最右侧「当前对话工作台」首页（方案 A）：
+ * 顶栏「对话详情」中的工作台首页。
  * 严格绑定当前对话，将「项目 · 工作区 · 目标（Goal） · 任务（AI 规划）」凝聚为 3 张洁净的现代卡片。
  */
 @Composable
@@ -263,83 +263,87 @@ internal fun ConversationWorkbench(
                 runtimeCard(chatId)
             }
 
-            // 卡片 2：项目与路径（聚焦项目归属与绑定目录，右上角仅保留 1 个轻量入口）
-            ProjectPathsCard(
-                snapshot = snapshot,
-                defaultAndroidRoot = defaultRoots.android,
-                canEditProject = !chatId.isNullOrBlank() && repository != null,
-                busy = busy,
-                copiedFeedback = copiedFeedback,
-                onPickProject = { showProjectPicker = true },
-                onOpenFolderExternal = { path ->
-                    val localDir = File(path)
-                    if (openDirectory != null && localDir.isAbsolute && localDir.exists() && localDir.isDirectory) {
-                        openDirectory(path)
-                    } else {
+            WorkspaceSectionCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
+                // 卡片 2：项目与路径（聚焦项目归属与绑定目录，右上角仅保留 1 个轻量入口）
+                ProjectPathsCard(
+                    snapshot = snapshot,
+                    defaultAndroidRoot = defaultRoots.android,
+                    canEditProject = !chatId.isNullOrBlank() && repository != null,
+                    busy = busy,
+                    copiedFeedback = copiedFeedback,
+                    onPickProject = { showProjectPicker = true },
+                    onOpenFolderExternal = { path ->
+                        val localDir = File(path)
+                        if (openDirectory != null && localDir.isAbsolute && localDir.exists() && localDir.isDirectory) {
+                            openDirectory(path)
+                        } else {
+                            clipboard.setText(AnnotatedString(path))
+                            copiedFeedback = true
+                        }
+                    },
+                    onCopyPath = { path ->
                         clipboard.setText(AnnotatedString(path))
                         copiedFeedback = true
-                    }
-                },
-                onCopyPath = { path ->
-                    clipboard.setText(AnnotatedString(path))
-                    copiedFeedback = true
-                },
-                onSwitchWorkspace = if (onSwitchWorkspace != null) {
-                    { targetPath, targetEnv ->
-                        runMutation {
-                            copiedFeedback = false
-                            onSwitchWorkspace(targetPath, WorkspaceEnvironment.normalize(targetEnv))
+                    },
+                    onSwitchWorkspace = if (onSwitchWorkspace != null) {
+                        { targetPath, targetEnv ->
+                            runMutation {
+                                copiedFeedback = false
+                                onSwitchWorkspace(targetPath, WorkspaceEnvironment.normalize(targetEnv))
+                            }
                         }
-                    }
-                } else null,
-            )
+                    } else null,
+                )
 
-            // 卡片 3：运行环境（一体式三段分段控制器 + 轻量浏览/解绑文字链）
-            RuntimeEnvironmentCard(
-                snapshot = snapshot,
-                defaultAndroidRoot = defaultRoots.android,
-                defaultLinuxRoot = defaultRoots.linux,
-                busy = busy,
-                onOpenWorkspace = onOpenWorkspace,
-                onSwitchWorkspace = if (onSwitchWorkspace != null) {
-                    { targetPath, targetEnv ->
-                        runMutation {
-                            copiedFeedback = false
-                            onSwitchWorkspace(targetPath, WorkspaceEnvironment.normalize(targetEnv))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.38f))
+                RuntimeEnvironmentCard(
+                    snapshot = snapshot,
+                    defaultAndroidRoot = defaultRoots.android,
+                    defaultLinuxRoot = defaultRoots.linux,
+                    busy = busy,
+                    onOpenWorkspace = onOpenWorkspace,
+                    onSwitchWorkspace = if (onSwitchWorkspace != null) {
+                        { targetPath, targetEnv ->
+                            runMutation {
+                                copiedFeedback = false
+                                onSwitchWorkspace(targetPath, WorkspaceEnvironment.normalize(targetEnv))
+                            }
                         }
-                    }
-                } else null,
-                onRequestUnbindWorkspace = { ws, env ->
-                    confirmUnbindWorkspace = ws to env
-                },
-                canUnbindWorkspace = onUnbindWorkspace != null,
-            )
+                    } else null,
+                    onRequestUnbindWorkspace = { ws, env ->
+                        confirmUnbindWorkspace = ws to env
+                    },
+                    canUnbindWorkspace = onUnbindWorkspace != null,
+                )
+            }
 
             // 卡片 4：计划模式（独立紧凑单行开关卡，零多余按键）
             if (!chatId.isNullOrBlank() && repository != null) {
-                PlanModeCard(
-                    enabled = planModeEnabled,
-                    busy = busy,
-                    onToggle = { next ->
-                        runMutation {
-                            com.kiyori.runtime.extensions.plugins.planmode.NativePlanModePlugin
-                                .setPlanModeEnabled(context, chatId, next)
-                        }
-                    },
-                )
+                WorkspaceSectionCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
+                    PlanModeCard(
+                        enabled = planModeEnabled,
+                        busy = busy,
+                        onToggle = { next ->
+                            runMutation {
+                                com.kiyori.runtime.extensions.plugins.planmode.NativePlanModePlugin
+                                    .setPlanModeEnabled(context, chatId, next)
+                            }
+                        },
+                    )
 
-                // 卡片 4b：子智能体模式（单行开关 + 实时谱系摘要 + 完整抽屉/引擎设置入口）
-                WorkbenchSubagentCard(
-                    chatId = chatId,
-                    busy = busy,
-                    onToggle = { next ->
-                        runMutation {
-                            com.kiyori.runtime.extensions.plugins.subagent.NativeSubagentPlugin
-                                .setSubagentModeEnabled(context, chatId, next)
-                        }
-                    },
-                    onSelectChat = onSelectSubagentChat,
-                )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.38f))
+                    WorkbenchSubagentCard(
+                        chatId = chatId,
+                        busy = busy,
+                        onToggle = { next ->
+                            runMutation {
+                                com.kiyori.runtime.extensions.plugins.subagent.NativeSubagentPlugin
+                                    .setSubagentModeEnabled(context, chatId, next)
+                            }
+                        },
+                        onSelectChat = onSelectSubagentChat,
+                    )
+                }
             }
         },
         related = {
@@ -706,7 +710,7 @@ private fun WorkbenchInfoPill(
     label: String,
     tone: KiyoriSemanticTone?,
 ) {
-    val containerColor = tone?.resolveColors()?.container ?: MaterialTheme.colorScheme.surfaceContainerLow
+    val containerColor = tone?.resolveColors()?.container ?: androidx.compose.ui.graphics.Color.Transparent
     val contentColor = tone?.resolveColors()?.icon ?: MaterialTheme.colorScheme.onSurfaceVariant
     Surface(
         shape = KiyoriUiShapes.pill,
@@ -751,7 +755,7 @@ private fun ProjectPathsCard(
     val projectFolders = projectWithFolders?.folders.orEmpty()
     val workspacePath = snapshot?.workspace?.takeIf { it.isNotBlank() }
 
-    WorkspaceSectionCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -829,7 +833,7 @@ private fun ProjectPathsCard(
             val shownPath = workspacePath ?: defaultAndroidRoot
             Surface(
                 shape = KiyoriUiShapes.control,
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                color = com.kiyori.design.theme.kiyoriMistBackdropColors().sunkenFill,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
@@ -887,7 +891,7 @@ private fun RuntimeEnvironmentCard(
         WorkspaceEnvironmentKind.ANDROID_LOCAL -> KiyoriSemanticTone.GREEN
     }
 
-    WorkspaceSectionCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -967,7 +971,7 @@ private fun RuntimeEnvironmentCard(
         if (onSwitchWorkspace != null) {
             Surface(
                 shape = KiyoriUiShapes.control,
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                color = com.kiyori.design.theme.kiyoriMistBackdropColors().sunkenFill,
                 border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -1051,7 +1055,7 @@ private fun PlanModeCard(
     busy: Boolean,
     onToggle: (Boolean) -> Unit,
 ) {
-    WorkspaceSectionCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1076,10 +1080,8 @@ private fun PlanModeCard(
                 )
                 Text(
                     text = stringResource(R.string.workbench_plan_mode_desc),
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
             com.kiyori.ui.components.KiyoriSwitch(
@@ -1131,7 +1133,7 @@ private fun WorkbenchSubagentCard(
     val enabled = lineage?.currentChatModeEnabled == true
     val totalCount = lineage?.totalCount ?: 0
 
-    WorkspaceSectionCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 modifier = Modifier
@@ -2289,7 +2291,7 @@ private fun WorkbenchProjectPickerSheet(
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = KiyoriUiShapes.extraSmall,
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            color = com.kiyori.design.theme.kiyoriMistBackdropColors().sunkenFill,
                         ) {
                             Row(
                                 modifier = Modifier

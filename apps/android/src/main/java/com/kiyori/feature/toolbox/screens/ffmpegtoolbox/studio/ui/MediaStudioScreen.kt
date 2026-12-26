@@ -1,5 +1,7 @@
 package com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.ui
 
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriPopupMenu
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -49,8 +51,6 @@ import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -477,11 +477,11 @@ internal fun MediaStudioScreen(
                                         ) {
                                             Icon(Icons.Outlined.MoreVert, contentDescription = "更多工程操作")
                                         }
-                                        DropdownMenu(
+                                        KiyoriPopupMenu(
                                             expanded = showTopBarOverflow,
                                             onDismissRequest = { showTopBarOverflow = false },
                                         ) {
-                                            DropdownMenuItem(
+                                            KiyoriMenuItem(
                                                 text = { Text("AI 协同剪辑") },
                                                 leadingIcon = { Icon(Icons.Outlined.AutoAwesome, null, tint = MaterialTheme.colorScheme.primary) },
                                                 onClick = {
@@ -489,7 +489,7 @@ internal fun MediaStudioScreen(
                                                     activeDockTab = StudioDockTab.AI_COPILOT
                                                 },
                                             )
-                                            DropdownMenuItem(
+                                            KiyoriMenuItem(
                                                 text = { Text("画布与分辨率 (${state.activeProject.resolution.label}·${state.activeProject.fps})") },
                                                 leadingIcon = { Icon(Icons.Outlined.AspectRatio, null) },
                                                 onClick = {
@@ -497,7 +497,7 @@ internal fun MediaStudioScreen(
                                                     activeDockTab = StudioDockTab.CANVAS
                                                 },
                                             )
-                                            DropdownMenuItem(
+                                            KiyoriMenuItem(
                                                 text = { Text("重命名工程") },
                                                 leadingIcon = { Icon(Icons.Outlined.Edit, null) },
                                                 onClick = {

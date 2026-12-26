@@ -1,5 +1,6 @@
 package com.kiyori.app.ai.components
 
+import com.kiyori.app.ai.navigation.LocalChatTopBar
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -19,7 +20,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -32,22 +32,14 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -64,16 +56,13 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.navigation.NavController
 import com.ai.assistance.operit.R
@@ -87,18 +76,17 @@ import com.kiyori.app.ai.screens.Screen
 import com.kiyori.ui.components.settings.KiyoriSettingsNavigationIcon
 import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.data.repository.ChatHistoryManager
-import com.kiyori.design.theme.KiyoriSearchGeometry
 import com.kiyori.design.theme.KiyoriSettingsTheme
-import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.LocalKiyoriResolvedAppearance
 import com.kiyori.design.theme.kiyoriMistBackdrop
 import com.kiyori.design.theme.kiyoriMistBackdropColors
-import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.ui.common.NavItem
 import com.kiyori.ui.common.composedsl.ToolPkgComposeDslToolScreen
 import com.kiyori.ui.common.displays.FpsCounter
 import com.kiyori.ui.components.CustomScaffold
-import com.kiyori.ui.components.KiyoriTopBarActions
+import com.kiyori.ui.components.KiyoriChatTopBar
+import com.kiyori.ui.components.KiyoriCompactTopBar
+import com.kyant.backdrop.backdrops.layerBackdrop
 
 // 定义一个 CompositionLocal，用于向下传递当前屏幕是否可见的状态
 // 兼容既有调用方，实际值与新工具页面由共享 ui 层持有，不能创建第二个 Local。
@@ -275,9 +263,7 @@ fun AppContent(
         val rootMist = kiyoriMistBackdropColors()
         val resolvedAppearance = LocalKiyoriResolvedAppearance.current
         // 全站顶栏统一透明融于晨雾主题画布，无缝延伸至状态栏，消除非对话路由的纯白割裂顶栏。
-        val appBarContainerColor = Color.Transparent
         val appBarContentColor = MaterialTheme.colorScheme.onSurface
-        val appBarIconTint = com.kiyori.design.theme.kiyoriTopBarIconPrimary()
         CompositionLocalProvider(
             LocalAppBarContentColor provides appBarContentColor,
         ) {
@@ -291,13 +277,29 @@ fun AppContent(
                 currentScreenKey = currentScreenKey,
                 valuesByScreenKey = topBarTitleContentByScreen,
             )
-        // 所有由 AppContent 承载的路由统一铺设单一全局晨雾画布，从状态栏无缝流经顶栏、正文与底栏。
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-                .kiyoriMistBackdrop(rootMist, appearance = resolvedAppearance),
-        ) {
+        val chatTopBar: (@Composable () -> Unit)? =
+            if (isAiChatScreen && currentTopBarTitleContent == null) {
+                {
+                    KiyoriChatTopBar(
+                        conversationTitle = currentChatTitle,
+                        fallbackTitle = customChatTitle?.takeIf { it.isNotBlank() } ?: stringResource(R.string.nav_ai_chat),
+                        onNavigate = if (showNavigationMenu) onOpenNavigation else onGoBack,
+                        showNavigationMenu = showNavigationMenu,
+                        actions = currentTopBarActions,
+                    )
+                }
+            } else null
+        // 对话与嵌入设置各自管理玻璃。其余路由仅采样背景，不把顶栏捕获进自己的采样层。
+        val captureHeader = !currentScreen.usesEmbeddedSettingsTopBar && chatTopBar == null &&
+            com.kiyori.design.theme.rememberShouldRenderRealtimeLiquidGlass()
+        val headerBackdrop = if (captureHeader) com.kiyori.design.theme.rememberKiyoriSolidLayerBackdrop() else null
+        Box(Modifier.fillMaxSize()) {
+            Box(
+                Modifier.matchParentSize()
+                    .then(if (headerBackdrop != null) Modifier.layerBackdrop(headerBackdrop) else Modifier)
+                    .background(MaterialTheme.colorScheme.background)
+                    .kiyoriMistBackdrop(rootMist, appearance = resolvedAppearance),
+            )
         // 使用Scaffold来正确处理顶部栏和内容的布局
         // contentWindowInsets = WindowInsets(0) 让内容可以延伸到系统栏下方，使背景能够完全填充
         Scaffold(
@@ -306,110 +308,23 @@ fun AppContent(
                 if (currentScreen.usesEmbeddedSettingsTopBar) {
                     return@Scaffold
                 }
-                val topBarMist = kiyoriMistBackdropColors()
-                // 单一工具栏 - 使用小型化的设计
-                // 使用 windowInsets 参数让 TopAppBar 自己处理状态栏的 insets
-                Column {
-                    TopAppBar(
-                    windowInsets = WindowInsets.statusBars,
-                    title = {
-                        if (currentTopBarTitleContent != null) {
-                            currentTopBarTitleContent.content()
-                        } else {
-                            val primaryTitle = when {
-                                // 如果是AI对话界面且有自定义标题，则优先显示
-                                currentScreen is Screen.AiChat && !customChatTitle.isNullOrEmpty() ->
-                                    customChatTitle!!
-                                // 优先使用Screen的标题
-                                currentScreen.getTitle().isNotBlank() ->
-                                    currentScreen.getTitle()
-                                // 回退到导航项的标题资源
-                                selectedItem?.titleResId != null &&
-                                    selectedItem.titleResId != 0 ->
-                                    stringResource(id = selectedItem.titleResId)
-                                // 最后的默认值
-                                else -> ""
-                            }
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(end = 4.dp),
-                            ) {
-                                if (primaryTitle.isNotBlank()) {
-                                    Text(
-                                        text = primaryTitle,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize =
-                                            if (currentScreen.navItem == NavItem.Settings) 20.sp else 14.sp,
-                                        color = appBarContentColor,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = currentScreen !is Screen.AiChat || currentChatTitle.isBlank()),
-                                    )
-                                }
-
-                                // 显示当前聊天标题（仅在AI对话页面；主标题为空时不拼接多余的前缀横杠）
-                                if (currentScreen is Screen.AiChat && currentChatTitle.isNotBlank()) {
-                                    Text(
-                                        text = if (primaryTitle.isNotBlank()) " · $currentChatTitle" else currentChatTitle,
-                                        style = if (primaryTitle.isNotBlank()) MaterialTheme.typography.bodySmall else MaterialTheme.typography.titleSmall,
-                                        fontWeight = if (primaryTitle.isNotBlank()) FontWeight.Normal else FontWeight.Medium,
-                                        color = if (primaryTitle.isNotBlank()) appBarContentColor.copy(alpha = 0.8f) else appBarContentColor,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = if (primaryTitle.isNotBlank()) Modifier.widthIn(max = 180.dp) else Modifier.weight(1f),
-                                    )
-                                }
-                            }
-                        }
-                    },
-                    navigationIcon = {
-                        // 导航按钮：48dp 圆形裁切热区 + dsh-Go 90ms 按压缩放反馈 + 主题自适应墨色 + 长按名称提示
-                        val navInteraction = remember { MutableInteractionSource() }
-                        val navLabel =
-                            if (showNavigationMenu) stringResource(id = R.string.menu)
-                            else stringResource(R.string.app_content_navigate_back)
-                        com.kiyori.ui.components.KiyoriActionTooltip(navLabel) {
-                            IconButton(
-                                onClick = {
-                                    if (showNavigationMenu) {
-                                        onOpenNavigation()
-                                    } else {
-                                        onGoBack()
-                                    }
-                                },
-                                interactionSource = navInteraction,
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(CircleShape)
-                                    .kiyoriPressScale(navInteraction),
-                            ) {
-                                Icon(
-                                    if (showNavigationMenu) Icons.Default.Menu
-                                    else Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = navLabel,
-                                    tint = appBarIconTint,
-                                    modifier = Modifier.size(KiyoriSearchGeometry.icon.dp)
-                                )
-                            }
-                        }
-                    },
-                    actions = {
-                        if (currentTopBarTitleContent?.isSearch != true) KiyoriTopBarActions { currentTopBarActions?.invoke(this) }
-                        else currentTopBarActions?.invoke(this)
-                    },
-                    colors =
-                    TopAppBarDefaults.topAppBarColors(
-                        containerColor = appBarContainerColor,
-                        scrolledContainerColor = appBarContainerColor,
-                        titleContentColor = appBarContentColor,
-                        navigationIconContentColor = appBarContentColor,
-                        actionIconContentColor = appBarContentColor
-                    ),
-                    // Scaffold会处理 insets, 这里不再需要手动添加 modifier
-                )
-                    HorizontalDivider(
-                        thickness = KiyoriSurfaceTokens.outlineWidth,
-                        color = topBarMist.chromeHairline,
+                if (isAiChatScreen && currentTopBarTitleContent == null) return@Scaffold
+                val pageTitle = if (currentTopBarTitleContent == null) {
+                    currentScreen.getTitle().ifBlank {
+                        selectedItem?.titleResId?.takeIf { it != 0 }?.let { stringResource(it) }.orEmpty()
+                    }
+                } else ""
+                CompositionLocalProvider(com.kiyori.design.theme.LocalLiquidGlassBackdrop provides headerBackdrop) {
+                    KiyoriCompactTopBar(
+                        title = pageTitle,
+                        titleContent = currentTopBarTitleContent?.content,
+                        onBack = if (showNavigationMenu) onOpenNavigation else onGoBack,
+                        backIcon = if (showNavigationMenu) Icons.Default.Menu else Icons.AutoMirrored.Filled.ArrowBack,
+                        backContentDescription = stringResource(
+                            if (showNavigationMenu) R.string.menu else R.string.app_content_navigate_back,
+                        ),
+                        encapsulateActions = currentTopBarTitleContent?.isSearch != true,
+                        actions = currentTopBarActions,
                     )
                 }
             },
@@ -751,6 +666,7 @@ fun AppContent(
                                         screenStateHolder.SaveableStateProvider(screenKey) {
                                             CompositionLocalProvider(
                                                 LocalIsCurrentScreen provides isCurrentScreen,
+                                                LocalChatTopBar provides if (isCurrentScreen) chatTopBar else null,
                                                 LocalRouteInstanceId provides screenKey,
                                                 LocalTopBarActions provides { actions ->
                                                     topBarActionsByScreen[screenKey] = actions

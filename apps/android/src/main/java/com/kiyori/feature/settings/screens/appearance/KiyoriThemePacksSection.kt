@@ -1,5 +1,7 @@
 package com.kiyori.feature.settings.screens.appearance
 
+import com.kiyori.ui.components.KiyoriMenuItem
+import com.kiyori.ui.components.KiyoriPopupMenu
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -39,8 +41,6 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -620,11 +620,11 @@ private fun ThemePackLibraryRow(
                         modifier = Modifier.size(18.dp),
                     )
                 }
-                DropdownMenu(
+                KiyoriPopupMenu(
                     expanded = menuExpanded,
                     onDismissRequest = { menuExpanded = false },
                 ) {
-                    DropdownMenuItem(
+                    KiyoriMenuItem(
                         text = { Text(if (isBuiltIn) "基于此复制创作" else "在工坊中编辑") },
                         leadingIcon = {
                             Icon(Icons.Outlined.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -634,7 +634,7 @@ private fun ThemePackLibraryRow(
                             onRemixOrEdit()
                         },
                     )
-                    DropdownMenuItem(
+                    KiyoriMenuItem(
                         text = { Text("导出主题包 (.zip)") },
                         leadingIcon = {
                             Icon(Icons.Outlined.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -644,7 +644,7 @@ private fun ThemePackLibraryRow(
                             onExportZip()
                         },
                     )
-                    DropdownMenuItem(
+                    KiyoriMenuItem(
                         text = { Text("查看 theme.json") },
                         leadingIcon = {
                             Icon(Icons.Outlined.Code, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -655,7 +655,7 @@ private fun ThemePackLibraryRow(
                         },
                     )
                     if (onDelete != null) {
-                        DropdownMenuItem(
+                        KiyoriMenuItem(
                             text = { Text("删除本地主题包", color = scheme.error) },
                             leadingIcon = {
                                 Icon(

@@ -192,6 +192,10 @@ function Screen(ctx) {
     const selectedTmuxTabState = useStateValue(ctx, "selectedTmuxTab", "");
     const tmuxPreviewState = useStateValue(ctx, "tmuxPreview", text.tmuxPreviewTapHint);
     const tmuxLinesState = useStateValue(ctx, "tmuxLines", "300");
+    const reachable = useStateValue(ctx, "lastReachable", false);
+    const more = useStateValue(ctx, "more", false);
+    const advanced = useStateValue(ctx, "advanced", false);
+    const selected = selectedTmuxTabState.value.trim();
     const busyState = useStateValue(ctx, "busy", false);
     const actionLock = ctx.useRef("actionLock", false);
     const failedState = useStateValue(ctx, "failed", false);
@@ -229,14 +233,28 @@ function Screen(ctx) {
         [ENV_KEYS.username]: usernameState.value.trim(), [ENV_KEYS.password]: passwordState.value,
         [ENV_KEYS.privateKeyPath]: privateKeyPathState.value.trim(), [ENV_KEYS.timeoutMs]: timeoutMsState.value.trim()
     });
-    const saveCurrentConfigToEnv = async () => {
-        getConnectionParams();
-        for (const [key, value] of Object.entries(configValues())) {
-            const saved = ctx.getEnv(key) ?? (key === ENV_KEYS.port ? "22" : key === ENV_KEYS.timeoutMs ? "20000" : "");
-            if (saved !== value)
-                throw new Error(text.saveBeforeAction);
-        }
+    const savedValue = (key) => ctx.getEnv(key) || (key === ENV_KEYS.port ? "22" : key === ENV_KEYS.timeoutMs ? "20000" : "");
+    const targetChanged = () => Object.entries(configValues()).some(([key, value]) => savedValue(key) !== value);
+    const discardChanges = () => {
+        if (actionLock.current)
+            return;
+        hostState.set(savedValue(ENV_KEYS.host));
+        portState.set(savedValue(ENV_KEYS.port));
+        usernameState.set(savedValue(ENV_KEYS.username));
+        passwordState.set(savedValue(ENV_KEYS.password));
+        privateKeyPathState.set(savedValue(ENV_KEYS.privateKeyPath));
+        timeoutMsState.set(savedValue(ENV_KEYS.timeoutMs));
+        statusState.set(text.statusLoadedCurrentConfig);
+        failedState.set(false);
+        outputState.set("");
     };
+    const requireSavedTarget = () => {
+        getConnectionParams();
+        if (targetChanged())
+            throw new Error(text.saveBeforeAction);
+    };
+    const dirty = targetChanged();
+    const canControl = !busyState.value && !dirty && !!selected && tmuxTabsState.value.some(tab => tab.windowName === selected);
     const callLinuxTool = async (toolName, params) => {
         const packageName = resolveRuntimePackageName(ctx, LINUX_SSH_PACKAGE_NAME);
         await ensureImportedAndUsed(ctx, packageName);
@@ -247,10 +265,12 @@ function Screen(ctx) {
             for (const key of ["host", "port", "username", "password", "private_key_path"])
                 delete request[key];
         }
+        reachable.set(false);
         const result = await ctx.callTool(resolved, request);
         const record = parseToolRecord(result);
         if (record.success !== true)
             throw new Error(asText(record.error) || getToolOutputText(result) || text.toolCallFailedPrefix + toolName);
+        reachable.set(toolName !== "linux_ssh_configure");
         return result;
     };
     const runAction = async (title, action) => {
@@ -259,18 +279,23 @@ function Screen(ctx) {
         }
         actionLock.current = true;
         failedState.set(false);
+        deleteConfirmation.set("");
+        more.set(false);
         busyState.set(true);
         statusState.set(`${title}...`);
         try {
-            const result = await action();
-            outputState.set(result ? formatResult(result) : "");
+            // Terminal output already belongs to the selected window. Never echo the raw tool envelope below it.
+            await action();
+            outputState.set("");
             statusState.set(`${title}${text.actionCompletedSuffix}`);
         }
         catch (error) {
             failedState.set(true);
             console.error("Linux SSH action failed");
-            statusState.set(`${title}${text.actionFailedSuffix}`);
-            outputState.set(toErrorText(error));
+            const reason = toErrorText(error);
+            const sent = title === text.actionRunTmuxCommand && reason === text.outputUnavailable;
+            statusState.set(sent ? text.outputUnavailable : `${title}${text.actionFailedSuffix}`);
+            outputState.set(sent ? "" : reason);
         }
         finally {
             actionLock.current = false;
@@ -286,6 +311,7 @@ function Screen(ctx) {
             const result = await callLinuxTool("linux_ssh_configure", params);
             tmuxTabsState.set([]);
             selectedTmuxTabState.set("");
+            tmuxCommandState.set("");
             tmuxPreviewState.set(text.tmuxPreviewTapHint);
             return result;
         });
@@ -306,21 +332,21 @@ function Screen(ctx) {
     const refreshTmuxTabsAction = async () => {
         await runAction(text.actionSyncTmuxSession, async () => {
             captureLineCount();
-            await saveCurrentConfigToEnv();
+            requireSavedTarget();
             const listResult = await callLinuxTool("linux_ssh_tmux_list_windows", getConnectionParams());
             const tabs = parseTmuxTabsFromListResult(listResult);
             tmuxTabsState.set(tabs);
-            const listRecord = parseToolRecord(listResult);
-            const sessionExists = listRecord.sessionExists !== false;
             const current = selectedTmuxTabState.value;
             const nextSelected = tabs.some((tab) => tab.windowName === current)
                 ? current
-                : (tabs[0]?.windowName || "");
+                : "";
             selectedTmuxTabState.set(nextSelected);
+            if (!nextSelected && tabs.length > 0) {
+                tmuxPreviewState.set(text.errorSelectTmuxTabFirst);
+                return;
+            }
             if (!nextSelected) {
-                tmuxPreviewState.set(sessionExists
-                    ? text.tmuxSessionNoWindowsAfterCommand
-                    : text.tmuxSessionNotFoundAutoCreate);
+                tmuxPreviewState.set(text.tmuxPreviewTapHint);
                 return { listResult, tabs };
             }
             const captureResult = await captureTmuxWindow(nextSelected);
@@ -332,7 +358,7 @@ function Screen(ctx) {
     const createTmuxTabAction = async () => {
         await runAction(text.actionCreateTmuxTab, async () => {
             captureLineCount();
-            await saveCurrentConfigToEnv();
+            requireSavedTarget();
             const listResult = await callLinuxTool("linux_ssh_tmux_list_windows", getConnectionParams());
             const tabs = parseTmuxTabsFromListResult(listResult);
             const windowName = getNextTaskWindowName(tabs);
@@ -342,6 +368,7 @@ function Screen(ctx) {
                 control: "enter"
             });
             selectedTmuxTabState.set(windowName);
+            tmuxPreviewState.set(text.tmuxWindowNoOutput);
             const listAfterCreateResult = await callLinuxTool("linux_ssh_tmux_list_windows", getConnectionParams());
             tmuxTabsState.set(parseTmuxTabsFromListResult(listAfterCreateResult));
             const captureResult = await captureTmuxWindow(windowName);
@@ -363,33 +390,23 @@ function Screen(ctx) {
         await runAction(text.actionDeleteCurrentTab, async () => {
             captureLineCount();
             const windowName = selectedTmuxTabState.value.trim();
-            if (!windowName) {
+            if (!canControl || !windowName) {
                 throw new Error(text.errorDeleteTabRequired);
             }
-            await saveCurrentConfigToEnv();
+            requireSavedTarget();
             const removeResult = await callLinuxTool("linux_ssh_tmux_close", {
                 ...getConnectionParams(),
                 window_name: windowName
             });
+            selectedTmuxTabState.set("");
+            tmuxTabsState.set([]);
+            tmuxPreviewState.set(text.tmuxPreviewTapHint);
             const listAfterDeleteResult = await callLinuxTool("linux_ssh_tmux_list_windows", getConnectionParams());
             const tabs = parseTmuxTabsFromListResult(listAfterDeleteResult);
             tmuxTabsState.set(tabs);
-            const nextSelected = tabs[0]?.windowName || "";
-            selectedTmuxTabState.set(nextSelected);
-            if (!nextSelected) {
-                const listRecord = parseToolRecord(listAfterDeleteResult);
-                const sessionExists = listRecord.sessionExists !== false;
-                tmuxPreviewState.set(sessionExists
-                    ? text.tmuxSessionNoWindowsCreateBelow
-                    : text.tmuxSessionNotFoundAutoCreate);
-                tmuxCommandState.set("");
-                return { removeResult, listAfterDeleteResult, tabs };
-            }
-            const captureResult = await captureTmuxWindow(nextSelected);
-            const previewText = getToolOutputText(captureResult).trim();
-            tmuxPreviewState.set(previewText || text.tmuxWindowNoOutput);
             tmuxCommandState.set("");
-            return { removeResult, listAfterDeleteResult, captureResult, tabs };
+            tmuxPreviewState.set(tabs.length ? text.errorSelectTmuxTabFirst : text.tmuxPreviewTapHint);
+            return { removeResult, listAfterDeleteResult, tabs };
         });
     };
     const selectTmuxTabAction = async (windowName) => {
@@ -398,9 +415,9 @@ function Screen(ctx) {
         }
         await runAction(text.actionLoadTmuxWindow, async () => {
             captureLineCount();
+            requireSavedTarget();
             selectedTmuxTabState.set(windowName);
-            deleteConfirmation.set("");
-            await saveCurrentConfigToEnv();
+            tmuxPreviewState.set(text.tmuxWindowNoOutput);
             const captureResult = await captureTmuxWindow(windowName);
             const previewText = getToolOutputText(captureResult).trim();
             tmuxPreviewState.set(previewText || text.tmuxWindowNoOutput);
@@ -416,7 +433,7 @@ function Screen(ctx) {
             return;
         }
         await runAction(text.actionRefreshTmuxPreview, async () => {
-            await saveCurrentConfigToEnv();
+            requireSavedTarget();
             const captureResult = await captureTmuxWindow(windowName);
             const previewText = getToolOutputText(captureResult).trim();
             tmuxPreviewState.set(previewText || text.tmuxWindowNoOutput);
@@ -427,32 +444,38 @@ function Screen(ctx) {
         await runAction(text.actionRunTmuxCommand, async () => {
             // 先校验预览参数，再执行真实命令；不能在命令完成后才因非法行数报告失败。
             captureLineCount();
-            const selectedWindow = selectedTmuxTabState.value.trim();
-            const windowName = selectedWindow || tmuxTabsState.value[0]?.windowName || getNextTaskWindowName(tmuxTabsState.value);
+            const windowName = selected;
+            if (!canControl)
+                throw new Error(text.errorSelectTmuxTabFirst);
             const command = tmuxCommandState.value.trim();
             if (!command) {
                 throw new Error(text.errorEnterCommandFirst);
             }
-            await saveCurrentConfigToEnv();
-            if (!selectedWindow) {
-                selectedTmuxTabState.set(windowName);
-            }
+            requireSavedTarget();
             const runResult = await callLinuxTool("linux_ssh_tmux_input", {
                 ...getConnectionParams(),
                 window_name: windowName,
                 input: command,
                 control: "enter"
             });
-            const captureResult = await captureTmuxWindow(windowName);
-            const previewText = getToolOutputText(captureResult).trim();
-            tmuxPreviewState.set(previewText || text.tmuxWindowNoOutput);
+            // An acknowledged send is final even if the subsequent read fails.
             tmuxCommandState.set("");
-            return { runResult, captureResult };
+            tmuxPreviewState.set(text.outputUnavailable);
+            try {
+                const captureResult = await captureTmuxWindow(windowName);
+                const previewText = getToolOutputText(captureResult).trim();
+                tmuxPreviewState.set(previewText || text.tmuxWindowNoOutput);
+                return { runResult, captureResult };
+            }
+            catch {
+                console.error("SSH output capture failed after acknowledged input");
+                throw new Error(text.outputUnavailable);
+            }
         });
     };
     const sendTmuxControlAction = async (control) => {
         const windowName = selectedTmuxTabState.value.trim();
-        if (!windowName) {
+        if (!canControl || !windowName) {
             await runAction(control.toUpperCase(), async () => {
                 throw new Error(text.errorSelectTmuxTabFirst);
             });
@@ -460,7 +483,7 @@ function Screen(ctx) {
         }
         await runAction(control === "ctrl_c" ? "Ctrl+C" : "Ctrl+D", async () => {
             captureLineCount();
-            await saveCurrentConfigToEnv();
+            requireSavedTarget();
             const runResult = await callLinuxTool("linux_ssh_tmux_input", {
                 ...getConnectionParams(),
                 window_name: windowName,
@@ -476,7 +499,9 @@ function Screen(ctx) {
     const tmuxPanelExpandedState = useStateValue(ctx, "tmuxPanelExpanded", true);
     const configuredSummary = hostState.value.trim() && usernameState.value.trim()
         ? `${usernameState.value.trim()}@${hostState.value.trim()}:${portState.value.trim() || "22"}`
-        : "未配置";
+        : text.unconfigured;
+    const targetStatus = dirty ? text.unsaved : busyState.value ? text.checking
+        : reachable.value ? text.lastReachable : text.unchecked;
     return ctx.UI.LazyColumn({
         onLoad: async () => {
             if (!hasInitializedState.value) {
@@ -503,7 +528,11 @@ function Screen(ctx) {
                         fillMaxWidth: true,
                         horizontalArrangement: "spaceBetween",
                         verticalAlignment: "center",
-                        onClick: () => configExpandedState.set(!configExpandedState.value)
+                        onClick: () => {
+                            if (!actionLock.current && (!configExpandedState.value || !dirty)) {
+                                configExpandedState.set(!configExpandedState.value);
+                            }
+                        }
                     }, [
                         ctx.UI.Row({ verticalAlignment: "center", weight: 1, spacing: 8 }, [
                             ctx.UI.Icon({ name: "settings", tint: "primary", size: 20 }),
@@ -513,18 +542,14 @@ function Screen(ctx) {
                                 fontWeight: "bold",
                                 color: "onSurface"
                             }),
-                            ctx.UI.Text({
-                                text: configuredSummary,
-                                style: "labelSmall",
-                                color: "onSurfaceVariant",
-                                maxLines: 1
-                            })
+                            ctx.UI.Text({ text: targetStatus, weight: 1, style: "labelSmall", color: "onSurfaceVariant" })
                         ]),
                         ctx.UI.Icon({
                             name: configExpandedState.value ? "expandLess" : "expandMore",
                             tint: "onSurfaceVariant"
                         })
                     ]),
+                    ctx.UI.Text({ text: configuredSummary, style: "bodyMedium", color: "onSurface" }),
                     configExpandedState.value ? ctx.UI.Column({ spacing: 8 }, [
                         ctx.UI.Row({ spacing: 8 }, [
                             ctx.UI.Column({ weight: 2, spacing: 4 }, [
@@ -591,6 +616,12 @@ function Screen(ctx) {
                                 placeholder: "/path/to/id_rsa"
                             })
                         ]),
+                        ctx.UI.Button({ text: text.advanced, onClick: () => advanced.set(!advanced.value) }),
+                        advanced.value ? ctx.UI.Column({ spacing: 4 }, [
+                            ctx.UI.Text({ text: text.tmuxPreviewLinesLabel, style: "labelMedium" }),
+                            ctx.UI.TextField({ value: tmuxLinesState.value, onValueChange: tmuxLinesState.set,
+                                enabled: !busyState.value, singleLine: true, placeholder: "300" })
+                        ]) : ctx.UI.Spacer({ height: 0 }),
                         ctx.UI.Row({ fillMaxWidth: true, spacing: 8 }, [
                             ctx.UI.Button({
                                 text: text.saveConfigButton,
@@ -605,7 +636,7 @@ function Screen(ctx) {
                                 weight: 1,
                                 shape: { cornerRadius: 8 },
                                 onClick: async () => runAction(text.testConnection, async () => {
-                                    await saveCurrentConfigToEnv();
+                                    requireSavedTarget();
                                     return await callLinuxTool("linux_ssh_test_connection", {});
                                 })
                             })
@@ -616,7 +647,7 @@ function Screen(ctx) {
                             fillMaxWidth: true,
                             shape: { cornerRadius: 8 },
                             onClick: async () => runAction(text.installTmux, async () => {
-                                await saveCurrentConfigToEnv();
+                                requireSavedTarget();
                                 return await callLinuxTool("linux_ssh_ensure_tmux", {});
                             })
                         })
@@ -625,7 +656,7 @@ function Screen(ctx) {
             ]);
             const tmuxPreviewLinesRaw = (tmuxPreviewState.value || text.tmuxPreviewTapHint).replace(/\r/g, "").split("\n");
             const tmuxPreviewLines = tmuxPreviewLinesRaw.length > 0 ? tmuxPreviewLinesRaw : [text.tmuxPreviewTapHint];
-            const tmuxPreviewHeight = Math.min(300, Math.max(140, tmuxPreviewLines.length * 18 + 16));
+            const tmuxPreviewHeight = selected ? Math.min(420, Math.max(240, tmuxPreviewLines.length * 18 + 16)) : 68;
             // 远程 tmux 终端卡片
             const tmuxCard = ctx.UI.Card({
                 fillMaxWidth: true,
@@ -649,7 +680,7 @@ function Screen(ctx) {
                                 fontWeight: "bold"
                             }),
                             ctx.UI.Text({
-                                text: tmuxTabsState.value.length > 0 ? `${tmuxTabsState.value.length} 窗口` : "",
+                                text: tmuxTabsState.value.length > 0 ? `${text.tmuxSessionTabsTitle} · ${tmuxTabsState.value.length}` : "",
                                 style: "labelSmall",
                                 color: "onSurfaceVariant"
                             })
@@ -660,11 +691,11 @@ function Screen(ctx) {
                         })
                     ]),
                     tmuxPanelExpandedState.value ? ctx.UI.Column({ spacing: 8 }, [
-                        ctx.UI.Row({
-                            fillMaxWidth: true,
-                            horizontalArrangement: "spaceBetween",
-                            verticalAlignment: "center"
-                        }, [
+                        ctx.UI.Row({ fillMaxWidth: true, spacing: 6 }, [
+                            ctx.UI.Button({ text: text.syncWindows, weight: 1, enabled: !busyState.value, onClick: refreshTmuxTabsAction }),
+                            ctx.UI.Button({ text: text.newWindow, weight: 1, enabled: !busyState.value, onClick: createTmuxTabAction })
+                        ]),
+                        ctx.UI.Row({ fillMaxWidth: true, verticalAlignment: "center" }, [
                             tmuxTabsState.value.length > 0
                                 ? ctx.UI.LazyRow({ spacing: 6, weight: 1 }, tmuxTabsState.value.map((tab) => ctx.UI.Surface({
                                     shape: { cornerRadius: 8 },
@@ -689,33 +720,15 @@ function Screen(ctx) {
                                     color: "onSurfaceVariant",
                                     weight: 1
                                 }),
-                            ctx.UI.Row({ spacing: 0, verticalAlignment: "center" }, [
-                                ctx.UI.IconButton({
-                                    icon: Icons.Add,
-                                    enabled: !busyState.value,
-                                    width: 38,
-                                    height: 38,
-                                    padding: 0,
-                                    onClick: createTmuxTabAction
-                                }),
-                                ctx.UI.IconButton({
-                                    icon: Icons.Sync,
-                                    enabled: !busyState.value,
-                                    width: 38,
-                                    height: 38,
-                                    padding: 0,
-                                    onClick: refreshTmuxTabsAction
-                                }),
-                                ctx.UI.IconButton({
-                                    icon: Icons.Delete,
-                                    enabled: !busyState.value && !!selectedTmuxTabState.value,
-                                    width: 38,
-                                    height: 38,
-                                    padding: 0,
-                                    onClick: deleteTmuxTabAction
-                                })
-                            ])
+                            selected ? ctx.UI.Button({ text: text.more, enabled: !busyState.value, onClick: () => {
+                                    more.set(!more.value);
+                                    deleteConfirmation.set("");
+                                } }) : ctx.UI.Spacer({ width: 0 })
                         ]),
+                        more.value && selected ? ctx.UI.Button({
+                            text: deleteConfirmation.value === selected ? text.confirmDelete + " " + selected : text.actionDeleteCurrentTab,
+                            enabled: canControl, onClick: deleteTmuxTabAction
+                        }) : ctx.UI.Spacer({ height: 0 }),
                         ctx.UI.Surface({
                             fillMaxWidth: true,
                             shape: { cornerRadius: 10 },
@@ -731,36 +744,16 @@ function Screen(ctx) {
                                     ctx.UI.Text({
                                         text: selectedTmuxTabState.value
                                             ? `${DEFAULT_TMUX_SESSION_NAME} / ${selectedTmuxTabState.value}`
-                                            : `${DEFAULT_TMUX_SESSION_NAME} / 未选择`,
+                                            : text.noSelection,
                                         style: "labelSmall",
                                         color: "#9EE6FF",
                                         maxLines: 1,
                                         weight: 1
                                     }),
-                                    ctx.UI.Row({ spacing: 8, verticalAlignment: "center" }, [
-                                        ctx.UI.Surface({
-                                            shape: { cornerRadius: 4 },
-                                            containerColor: "#1E293B"
-                                        }, [
-                                            ctx.UI.Row({
-                                                padding: { horizontal: 7, vertical: 3 },
-                                                onClick: busyState.value ? undefined : () => sendTmuxControlAction("ctrl_c")
-                                            }, [
-                                                ctx.UI.Text({ text: "Ctrl+C", style: "labelSmall", color: "#FCA5A5" })
-                                            ])
-                                        ]),
-                                        ctx.UI.Row({
-                                            padding: { horizontal: 4, vertical: 4 },
-                                            verticalAlignment: "center",
-                                            onClick: busyState.value ? undefined : refreshSelectedTmuxWindowAction
-                                        }, [
-                                            ctx.UI.Icon({
-                                                name: "refresh",
-                                                tint: "#E2E8F0",
-                                                size: 18
-                                            })
-                                        ])
-                                    ])
+                                    canControl ? ctx.UI.Row({ spacing: 12, verticalAlignment: "center" }, [
+                                        ctx.UI.Row({ padding: { horizontal: 6, vertical: 16 }, onClick: () => sendTmuxControlAction("ctrl_c") }, [ctx.UI.Text({ text: "Ctrl+C", style: "labelMedium", color: "#FCA5A5" })]),
+                                        ctx.UI.Row({ padding: { horizontal: 6, vertical: 16 }, onClick: refreshSelectedTmuxWindowAction }, [ctx.UI.Text({ text: text.refreshOutput, style: "labelMedium", color: "#9EE6FF" })])
+                                    ]) : ctx.UI.Spacer({ width: 0 })
                                 ]),
                                 ctx.UI.Surface({
                                     fillMaxWidth: true,
@@ -791,19 +784,10 @@ function Screen(ctx) {
                                     minLines: 1
                                 })
                             ]),
-                            ctx.UI.Column({ width: 76, spacing: 4 }, [
-                                ctx.UI.TextField({
-                                    enabled: !busyState.value,
-                                    value: tmuxLinesState.value,
-                                    onValueChange: tmuxLinesState.set,
-                                    singleLine: true,
-                                    placeholder: "300"
-                                })
-                            ])
                         ]),
                         ctx.UI.Button({
                             text: text.tmuxSendCurrentTabButton,
-                            enabled: !busyState.value,
+                            enabled: canControl && !!tmuxCommandState.value.trim(),
                             onClick: runTmuxCommandAction,
                             fillMaxWidth: true,
                             shape: { cornerRadius: 8 }
@@ -811,7 +795,11 @@ function Screen(ctx) {
                     ]) : ctx.UI.Spacer({ height: 0 })
                 ])
             ]);
-            return [tmuxCard, configCard];
+            return configExpandedState.value ? [configCard,
+                dirty
+                    ? ctx.UI.Button({ text: text.discardChanges, enabled: !busyState.value, onClick: discardChanges })
+                    : ctx.UI.Button({ text: text.terminal, enabled: !busyState.value, onClick: () => configExpandedState.set(false) })
+            ] : [configCard, tmuxCard];
         })(),
         // 紧凑状态卡片
         ctx.UI.Card({
