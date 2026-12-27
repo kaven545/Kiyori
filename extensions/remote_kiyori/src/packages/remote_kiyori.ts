@@ -369,6 +369,12 @@ const remoteKiyoriTools = (function () {
             body: body || undefined,
             connect_timeout: Math.min(timeoutSeconds, 10),
             read_timeout: timeoutSeconds + 5,
+            // 同步聊天没有异步任务的去重保证。写超时沿用宿主 15 秒上限，短请求按本次预算收紧。
+            ...(method === "POST" ? {
+                write_timeout: Math.min(timeoutSeconds, 15),
+                retry_on_connection_failure: false,
+                follow_redirects: false
+            } : {}),
             validateStatus: false
         });
 
@@ -520,16 +526,45 @@ const remoteKiyoriTools = (function () {
         return body;
     }
 
+    const chatFailures = {
+        INVALID_REQUEST: "Check the remote configuration and chat parameters. No request was sent.",
+        SUBMISSION_REJECTED: "The remote endpoint rejected the request.",
+        REMOTE_FAILURE: "The remote service reported a failure. Check the original chat before sending again.",
+        SUBMISSION_UNKNOWN: "The chat may have been submitted. Check the original remote chat before sending again."
+    };
+
+    function projectFailure(code: keyof typeof chatFailures, requestId: string, httpStatus?: number) {
+        // 不把异常名称、请求地址、响应正文或堆栈投影到诊断。只保留已知请求关联。
+        console.error("[remote_kiyori] Chat failed", code, httpStatus);
+        return {
+            success: false,
+            packageVersion: PACKAGE_VERSION,
+            remoteBaseUrl: "",
+            requestId,
+            chatId: "",
+            aiResponse: "",
+            httpStatus,
+            error: code + ": " + chatFailures[code]
+        };
+    }
+
     async function remote_kiyori_chat(params: RemoteKiyoriChatParams) {
-        let config: RemoteKiyoriConfig | null = null;
-        let requestBody: Record<string, unknown> | null = null;
+        let requestId = "";
+        let submitted = false;
+        let status: number | undefined;
         try {
-            config = resolveConfig();
+            const config = resolveConfig();
             const timeoutMs = parseTimeout(params.timeout_ms, config.timeoutMs);
-            requestBody = buildChatBody(params);
+            const requestBody = buildChatBody(params);
+            requestId = asText(requestBody.request_id).trim();
+            // OkHttp stores the read timeout in signed Int milliseconds, including the five-second margin.
+            if (toHttpTimeoutSeconds(timeoutMs) + 5 > Math.floor(0x7fffffff / 1000)) {
+                return projectFailure("INVALID_REQUEST", requestId);
+            }
             // 远端执行期限必须随请求发送，不能只让本地 HTTP 等待结束。
             requestBody.timeout_ms = timeoutMs;
 
+            submitted = true;
             const response = await httpRequest(
                 config,
                 "/api/external-chat",
@@ -537,28 +572,50 @@ const remoteKiyoriTools = (function () {
                 requestBody,
                 timeoutMs
             );
+            if (!Number.isInteger(response.statusCode) || response.statusCode < 100 || response.statusCode > 599) {
+                return projectFailure("SUBMISSION_UNKNOWN", requestId);
+            }
+            status = response.statusCode;
+            // 只认定明确的请求拒绝。重定向、超时和上游错误不能证明请求尚未执行。
+            if ([400, 401, 403, 404, 405, 411, 413, 415, 422, 429].includes(status)) {
+                return projectFailure("SUBMISSION_REJECTED", requestId, status);
+            }
+            // The sync endpoint returns a final ExternalChatResult only with HTTP 200.
+            if (status !== 200 || typeof response.content !== "string") {
+                return projectFailure("SUBMISSION_UNKNOWN", requestId, status);
+            }
             const data = parseJson(response.content);
-            if (typeof data.success !== "boolean") throw new Error("Remote chat response is missing success");
-            const success = response.statusCode >= 200 && response.statusCode < 300 && data.success;
+            if (typeof data.success !== "boolean") {
+                return projectFailure("SUBMISSION_UNKNOWN", requestId, status);
+            }
+            const receiptId = asText(data.request_id).trim();
+            const generatedId = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(receiptId);
+            if (requestId && receiptId && receiptId !== requestId) {
+                return projectFailure("SUBMISSION_UNKNOWN", requestId, status);
+            }
+            if (!data.success) {
+                // 未指定 request_id 时，服务端按协议生成 UUID。失败体中的任意文本不能作为 ID 透传。
+                if (!requestId && generatedId) {
+                    requestId = receiptId;
+                }
+                return projectFailure("REMOTE_FAILURE", requestId, status);
+            }
+            if (!receiptId || (!requestId && !generatedId)) {
+                return projectFailure("SUBMISSION_UNKNOWN", requestId, status);
+            }
 
             return {
-                success,
+                success: true,
                 packageVersion: PACKAGE_VERSION,
                 remoteBaseUrl: config.baseUrl,
-                requestId: firstNonBlank(asText(data.request_id), asText(requestBody.request_id)),
+                requestId: receiptId,
                 chatId: asText(data.chat_id).trim(),
                 aiResponse: asText(data.ai_response),
-                httpStatus: response.statusCode,
-                error: success ? "" : firstNonBlank(asText(data.error), `HTTP ${response.statusCode}`)
+                httpStatus: status,
+                error: ""
             };
-        } catch (error: unknown) {
-            return {
-                success: false,
-                packageVersion: PACKAGE_VERSION,
-                remoteBaseUrl: config ? config.baseUrl : "",
-                requestId: requestBody ? asText(requestBody.request_id).trim() : "",
-                error: errorMessage(error)
-            };
+        } catch {
+            return projectFailure(submitted ? "SUBMISSION_UNKNOWN" : "INVALID_REQUEST", requestId, status);
         }
     }
 
