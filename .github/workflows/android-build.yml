@@ -35,6 +35,7 @@ on:
       - buildSrc/**
       - config/architecture/**
       - ci/script/check_architecture_boundaries.py
+      - ci/script/prepare_terminal.py
       - ci/script/download_android_dependencies.sh
       - ci/script/prepare_android_dependencies.py
       - ci/script/prepare_mpv_player_dependency.py
@@ -118,6 +119,9 @@ jobs:
 
       - name: Prepare repository Python runtime
         run: python3 -m venv .venv
+
+      - name: Prepare pinned terminal for readiness
+        run: python3 -B ci/script/prepare_terminal.py --candidate "$GITHUB_SHA"
 
       - name: Check formal development readiness
         run: python3 -B ci/script/check_formal_readiness.py --repository "$GITHUB_WORKSPACE"
