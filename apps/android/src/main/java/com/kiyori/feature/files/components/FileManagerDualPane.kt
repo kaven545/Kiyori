@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -42,8 +41,10 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSurfaceTokens
@@ -77,10 +78,7 @@ fun FileManagerDualPane(
     leftIsDropTarget: Boolean = false,
     rightIsDropTarget: Boolean = false,
 ) {
-    Row(
-        modifier = Modifier.fillMaxSize(),
-        horizontalArrangement = Arrangement.spacedBy(0.dp),
-    ) {
+    Layout(content = {
         FileManagerPaneColumn(
             pane = FileManagerPane.LEFT,
             state = left,
@@ -99,9 +97,6 @@ fun FileManagerDualPane(
             onItemLongClick = onItemLongClick,
             onItemSwipeRight = onItemSwipeRight,
             onItemToggleSelection = onItemToggleSelection,
-            modifier = Modifier
-                .weight(1f)
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start)),
         )
         VerticalDivider(
             thickness = KiyoriSurfaceTokens.outlineWidth,
@@ -125,10 +120,25 @@ fun FileManagerDualPane(
             onItemLongClick = onItemLongClick,
             onItemSwipeRight = onItemSwipeRight,
             onItemToggleSelection = onItemToggleSelection,
-            modifier = Modifier
-                .weight(1f)
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.End)),
         )
+    }, modifier = Modifier
+        .fillMaxSize()
+        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+    ) { measurables, constraints ->
+        // LEFT/RIGHT 与菜单来源、同步目标共用物理栏位。仅固定两栏的 x，栏内继续使用系统方向。
+        val width = constraints.maxWidth
+        val height = constraints.maxHeight
+        val divider = measurables[1].measure(constraints.copy(minWidth = 0))
+        val paneWidth = (width - divider.width) / 2
+        val paneConstraints = Constraints.fixed(paneWidth, height)
+        val leftPane = measurables[0].measure(paneConstraints)
+        val rightPane = measurables[2].measure(paneConstraints)
+        layout(width, height) {
+            leftPane.place(0, 0)
+            divider.place(paneWidth, 0)
+            // 奇数剩余像素留在分隔处，避免任一栏缩窄或外沿出现间隙。
+            rightPane.place(width - paneWidth, 0)
+        }
     }
 }
 
@@ -151,7 +161,6 @@ private fun FileManagerPaneColumn(
     onItemLongClick: (FileManagerPane, FileItem) -> Unit,
     onItemSwipeRight: (FileManagerPane, FileItem) -> Unit,
     onItemToggleSelection: (FileManagerPane, FileItem) -> Unit,
-    modifier: Modifier,
 ) {
     val isActive = pane == activePane
     val latestActive by rememberUpdatedState(isActive)
@@ -174,7 +183,7 @@ private fun FileManagerPaneColumn(
     }
 
     Surface(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxHeight()
             .clipToBounds()
             .semantics {
