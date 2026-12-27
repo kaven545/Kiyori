@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="workbench_open_project_folder">Abrir la carpeta %1$d</string>
+    <string name="workbench_copy_project_folder">Copiar la ruta de la carpeta %1$d</string>
+    <string name="workbench_remove_draft_folder">Quitar la carpeta %1$d del borrador</string>
+</resources>

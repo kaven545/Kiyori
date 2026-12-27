@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="workbench_open_project_folder">Buka folder ke-%1$d</string>
+    <string name="workbench_copy_project_folder">Salin jalur folder ke-%1$d</string>
+    <string name="workbench_remove_draft_folder">Hapus folder ke-%1$d dari draf</string>
+</resources>

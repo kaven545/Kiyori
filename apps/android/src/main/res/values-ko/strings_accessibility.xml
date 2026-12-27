@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="workbench_open_project_folder">%1$d번째 폴더 열기</string>
+    <string name="workbench_copy_project_folder">%1$d번째 폴더 경로 복사</string>
+    <string name="workbench_remove_draft_folder">초안에서 %1$d번째 폴더 제외</string>
+</resources>

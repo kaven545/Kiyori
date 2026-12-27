@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="workbench_open_project_folder">打开第 %1$d 个目录</string>
+    <string name="workbench_copy_project_folder">复制第 %1$d 个目录的路径</string>
+    <string name="workbench_remove_draft_folder">从草稿中移除第 %1$d 个目录</string>
+</resources>

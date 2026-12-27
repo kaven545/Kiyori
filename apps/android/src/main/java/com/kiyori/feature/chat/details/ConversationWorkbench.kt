@@ -3,6 +3,7 @@ package com.kiyori.feature.chat.details
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -87,6 +88,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -274,15 +276,7 @@ internal fun ConversationWorkbench(
                     busy = busy,
                     copiedFeedback = copiedFeedback,
                     onPickProject = { showProjectPicker = true },
-                    onOpenFolderExternal = { path ->
-                        val localDir = File(path)
-                        if (openDirectory != null && localDir.isAbsolute && localDir.exists() && localDir.isDirectory) {
-                            openDirectory(path)
-                        } else {
-                            clipboard.setText(AnnotatedString(path))
-                            copiedFeedback = true
-                        }
-                    },
+                    openDirectory = openDirectory,
                     onCopyPath = { path ->
                         clipboard.setText(AnnotatedString(path))
                         copiedFeedback = true
@@ -749,7 +743,7 @@ private fun ProjectPathsCard(
     busy: Boolean,
     copiedFeedback: Boolean,
     onPickProject: () -> Unit,
-    onOpenFolderExternal: (String) -> Unit,
+    openDirectory: ((String) -> Unit)?,
     onCopyPath: (String) -> Unit,
     onSwitchWorkspace: ((path: String, env: String?) -> Unit)?,
 ) {
@@ -827,7 +821,9 @@ private fun ProjectPathsCard(
                                 onSwitchWorkspace(folder.path, WorkspaceEnvironment.inferForPath(folder.path))
                             }
                         },
-                        onOpenExternal = { onOpenFolderExternal(folder.path) },
+                        folderNumber = index + 1,
+                        openDirectory = openDirectory,
+                        onCopyPath = onCopyPath,
                     )
                 }
             }
@@ -1295,7 +1291,7 @@ private fun WorkbenchSubagentCard(
 }
 
 @Composable
-private fun WorkbenchProjectFolderRow(
+internal fun WorkbenchProjectFolderRow(
     folder: AgentProjectFolder,
     projectTitle: String,
     isSingleFolder: Boolean,
@@ -1303,11 +1299,17 @@ private fun WorkbenchProjectFolderRow(
     isActive: Boolean,
     enabled: Boolean,
     onSelectFocus: () -> Unit,
-    onOpenExternal: () -> Unit,
+    folderNumber: Int,
+    openDirectory: ((String) -> Unit)?,
+    onCopyPath: (String) -> Unit,
 ) {
-    val isLocalDir = remember(folder.path) {
-        val f = File(folder.path)
-        f.isAbsolute && f.exists() && f.isDirectory
+    fun canOpen(): Boolean {
+        if (openDirectory == null) return false
+        val directory = File(folder.path)
+        return directory.isAbsolute && directory.isDirectory
+    }
+    var opensFolder by remember(folder.path, openDirectory != null) {
+        mutableStateOf(canOpen())
     }
     val shortName = remember(folder.path) {
         folder.path.trimEnd('/').substringAfterLast('/').ifBlank { folder.path }
@@ -1379,12 +1381,22 @@ private fun WorkbenchProjectFolderRow(
                 )
             }
             IconButton(
-                onClick = onOpenExternal,
-                modifier = Modifier.size(30.dp),
+                onClick = {
+                    if (!enabled) return@IconButton
+                    // 宿主能力由组合提供，目录在展示后仍可能变化。点击时复核并同步后续提示。
+                    opensFolder = canOpen()
+                    if (opensFolder && openDirectory != null) openDirectory(folder.path)
+                    else onCopyPath(folder.path)
+                },
+                enabled = enabled,
+                modifier = Modifier.size(48.dp),
             ) {
                 Icon(
-                    imageVector = if (isLocalDir) Icons.AutoMirrored.Outlined.OpenInNew else Icons.Outlined.ContentCopy,
-                    contentDescription = null,
+                    imageVector = if (opensFolder) Icons.AutoMirrored.Outlined.OpenInNew else Icons.Outlined.ContentCopy,
+                    contentDescription = stringResource(
+                        if (opensFolder) R.string.workbench_open_project_folder else R.string.workbench_copy_project_folder,
+                        folderNumber,
+                    ),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(15.dp),
                 )
@@ -2032,6 +2044,31 @@ private fun TaskItemEditorSheet(
 /**
  * 工作台内绑定的项目选择器（支持选择已有项目或直接新建项目并绑定 1..N 个绝对路径）。
  */
+internal fun Modifier.workbenchProjectChoice(selected: Boolean, busy: Boolean, onSelect: () -> Unit): Modifier {
+    val available = !busy && !selected
+    return selectable(selected = selected, enabled = available, role = Role.RadioButton) {
+        if (available) onSelect()
+    }
+}
+
+@Composable
+internal fun WorkbenchDraftFolderRemoval(paths: MutableList<String>, index: Int, path: String, busy: Boolean) {
+    IconButton(
+        onClick = {
+            // 重组前连续触发旧节点，不能把补到同一位置的下一条草稿也删掉。
+            if (!busy && paths.getOrNull(index) == path) paths.removeAt(index)
+        },
+        enabled = !busy,
+        modifier = Modifier.size(48.dp),
+    ) {
+        Icon(
+            Icons.Outlined.Close,
+            contentDescription = stringResource(R.string.workbench_remove_draft_folder, index + 1),
+            modifier = Modifier.size(16.dp),
+        )
+    }
+}
+
 @Composable
 private fun WorkbenchProjectPickerSheet(
     chatId: String,
@@ -2104,7 +2141,8 @@ private fun WorkbenchProjectPickerSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(KiyoriUiShapes.control)
-                                .clickable(enabled = !busy && !selected) {
+                                .workbenchProjectChoice(selected, busy) {
+                                    if (busy) return@workbenchProjectChoice
                                     busy = true
                                     scope.launch {
                                         try {
@@ -2306,9 +2344,7 @@ private fun WorkbenchProjectPickerSheet(
                                     style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                                     modifier = Modifier.weight(1f),
                                 )
-                                IconButton(onClick = { paths.removeAt(idx) }, modifier = Modifier.size(28.dp)) {
-                                    Icon(Icons.Outlined.Close, contentDescription = null, modifier = Modifier.size(16.dp))
-                                }
+                                WorkbenchDraftFolderRemoval(paths, idx, p, busy)
                             }
                         }
                     }

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="workbench_open_project_folder">Open folder %1$d</string>
+    <string name="workbench_copy_project_folder">Copy path of folder %1$d</string>
+    <string name="workbench_remove_draft_folder">Remove folder %1$d from draft</string>
+</resources>

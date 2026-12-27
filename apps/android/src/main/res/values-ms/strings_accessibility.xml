@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="workbench_open_project_folder">Buka folder ke-%1$d</string>
+    <string name="workbench_copy_project_folder">Salin laluan folder ke-%1$d</string>
+    <string name="workbench_remove_draft_folder">Alih keluar folder ke-%1$d daripada draf</string>
+</resources>

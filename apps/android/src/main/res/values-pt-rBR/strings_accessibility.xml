@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="workbench_open_project_folder">Abrir a pasta %1$d</string>
+    <string name="workbench_copy_project_folder">Copiar o caminho da pasta %1$d</string>
+    <string name="workbench_remove_draft_folder">Remover a pasta %1$d do rascunho</string>
+</resources>
