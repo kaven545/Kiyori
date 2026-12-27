@@ -3,7 +3,6 @@ package io.legado.app.help.http
 import android.os.Build
 import androidx.annotation.RequiresApi
 import io.legado.app.help.http.CookieManager.cookieJarHeader
-import io.legado.app.help.http.SSLHelper.unsafeTrustManager
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.Dispatcher
@@ -972,9 +971,9 @@ class ObsoleteUrlFactory(private var client: OkHttpClient) : URLStreamHandlerFac
         }
 
         override fun setHostnameVerifier(hostnameVerifier: HostnameVerifier) {
-            delegate.client = delegate.client.newBuilder()
-                .hostnameVerifier(hostnameVerifier)
-                .build()
+            require(hostnameVerifier === delegate.client.hostnameVerifier) {
+                "Reader HTTPS requires the configured client's hostname verifier"
+            }
         }
 
         override fun getHostnameVerifier(): HostnameVerifier {
@@ -982,13 +981,10 @@ class ObsoleteUrlFactory(private var client: OkHttpClient) : URLStreamHandlerFac
         }
 
         override fun setSSLSocketFactory(sslSocketFactory: SSLSocketFactory?) {
-            if (sslSocketFactory == null) {
-                throw IllegalArgumentException("sslSocketFactory == null")
+            // URLConnection 无法同时传入配套的信任管理器，只接受原客户端已配对的工厂。
+            require(sslSocketFactory === delegate.client.sslSocketFactory) {
+                "Reader HTTPS requires the configured client's socket factory"
             }
-            // This fails in JDK 9 because OkHttp is unable to extract the trust manager.
-            delegate.client = delegate.client.newBuilder()
-                .sslSocketFactory(sslSocketFactory, unsafeTrustManager)
-                .build()
         }
 
         override fun getSSLSocketFactory(): SSLSocketFactory {

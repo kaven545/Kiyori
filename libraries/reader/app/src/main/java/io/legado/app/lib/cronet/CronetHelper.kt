@@ -6,7 +6,6 @@ package io.legado.app.lib.cronet
 import androidx.annotation.Keep
 import io.legado.app.constant.AppLog
 import io.legado.app.help.http.CookieManager.cookieJarHeader
-import io.legado.app.help.http.SSLHelper
 import io.legado.app.help.http.okHttpClient
 import io.legado.app.utils.DebugLog
 import io.legado.app.utils.externalCache
@@ -15,17 +14,20 @@ import okhttp3.MediaType
 import okhttp3.Request
 import org.chromium.net.CronetEngine.Builder.HTTP_CACHE_DISK
 import org.chromium.net.ExperimentalCronetEngine
+import org.chromium.net.NetworkException
 import org.chromium.net.UploadDataProvider
 import org.chromium.net.UrlRequest
-import org.chromium.net.X509Util
 import org.json.JSONObject
 import io.legado.app.embedded.appCtx
+import java.io.IOException
+import java.security.cert.CertificateException
+import java.util.concurrent.CancellationException
+import javax.net.ssl.SSLException
 
 internal const val BUFFER_SIZE = 32 * 1024
 
 val cronetEngine: ExperimentalCronetEngine? by lazy {
     CronetLoader.preDownload()
-    disableCertificateVerify()
     val builder = ExperimentalCronetEngine.Builder(appCtx).apply {
         if (CronetLoader.install()) {
             setLibraryLoader(CronetLoader)//设置自定义so库加载
@@ -34,7 +36,6 @@ val cronetEngine: ExperimentalCronetEngine? by lazy {
         enableHttpCache(HTTP_CACHE_DISK, (1024 * 1024 * 50).toLong())//设置50M的磁盘缓存
         enableQuic(true)//设置支持http/3
         enableHttp2(true)  //设置支持http/2
-        enablePublicKeyPinningBypassForLocalTrustAnchors(true)
         enableBrotli(true)//Brotli压缩
         setExperimentalOptions(options)
     }
@@ -107,15 +108,21 @@ fun buildRequest(request: Request, callback: UrlRequest.Callback): UrlRequest? {
 
 }
 
-private fun disableCertificateVerify() {
-    runCatching {
-        val sDefaultTrustManager = X509Util::class.java.getDeclaredField("sDefaultTrustManager")
-        sDefaultTrustManager.isAccessible = true
-        sDefaultTrustManager.set(null, SSLHelper.unsafeTrustManagerExtensions)
+/** 同步和协程适配器可能多层包装错误。不能换客户端重试校验失败、取消或未分类的网络错误。 */
+internal fun Exception.propagateNonRetryableCronetFailure() {
+    val seen = mutableSetOf<Throwable>()
+    val stop = generateSequence<Throwable>(this) { it.cause }.takeWhile(seen::add).any { cause ->
+        // 代理和客户端证书错误可能在 -2xx 之外，以 ERROR_OTHER 返回，也可能仅有错误名。
+        val detail = cause.message.orEmpty()
+        cause is SSLException || cause is CertificateException || cause is CancellationException ||
+            // AbsCallBack.onCanceled 可能先于协程取消信号送达。
+            (cause is IOException && detail == "Cronet Request Canceled") ||
+            (cause is NetworkException && (cause.errorCode == NetworkException.ERROR_OTHER ||
+                cause.cronetInternalErrorCode in -299..-200)) ||
+            detail.contains("_CERT_", ignoreCase = true) || detail.contains("_SSL_", ignoreCase = true) ||
+            detail.contains("_CERTIFICATE_", ignoreCase = true) || detail.contains("_TLS_", ignoreCase = true)
     }
-    runCatching {
-        val sTestTrustManager = X509Util::class.java.getDeclaredField("sTestTrustManager")
-        sTestTrustManager.isAccessible = true
-        sTestTrustManager.set(null, SSLHelper.unsafeTrustManagerExtensions)
+    if (stop) {
+        throw (this as? IOException ?: IOException("Reader Cronet request failed", this))
     }
 }
