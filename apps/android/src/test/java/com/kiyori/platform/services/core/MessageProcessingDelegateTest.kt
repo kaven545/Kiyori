@@ -7,6 +7,7 @@ import com.ai.assistance.operit.data.model.toProviderUsageAggregate
 import com.ai.assistance.operit.data.model.withProviderUsageAggregate
 import com.kiyori.platform.util.stream.emptyStream
 import com.kiyori.runtime.api.chat.AssistantTurnFailureKind
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -338,6 +339,222 @@ class MessageProcessingDelegateTest {
         })
         assertNull(coordinator.activeReceipt(chatId))
         assertTrue(coordinator.tryAdmit(chatId) is ChatTurnSubmissionResult.Accepted)
+    }
+
+    @Test
+    fun finalWriteFailureAfterSafePrefixNeverRetriesOrAnnouncesAnEmptySuccess() = runBlocking {
+        for (rowChanged in listOf(false, true)) {
+            val coordinator = ChatTurnAdmissionCoordinator()
+            val receipt = (coordinator.tryAdmit("chat") as ChatTurnSubmissionResult.Accepted).receipt
+            val commit = MessageProcessingDelegate.FinalAssistantCommit(receipt)
+            val prefix = ChatMessage(sender = "ai", content = "安全前缀", timestamp = 17L)
+            val candidate = prefix.copy(content = "安全前缀与尾段", completedAt = 22L)
+            var stored = prefix
+            var attempts = 0
+            val failure = IOException("final write unconfirmed")
+            val terminal = commit.publish(
+                coordinator, candidate,
+                write = { message ->
+                    attempts++
+                    // 同时覆盖正文尚未写入、正文已写但后续元数据更新抛错两种结果。
+                    if (rowChanged) stored = message
+                    throw failure
+                },
+                onWriteFailure = {
+                    assertTrue(it === failure)
+                    InputProcessingState.Error("保存失败")
+                },
+                onConfirmed = { error("不能写完成审计或朗读") },
+            )
+            assertTrue(commit.started)
+            assertEquals(1, attempts)
+            assertEquals(if (rowChanged) candidate else prefix, stored)
+            assertEquals(InputProcessingState.Error("保存失败"), terminal)
+            assertFalse(receipt.finalAssistantMessageDeferred.isCompleted)
+            MessageProcessingDelegate.finalizeTurnStatisticsBeforeRelease(
+                shouldNotifyTurnComplete = terminal is InputProcessingState.Completed,
+                deferTurnCompleteToAsyncJob = false,
+                persistStatistics = { error("不能记作已完成回合") },
+                onStatisticsError = { throw it },
+                releaseRuntime = { coordinator.releaseIfMatches("chat", receipt.turnId, terminal) },
+                notifyTurnComplete = { error("不能唤醒续聊") },
+            )
+            assertEquals(terminal, receipt.terminalStateDeferred.await())
+            assertNull(receipt.finalAssistantMessageDeferred.await())
+        }
+    }
+
+    @Test
+    fun pendingWriteBlocksPublicationAndSecondaryFailuresKeepTheConfirmedSnapshot() = runBlocking {
+        val coordinator = ChatTurnAdmissionCoordinator()
+        val receipt = (coordinator.tryAdmit("chat") as ChatTurnSubmissionResult.Accepted).receipt
+        val commit = MessageProcessingDelegate.FinalAssistantCommit(receipt)
+        val candidate = ChatMessage(
+            sender = "ai", content = "最终正文", timestamp = 3L, completedAt = 7L,
+            outputTokens = 9, contentStream = emptyStream(),
+        )
+        val expected = candidate.copy(contentStream = null)
+        val gate = CompletableDeferred<Unit>()
+        val events = mutableListOf<String>()
+        val completion = async(start = CoroutineStart.UNDISPATCHED) {
+            commit.publish(
+                coordinator, candidate,
+                write = { message ->
+                    assertEquals(expected, message)
+                    events += "write"
+                    gate.await()
+                    message.content = "显示窗口后续编辑"
+                },
+                onWriteFailure = { throw it },
+                onConfirmed = { snapshot ->
+                    assertEquals(expected, snapshot)
+                    assertTrue(receipt.finalAssistantMessageDeferred.isCompleted)
+                    assertEquals(snapshot, receipt.finalAssistantMessageDeferred.await())
+                    for (observer in listOf("audit", "speech")) {
+                        MessageProcessingDelegate.observeFinalMessage(
+                            onError = { events += requireNotNull(it.message) },
+                        ) { throw IOException(observer) }
+                    }
+                },
+            )
+        }
+        assertEquals(listOf("write"), events)
+        assertFalse(receipt.finalAssistantMessageDeferred.isCompleted)
+        assertFalse(receipt.terminalStateDeferred.isCompleted)
+        assertTrue(coordinator.tryAdmit("chat") is ChatTurnSubmissionResult.Busy)
+        gate.complete(Unit)
+        val terminal = completion.await()
+        assertEquals(InputProcessingState.Completed, terminal)
+        assertTrue(coordinator.releaseIfMatches("chat", receipt.turnId, terminal))
+        assertEquals(listOf("write", "audit", "speech"), events)
+        assertEquals(expected, receipt.finalAssistantMessageDeferred.await())
+        assertEquals(terminal, receipt.terminalStateDeferred.await())
+    }
+
+    @Test
+    fun cancellationBeforeOrDuringFinalWriteRejectsLatePublication() = runBlocking {
+        val lateFailure = IOException("late write")
+        for ((stopFirst, failure) in listOf(true to null, false to null, false to lateFailure)) {
+            val coordinator = ChatTurnAdmissionCoordinator()
+            val receipt = (coordinator.tryAdmit("chat") as ChatTurnSubmissionResult.Accepted).receipt
+            val commit = MessageProcessingDelegate.FinalAssistantCommit(receipt)
+            val gate = CompletableDeferred<Unit>()
+            var attempts = 0
+            if (stopFirst) assertEquals(receipt, coordinator.beginCancellation("chat", receipt.turnId))
+            val completion = async(start = CoroutineStart.UNDISPATCHED) {
+                runCatching {
+                    commit.publish(
+                        coordinator, ChatMessage(sender = "ai", content = "旧轮"),
+                        write = {
+                            attempts++
+                            gate.await()
+                            if (failure != null) throw failure
+                        },
+                        onWriteFailure = { error("取消不能变成写入错误") },
+                        onConfirmed = { error("已被停止的写入不能发布完成") },
+                    )
+                }.exceptionOrNull()
+            }
+            if (!stopFirst) assertEquals(receipt, coordinator.beginCancellation("chat", receipt.turnId))
+            assertEquals(!stopFirst, commit.started)
+            assertNull(commit.claimedFor(receipt))
+            assertTrue(coordinator.releaseIfMatches(
+                "chat", receipt.turnId, InputProcessingState.Idle, fromCancellation = true,
+            ))
+            val next = (coordinator.tryAdmit("chat") as ChatTurnSubmissionResult.Accepted).receipt
+            gate.complete(Unit)
+            val stopped = completion.await()
+            assertTrue(stopped is CancellationException)
+            if (failure != null) assertTrue(requireNotNull(stopped).suppressed.single() === failure)
+            assertEquals(if (stopFirst) 0 else 1, attempts)
+            assertNull(receipt.finalAssistantMessageDeferred.await())
+            assertFalse(next.finalAssistantMessageDeferred.isCompleted)
+            assertFalse(next.terminalStateDeferred.isCompleted)
+        }
+    }
+
+    @Test
+    fun cancellationTakingOwnershipBeforeJobCancellationStopsLaterPresentation() = runBlocking {
+        for (stopAt in listOf("receipt", "audit", "speech")) {
+            val coordinator = ChatTurnAdmissionCoordinator()
+            val receipt = (coordinator.tryAdmit("chat") as ChatTurnSubmissionResult.Accepted).receipt
+            val commit = MessageProcessingDelegate.FinalAssistantCommit(receipt)
+            val snapshot = ChatMessage(sender = "ai", content = "已保存", timestamp = 30L, completedAt = 40L)
+            val events = mutableListOf<String>()
+            val resume = CompletableDeferred<Unit>()
+            var stopping: ChatTurnSubmissionReceipt? = null
+            receipt.finalAssistantMessageDeferred.invokeOnCompletion {
+                events += "receipt"
+                if (stopAt == "receipt") stopping = coordinator.beginCancellation("chat", receipt.turnId)
+            }
+            suspend fun step(name: String) {
+                events += name
+                if (stopAt == name) resume.await()
+            }
+            val completion = async(start = CoroutineStart.UNDISPATCHED) {
+                runCatching {
+                    commit.publish(
+                        coordinator, snapshot,
+                        write = { events += "write" },
+                        onWriteFailure = { throw it },
+                        onConfirmed = {
+                            commit.present(
+                                coordinator,
+                                audit = { step("audit") },
+                                speak = { step("speech") },
+                                scroll = { events += "scroll" },
+                                onError = { throw it },
+                            )
+                        },
+                    )
+                }.exceptionOrNull()
+            }
+            // 只接管槽位，故意不取消协程。单独检查 Job 会继续完成剩余步骤。
+            if (stopAt != "receipt") stopping = coordinator.beginCancellation("chat", receipt.turnId)
+            assertEquals(receipt, stopping)
+            resume.complete(Unit)
+            assertTrue(completion.await() is CancellationException)
+            val order = listOf("write", "receipt", "audit", "speech", "scroll")
+            assertEquals(order.take(order.indexOf(stopAt) + 1), events)
+            val claimed = commit.claimedFor(receipt)
+            assertEquals(snapshot, claimed)
+            assertTrue(coordinator.releaseIfMatches(
+                "chat", receipt.turnId, InputProcessingState.Idle, finalMessage = claimed, fromCancellation = true,
+            ))
+            assertEquals(snapshot, receipt.finalAssistantMessageDeferred.await())
+            assertEquals(InputProcessingState.Idle, receipt.terminalStateDeferred.await())
+            val next = (coordinator.tryAdmit("chat") as ChatTurnSubmissionResult.Accepted).receipt
+            assertNull(commit.claimedFor(next))
+        }
+    }
+
+    @Test
+    fun cancellationFromWriteOrPresentationPropagatesWithoutAnotherWrite() = runBlocking {
+        for (duringWrite in listOf(true, false)) {
+            val coordinator = ChatTurnAdmissionCoordinator()
+            val receipt = (coordinator.tryAdmit("chat") as ChatTurnSubmissionResult.Accepted).receipt
+            val commit = MessageProcessingDelegate.FinalAssistantCommit(receipt)
+            val cancellation = CancellationException("stop")
+            val message = ChatMessage(sender = "ai", content = "正文")
+            var attempts = 0
+            val thrown = runCatching {
+                commit.publish(
+                    coordinator, message,
+                    write = { attempts++; if (duringWrite) throw cancellation },
+                    onWriteFailure = { error("取消不能变成写入错误") },
+                    onConfirmed = {
+                        MessageProcessingDelegate.observeFinalMessage(
+                            onError = { error("取消不能变成朗读错误") },
+                        ) { throw cancellation }
+                    },
+                )
+            }.exceptionOrNull()
+            assertTrue(thrown === cancellation)
+            assertTrue(commit.started)
+            assertEquals(1, attempts)
+            assertTrue(coordinator.releaseIfMatches("chat", receipt.turnId, InputProcessingState.Idle))
+            assertEquals(if (duringWrite) null else message, receipt.finalAssistantMessageDeferred.await())
+        }
     }
 
     @Test
