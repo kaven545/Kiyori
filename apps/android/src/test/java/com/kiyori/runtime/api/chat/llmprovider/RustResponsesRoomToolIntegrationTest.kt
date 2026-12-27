@@ -453,8 +453,19 @@ class RustResponsesRoomToolIntegrationTest {
         assertEquals(ToolInvocationStatus.UNKNOWN.name, stored?.status)
         assertEquals("TOOL_RESULT_COMMIT_UNKNOWN", stored?.errorMessage)
         assertNotNull(stored?.operationId)
-        val repeated = ToolExecutionManager.executeInvocations(listOf(invocation), context, handler, packages, collector, callerChatId = "chat")
-        assertFalse(repeated.single().success)
+        // UNKNOWN 仍由原调用持有。再次观察不能合成失败结果、通知工具或增加执行次数。
+        val repeated = runCatching {
+            ToolExecutionManager.executeInvocations(listOf(invocation), context, handler, packages, collector, callerChatId = "chat")
+        }.exceptionOrNull()
+        require(repeated is ToolExecutionManager.UnsettledInvocation)
+        assertEquals(Action.INSPECT, repeated.action)
+        assertEquals(Decision.UNKNOWN, repeated.decision)
+        assertEquals("", output.toString())
+        org.mockito.kotlin.verify(handler, org.mockito.kotlin.never()).notifyToolExecutionResult(any(), any())
+        val observed = database.toolInvocationLedgerDao().getInvocation("p", "r", "commit-failure")
+        assertEquals(stored?.operationId, observed?.operationId)
+        assertEquals(stored?.executionAttempt, observed?.executionAttempt)
+        assertEquals(ToolInvocationStatus.UNKNOWN.name, observed?.status)
         assertEquals(1, calls.get())
         database.openHelper.writableDatabase.execSQL("DROP TRIGGER fail_tool_result")
     }
