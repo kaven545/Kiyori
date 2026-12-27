@@ -3,6 +3,9 @@ package com.kiyori.runtime.api.chat.llmprovider
 import com.kiyori.capability.accounts.ConnectionId
 import com.kiyori.platform.accounts.chatgpt.ChatGptConnectionOwner
 import com.kiyori.platform.accounts.secure.RefreshResult
+import com.kiyori.platform.network.KiyoriNetworkModule
+import com.kiyori.platform.network.RequiredNetworkRoute
+import com.kiyori.platform.network.installedNetworkRoute
 import java.io.IOException
 import java.net.URI
 import okhttp3.Interceptor
@@ -49,14 +52,19 @@ data class PlanStreamOutcome(
 object ChatGptPlanTransport {
     fun buildRestrictedClient(
         allowTestOriginOverride: String? = null,
+    ): OkHttpClient = buildRestrictedClient(installedNetworkRoute, allowTestOriginOverride)
+
+    internal fun buildRestrictedClient(
+        route: RequiredNetworkRoute,
+        allowTestOriginOverride: String? = null,
     ): OkHttpClient {
         val guard = DestinationAllowlistInterceptor(allowTestOriginOverride)
-        return OkHttpClient.Builder()
+        val builder = OkHttpClient.Builder()
             .retryOnConnectionFailure(false)
             .followRedirects(false)
             .followSslRedirects(false)
             .addInterceptor(guard)
-            .build()
+        return route.apply(KiyoriNetworkModule.AI_SERVICES, builder).build()
     }
 
     fun validateOfficialResponsesDestination(url: String, method: String) {

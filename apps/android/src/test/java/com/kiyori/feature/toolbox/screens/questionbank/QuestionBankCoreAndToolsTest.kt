@@ -1213,7 +1213,7 @@ class QuestionBankCoreAndToolsTest {
         server.start()
         try {
             val baseUrl = "http://127.0.0.1:${server.address.port}/v1"
-            val vecIndex = QuestionBankVectorIndex(tempDir)
+            val vecIndex = QuestionBankVectorIndex(tempDir) { _, builder -> builder.proxy(java.net.Proxy.NO_PROXY) }
             val (dims, _) = vecIndex.testConnection(baseUrl, "", "mock-emb")
             assertEquals(8, dims)
 
