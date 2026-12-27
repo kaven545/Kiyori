@@ -23,6 +23,7 @@ import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.update
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionHistoryFilter
 import com.kiyori.feature.browser.decodeBookmarkArchive
 import com.kiyori.feature.browser.encodeBookmarkArchive
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Assert.*
 import org.junit.Test
@@ -167,6 +168,49 @@ class BrowserLibraryTransactionTest {
         assertEquals(2, restored.bookmarks.count { it.url == first.url })
         assertEquals(source.bookmarks.map { it.title }.toSet(), restored.bookmarks.map { it.title }.toSet())
         assertEquals(restored, restored.applyChange(importAction, 500L))
+    }
+
+    @Test
+    fun `reimport after storage round trip preserves the identity of tied bookmark occurrences`() {
+        fun reload(collection: WebSessionBookmarkCollection, sorted: Boolean = true) = decodeBookmarkCollection(
+            Json.encodeToString(collection.folders), Json.encodeToString(collection.bookmarks), sorted = sorted,
+        )
+        val earlier = first.copy(id = 22L, folderId = null, order = 7L, updatedAt = 90L)
+        val later = earlier.copy(id = 11L, createdAt = 4L, updatedAt = 80L)
+        val hidden = earlier.copy(id = 33L, secret = true)
+        val initial = reload(original.copy(bookmarks = listOf(later, second, hidden, earlier)), sorted = false)
+        val archive = WebSessionBookmarkArchive(
+            folders = emptyList(),
+            bookmarks = listOf(
+                earlier.copy(title = "X", iconUrl = "https://example.org/x", order = 1L),
+                later.copy(title = "Y", iconUrl = "https://example.org/y", order = 2L),
+                third.copy(folderId = null, order = 3L),
+            ),
+        )
+        val action = WebSessionBookmarkMutation.ImportArchive(archive, false)
+        val written = initial.applyStoredBookmarkMutation(action, 100L)
+        val once = reload(written)
+        val root = once.bookmarks.filter { it.folderId == null && !it.secret }
+        assertEquals(listOf(22L, 11L, 100L), root.map { it.id })
+        assertEquals(listOf("X", "Y", third.title), root.map { it.title })
+        assertEquals(archive.bookmarks.map { it.iconUrl }, root.map { it.iconUrl })
+        assertEquals(listOf(earlier.createdAt, later.createdAt, 100L), root.map { it.createdAt })
+        assertTrue(root.all { it.updatedAt == 100L })
+        assertTrue(once.bookmarks.containsAll(listOf(hidden, second)))
+        val repeated = reload(written, sorted = false).applyStoredBookmarkMutation(action, 120L)
+        assertEquals(written, repeated)
+        assertEquals(once, reload(repeated))
+    }
+
+    @Test
+    fun `import does not renumber siblings when their relative order remains stable`() {
+        val a = first.copy(folderId = null, order = 7L, updatedAt = 90L)
+        val b = a.copy(id = 22L, order = 7L, updatedAt = 80L)
+        val archive = WebSessionBookmarkArchive(folders = emptyList(), bookmarks = listOf(a.copy(title = "X")))
+        val merged = empty.copy(bookmarks = listOf(b, a)).applyStoredBookmarkMutation(
+            WebSessionBookmarkMutation.ImportArchive(archive, false), 100L,
+        )
+        assertEquals(listOf(b, a.copy(title = "X", updatedAt = 100L)), merged.bookmarks)
     }
 
     @Test
