@@ -84,6 +84,15 @@ internal fun KiyoriAccountCompactIdentityCard(
     ) {
         if (signedIn) {
             AccountStatusPill(stringResource(accountStatus(view.state)), accountStateBadgeStyle(view.state))
+        } else if (view.exit != null && view.state != "signed_out") {
+            AccountStatusPill(stringResource(R.string.kiyori_account_status_logout_pending), AccountBadgeStyle.WARNING)
+            if (view.state != "logout_pending") {
+                Text(
+                    stringResource(accountStatus(view.state)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = LocalKiyoriSettingsColors.current.secondaryText,
+                )
+            }
         } else {
             AccountStatusPill(
                 stringResource(if (loading) R.string.kiyori_account_connection_status_loading else R.string.kiyori_account_status_signed_out),

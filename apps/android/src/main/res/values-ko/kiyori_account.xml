@@ -251,6 +251,9 @@
     <string name="kiyori_account_service_bangumi_desc">애니메이션 즐겨찾기 및 진행 동기화</string>
     <string name="kiyori_account_status_count">계정 %1$d개</string>
     <string name="kiyori_account_status_logout_pending">로그아웃 확인 대기</string>
+    <string name="kiyori_account_cleanup_unconfirmed">이 기기의 로그인 데이터가 삭제되었는지 확인할 수 없습니다. 재시작 후 이전 세션이 복원될 수 있으니 다시 삭제해 주세요.</string>
+    <string name="kiyori_account_logout_unconfirmed">서버에서 로그아웃을 확인하지 못했습니다. 계정 센터에서 활성 세션을 확인하세요.</string>
+    <string name="kiyori_account_retry_cleanup">기기 데이터 삭제 재시도</string>
     <string name="kiyori_account_status_unpaired">미연결</string>
     <string name="kiyori_account_status_pending_login">로그인 대기</string>
     <string name="kiyori_account_status_api_short">API 전용</string>

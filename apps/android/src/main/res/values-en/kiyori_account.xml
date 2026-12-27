@@ -250,6 +250,9 @@
     <string name="kiyori_account_service_bangumi_desc">Anime favorites &amp; progress sync</string>
     <string name="kiyori_account_status_count">%1$d accounts</string>
     <string name="kiyori_account_status_logout_pending">Sign-out pending</string>
+    <string name="kiyori_account_cleanup_unconfirmed">Could not confirm that local sign-in data was cleared. The previous session may return after restart. Try clearing it again.</string>
+    <string name="kiyori_account_logout_unconfirmed">The server has not confirmed sign-out. Check active sessions in the account center.</string>
+    <string name="kiyori_account_retry_cleanup">Retry local cleanup</string>
     <string name="kiyori_account_status_unpaired">Not paired</string>
     <string name="kiyori_account_status_pending_login">Sign-in required</string>
     <string name="kiyori_account_status_api_short">API only</string>

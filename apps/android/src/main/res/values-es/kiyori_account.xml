@@ -251,6 +251,9 @@
     <string name="kiyori_account_service_bangumi_desc">Favoritos de anime y sincronización</string>
     <string name="kiyori_account_status_count">%1$d cuentas</string>
     <string name="kiyori_account_status_logout_pending">Cierre pendiente</string>
+    <string name="kiyori_account_cleanup_unconfirmed">No se pudo confirmar que se borraran los datos de inicio de sesión de este dispositivo. La sesión anterior podría restaurarse al reiniciar. Vuelve a intentar borrarlos.</string>
+    <string name="kiyori_account_logout_unconfirmed">El servidor no ha confirmado el cierre de sesión. Revisa las sesiones activas en el centro de cuentas.</string>
+    <string name="kiyori_account_retry_cleanup">Reintentar borrado local</string>
     <string name="kiyori_account_status_unpaired">Sin vincular</string>
     <string name="kiyori_account_status_pending_login">Pendiente de acceso</string>
     <string name="kiyori_account_status_api_short">Solo API</string>

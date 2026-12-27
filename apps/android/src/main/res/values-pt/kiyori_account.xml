@@ -251,6 +251,9 @@
     <string name="kiyori_account_service_bangumi_desc">Favoritos de anime e sincronização</string>
     <string name="kiyori_account_status_count">%1$d contas</string>
     <string name="kiyori_account_status_logout_pending">Saída pendente</string>
+    <string name="kiyori_account_cleanup_unconfirmed">Não foi possível confirmar a remoção dos dados de acesso neste dispositivo. A sessão anterior pode voltar após o reinício. Tente removê-los novamente.</string>
+    <string name="kiyori_account_logout_unconfirmed">O servidor ainda não confirmou a saída. Verifique as sessões ativas na central de contas.</string>
+    <string name="kiyori_account_retry_cleanup">Tentar remover os dados locais novamente</string>
     <string name="kiyori_account_status_unpaired">Não pareado</string>
     <string name="kiyori_account_status_pending_login">Login pendente</string>
     <string name="kiyori_account_status_api_short">Somente API</string>

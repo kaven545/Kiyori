@@ -101,6 +101,8 @@ import com.kiyori.platform.accounts.kiyori.AccountRequestException
 import com.kiyori.platform.accounts.kiyori.AccountSession
 import com.kiyori.platform.accounts.kiyori.KiyoriAccountRepository
 import com.kiyori.platform.accounts.kiyori.RegistrationAvailability
+import com.kiyori.platform.accounts.kiyori.SessionCleanup
+import com.kiyori.platform.accounts.kiyori.SessionRevocation
 import com.kiyori.ui.components.KiyoriActivationCodeField
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriConfirmDialog
@@ -278,6 +280,9 @@ internal fun KiyoriAccountSection(
     fun loadActivity() = perform { activityEvents = owner.activity() }
 
     val signedIn = view.uid != null
+    val cleanupUnconfirmed = view.exit?.local == SessionCleanup.UNCONFIRMED
+    val revocationUnconfirmed = view.exit?.remote == SessionRevocation.UNCONFIRMED
+    val exitPending = view.exit?.pending == true
     val isPositiveResult = result in setOf(
         "entitlement_refreshed", "binding_saved", "uid_copied", "email_bound", "email_changed",
         "username_changed", "password_changed", "account_created", "migration_sent",
@@ -285,6 +290,28 @@ internal fun KiyoriAccountSection(
     )
 
     Column(Modifier.fillMaxWidth()) {
+        if (cleanupUnconfirmed || revocationUnconfirmed || exitPending) {
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                shape = KiyoriUiShapes.control,
+                color = if (exitPending) scheme.surfaceVariant else scheme.errorContainer,
+                contentColor = if (exitPending) scheme.onSurfaceVariant else scheme.onErrorContainer,
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (exitPending) Text(stringResource(R.string.kiyori_account_status_logout_pending))
+                    if (cleanupUnconfirmed) Text(stringResource(R.string.kiyori_account_cleanup_unconfirmed))
+                    if (revocationUnconfirmed) Text(stringResource(R.string.kiyori_account_logout_unconfirmed))
+                    if (cleanupUnconfirmed && !exitPending) {
+                        TextButton(enabled = !busy, onClick = { perform { owner.retryLocalCleanup() } }) {
+                            Text(stringResource(R.string.kiyori_account_retry_cleanup))
+                        }
+                    }
+                }
+            }
+        }
         // Primary Identity Hero Card
         if (mode == KiyoriAccountSectionMode.FULL || mode == KiyoriAccountSectionMode.DETAIL) {
             Surface(
@@ -469,7 +496,7 @@ internal fun KiyoriAccountSection(
                         }
                     }
 
-                    if (view.configured) {
+                    if (view.configured && !cleanupUnconfirmed && !exitPending) {
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -720,7 +747,9 @@ internal fun KiyoriAccountSection(
             }
         }
 
-        if ((mode == KiyoriAccountSectionMode.ACCESS || mode == KiyoriAccountSectionMode.SECURITY) && !signedIn) {
+        if ((mode == KiyoriAccountSectionMode.ACCESS || mode == KiyoriAccountSectionMode.SECURITY) &&
+            !signedIn && !cleanupUnconfirmed && !exitPending
+        ) {
             KiyoriSettingsGroupSection(
                 title = stringResource(
                     if (mode == KiyoriAccountSectionMode.ACCESS) {
@@ -1139,7 +1168,9 @@ internal fun KiyoriAccountSection(
                             AccountSheet.DEVICES, AccountSheet.SESSIONS, AccountSheet.ACTIVITY, AccountSheet.DETAILS -> Unit
                         }
                         sheet = when (visible) {
-                            AccountSheet.REGISTER, AccountSheet.RECOVER, AccountSheet.CHANGE_PASSWORD -> AccountSheet.LOGIN
+                            AccountSheet.REGISTER, AccountSheet.RECOVER -> AccountSheet.LOGIN
+                            AccountSheet.CHANGE_PASSWORD ->
+                                AccountSheet.LOGIN.takeIf { owner.view.value.exit?.local == SessionCleanup.CLEARED }
                             else -> null
                         }
                     }
@@ -1434,6 +1465,9 @@ internal fun formatAccountTime(value: Instant): String =
     DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM).withZone(ZoneId.systemDefault()).format(value)
 
 internal fun accountStatus(code: String): Int = when (code) {
+    "local_cleanup_unconfirmed" -> R.string.kiyori_account_cleanup_unconfirmed
+    "remote_logout_unconfirmed" -> R.string.kiyori_account_logout_unconfirmed
+    "logout_pending" -> R.string.kiyori_account_status_logout_pending
     "active_online" -> R.string.kiyori_account_active
     "active_offline" -> R.string.kiyori_account_offline
     "license_missing" -> R.string.kiyori_account_missing
