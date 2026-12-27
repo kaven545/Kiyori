@@ -37,10 +37,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,7 +71,14 @@ import com.kiyori.ui.components.kiyoriIconColor
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
+import java.nio.file.FileAlreadyExistsException
+import java.nio.file.Files
+import java.security.MessageDigest
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 data class ChatAttachment(
@@ -80,6 +88,91 @@ data class ChatAttachment(
     val size: Long = 0,
     val content: String = ""
 )
+
+// 同一附件切走后再打开也创建新身份，不能只比较字符串。
+internal class AttachmentPreviewRequest(val id: String, val mimeType: String)
+
+internal class AttachmentPreviewLoader(
+    private val cacheDir: () -> File,
+    private val getMedia: (String) -> MediaPoolManager.MediaData? = { MediaPoolManager.getMedia(it) },
+    private val estimate: (String) -> Int? = MediaBase64Limiter::estimateDecodedSizeBytes,
+    private val decode: (String) -> ByteArray = { Base64.decode(it, Base64.DEFAULT) },
+    private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val cpu: CoroutineDispatcher = Dispatchers.Default,
+) {
+    private companion object {
+        const val PREFIX = "media_pool:"
+        const val MAX_BYTES = 20 * 1024 * 1024
+    }
+
+    suspend fun preparePreview(
+        request: AttachmentPreviewRequest,
+        current: () -> AttachmentPreviewRequest,
+    ): File? {
+        val caller = currentCoroutineContext()
+        fun active(): Boolean {
+            caller.ensureActive()
+            return current() === request
+        }
+        if (!active()) return null
+        val id = request.id
+        if (id.startsWith("content://") || id.startsWith("file://")) return null
+        if (!id.startsWith(PREFIX)) {
+            val local = withContext(io) { File(id).takeIf { it.exists() } }
+            return local.takeIf { active() }
+        }
+        val poolId = id.removePrefix(PREFIX)
+        if (poolId.isBlank() || poolId == "." || poolId == ".." ||
+            poolId.any { it == '/' || it == '\\' || it.isISOControl() || it.isWhitespace() }
+        ) return null
+
+        // 热命中也要更新磁盘时间。池的同步入口和元数据读取必须整体留在 IO。
+        val data = withContext(io) { getMedia(poolId) } ?: return null
+        if (!active()) return null
+        val (bytes, digest) = withContext(cpu) {
+            val estimated = estimate(data.base64) ?: return@withContext null
+            if (estimated > MAX_BYTES) return@withContext null
+            ensureActive()
+            val decoded = decode(data.base64)
+            if (decoded.size > MAX_BYTES) return@withContext null
+            ensureActive()
+            val hash = MessageDigest.getInstance("SHA-256").digest(decoded)
+                .joinToString("") { (it.toInt() and 255).toString(16).padStart(2, '0') }
+            decoded to hash
+        } ?: return null
+        if (!active()) return null
+
+        val file = withContext(io) {
+            val dir = File(cacheDir(), "media_pool_preview")
+            check(dir.isDirectory || dir.mkdirs() || dir.isDirectory)
+            // 气泡传入 audio/* 或 video/*，后缀沿用池内实际类型，不把标签 ID 拼入输出路径。
+            val extension = fileExtForMimeType(data.mimeType)
+            if (extension.any { it == '/' || it == '\\' || it.isISOControl() }) return@withContext null
+            val target = File(dir, "preview-$digest.$extension")
+            val pending = if (target.exists()) null else File.createTempFile(".preview-", ".part", dir)
+            try {
+                pending?.writeBytes(bytes)
+                ensureActive()
+                // 移除或替换发生在解码或写盘期间时拒绝交付。内存修剪后同内容的冷加载仍可用。
+                if (getMedia(poolId) != data || !active()) return@withContext null
+                if (pending != null) {
+                    try {
+                        Files.move(pending.toPath(), target.toPath())
+                    } catch (race: FileAlreadyExistsException) {
+                        if (!target.isFile) throw race
+                    }
+                }
+                target.takeIf { it.isFile && it.length() == bytes.size.toLong() }
+            } finally {
+                // 已发布路径可能仍由播放器或 FileProvider 的外部读者使用。
+                if (pending != null && pending.exists() && !pending.delete()) {
+                    AppLogger.w("AttachmentViewerDialog", "未能清理本次预览临时文件")
+                }
+            }
+        }
+        return file.takeIf { active() }
+    }
+}
 
 @Composable
 fun AttachmentViewerDialog(
@@ -93,63 +186,29 @@ fun AttachmentViewerDialog(
     val surfaceColors = kiyoriSurfaceColors()
     val dialogMetrics = rememberCompactDialogMetrics()
     val mediaMaxHeight = if (dialogMetrics.isCompactHeight) 220.dp else 500.dp
-    var openErrorMessage by remember(attachment.id) { mutableStateOf<String?>(null) }
-
-    val isImage = attachment.mimeType.startsWith("image/")
-    val isAudio = attachment.mimeType.startsWith("audio/")
-    val isVideo = attachment.mimeType.startsWith("video/")
-    val isTextLike = isTextLikeMimeType(attachment.mimeType)
-
-    val mediaPoolId = remember(attachment.id) {
-        attachment.id.takeIf { it.startsWith("media_pool:") }?.removePrefix("media_pool:")
+    val request = remember(attachment.id, attachment.mimeType) {
+        AttachmentPreviewRequest(attachment.id, attachment.mimeType)
     }
+    val currentRequest by rememberUpdatedState(request)
+    var openErrorMessage by remember(request) { mutableStateOf<String?>(null) }
 
-    val mediaPoolFileState = produceState<File?>(initialValue = null, key1 = mediaPoolId, key2 = attachment.mimeType) {
-        if (mediaPoolId.isNullOrBlank()) return@produceState
+    val isImage = request.mimeType.startsWith("image/")
+    val isAudio = request.mimeType.startsWith("audio/")
+    val isVideo = request.mimeType.startsWith("video/")
+    val isTextLike = isTextLikeMimeType(request.mimeType)
 
-        val mediaData = MediaPoolManager.getMedia(mediaPoolId) ?: return@produceState
-        val estimatedBytes = MediaBase64Limiter.estimateDecodedSizeBytes(mediaData.base64)
-        if (estimatedBytes == null || estimatedBytes > 20 * 1024 * 1024) {
-            AppLogger.w("AttachmentViewerDialog", "Media pool item too large to preview: $mediaPoolId, estimatedBytes=$estimatedBytes")
-            return@produceState
-        }
-        val bytes = try {
-            Base64.decode(mediaData.base64, Base64.DEFAULT)
-        } catch (e: Exception) {
-            AppLogger.e("AttachmentViewerDialog", "Failed to decode media base64: $mediaPoolId", e)
-            return@produceState
-        }
-
-        if (bytes.size > 20 * 1024 * 1024) {
-            AppLogger.w("AttachmentViewerDialog", "Media pool item too large to preview after decode: $mediaPoolId, bytes=${bytes.size}")
-            return@produceState
-        }
-
-        val dir = File(context.cacheDir, "media_pool_preview")
-        withContext(Dispatchers.IO) {
-            if (!dir.exists()) {
-                dir.mkdirs()
-            }
-        }
-
-        val ext = fileExtForMimeType(mediaData.mimeType)
-        val outFile = File(dir, "$mediaPoolId.$ext")
+    val loadedFile = remember(request) { mutableStateOf<File?>(null) }
+    LaunchedEffect(request) {
         try {
-            withContext(Dispatchers.IO) {
-                outFile.writeBytes(bytes)
-            }
-            value = outFile
+            val loader = AttachmentPreviewLoader(cacheDir = { context.cacheDir })
+            loadedFile.value = loader.preparePreview(request) { currentRequest }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
-            AppLogger.e("AttachmentViewerDialog", "Failed to write media pool file: $mediaPoolId", e)
+            AppLogger.w("AttachmentViewerDialog", "附件预览失败：${e.javaClass.simpleName}")
         }
     }
-
-    val fileFromPath = remember(attachment.id) {
-        val maybe = runCatching { File(attachment.id) }.getOrNull()
-        if (maybe != null && maybe.exists()) maybe else null
-    }
-
-    val file = mediaPoolFileState.value ?: fileFromPath
+    val file = loadedFile.value
 
     val fileUri = remember(attachment.id, file) {
         when {
@@ -160,38 +219,34 @@ fun AttachmentViewerDialog(
         }
     }
 
-    val imageBitmapState = produceState<Bitmap?>(initialValue = null, key1 = attachment.id, key2 = attachment.mimeType) {
-        if (!isImage) return@produceState
-        val uri = fileUri ?: return@produceState
-        val bytes = try {
-            withContext(Dispatchers.IO) {
-                readBytesLimited(context, uri, 20 * 1024 * 1024)
+    val imageBitmapState = remember(request, fileUri) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(request, fileUri) {
+        if (!isImage || fileUri == null) return@LaunchedEffect
+        try {
+            val bytes = withContext(Dispatchers.IO) {
+                readBytesLimited(context, fileUri, 20 * 1024 * 1024)
             }
+            imageBitmapState.value = withContext(Dispatchers.Default) { ImageBitmapLimiter.decodeDownsampledBitmap(bytes) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
-            AppLogger.e("AttachmentViewerDialog", "Failed to read image bytes: $uri", e)
-            null
-        } ?: return@produceState
-
-        value = ImageBitmapLimiter.decodeDownsampledBitmap(bytes)
+            AppLogger.w("AttachmentViewerDialog", "读取图片附件失败：${e.javaClass.simpleName}")
+        }
     }
 
-    val textContentState = produceState<String?>(initialValue = attachment.content.takeIf { it.isNotBlank() }, key1 = attachment.id, key2 = attachment.content, key3 = attachment.mimeType) {
-        if (value != null) return@produceState
-        if (!isTextLike) return@produceState
-        val f = file ?: return@produceState
-
-        if (f.length() > 512 * 1024) {
-            value = null
-            return@produceState
-        }
-
-        value = try {
-            withContext(Dispatchers.IO) {
-                f.readText()
+    val textContentState = remember(request, file, attachment.content) {
+        mutableStateOf(attachment.content.takeIf { it.isNotBlank() })
+    }
+    LaunchedEffect(request, file, attachment.content) {
+        if (textContentState.value != null || !isTextLike || file == null) return@LaunchedEffect
+        try {
+            textContentState.value = withContext(Dispatchers.IO) {
+                if (file.length() > 512 * 1024) null else file.readText()
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
-            AppLogger.e("AttachmentViewerDialog", "Failed to read text attachment: ${attachment.id}", e)
-            null
+            AppLogger.w("AttachmentViewerDialog", "读取文本附件失败：${e.javaClass.simpleName}")
         }
     }
 
