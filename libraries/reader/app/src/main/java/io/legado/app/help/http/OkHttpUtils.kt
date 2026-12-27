@@ -23,7 +23,6 @@ import java.io.File
 import java.io.IOException
 import java.nio.charset.Charset
 import java.util.zip.ZipInputStream
-import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 suspend fun OkHttpClient.newCallResponse(
@@ -74,7 +73,8 @@ suspend fun Call.await(): Response = suspendCancellableCoroutine { block ->
         }
 
         override fun onResponse(call: Call, response: Response) {
-            block.resume(response)
+            // 回调已到但调用方尚未恢复时，取消仍会阻止交付。已交付的响应由调用方关闭。
+            block.resume(response) { _, undelivered, _ -> undelivered.close() }
         }
     })
 
