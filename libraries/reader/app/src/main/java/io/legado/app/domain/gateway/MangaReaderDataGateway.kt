@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.Flow
 interface MangaReaderDataGateway {
     fun observeBookPresentation(bookUrl: String): Flow<MangaBookPresentation>
 
+    /** null 或空串沿用最近阅读入口。非空键未命中或本地来源不可读时，开书失败。 */
     suspend fun openBook(
         bookUrl: String?,
         inBookshelf: Boolean,

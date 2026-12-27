@@ -1,17 +1,23 @@
 package io.legado.app.data.repository.manga
 
+import android.net.Uri
+import android.provider.DocumentsContract
+import android.provider.DocumentsContract.Document
 import androidx.core.net.toUri
-import androidx.documentfile.provider.DocumentFile
+import androidx.core.provider.DocumentsContractCompat
 import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookChapter
 import io.legado.app.domain.model.manga.MangaChapterContent
 import io.legado.app.domain.model.manga.MangaPageContent
+import io.legado.app.embedded.appCtx
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.utils.AlphanumComparator
 import io.legado.app.utils.ArchiveUtils
 import io.legado.app.utils.MD5Utils
-import io.legado.app.embedded.appCtx
+import io.legado.app.utils.treeChildren
+import kotlinx.coroutines.CancellationException
 import java.io.File
+import java.io.InputStream
 
 /** Dedicated local comic metadata loader for image directories and comic archives. */
 internal class LocalMangaLoader(private val cacheRoot: File) : AutoCloseable {
@@ -20,6 +26,19 @@ internal class LocalMangaLoader(private val cacheRoot: File) : AutoCloseable {
 
     fun supports(book: Book): Boolean = book.originName.endsWith(".cbz", true) ||
             book.originName.endsWith(".zip", true) || localDirectory(book) != null
+
+    /** 探测与加载按同一来源分类。目录只列举当前层，文件探测不把流交给会话。 */
+    fun canRead(book: Book, openFile: () -> InputStream? = { openBookFile(book.bookUrl) }): Boolean = try {
+        when (val directory = localDirectory(book)) {
+            is Directory.Path -> !directory.file.list().isNullOrEmpty()
+            is Directory.Tree -> directory.children().isNotEmpty()
+            null -> openFile()?.use { it.read() >= 0 } == true
+        }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        false
+    }
 
     fun chapters(book: Book): List<BookChapter> =
         imageGroups(book).keys.mapIndexed { index, title ->
@@ -72,35 +91,63 @@ internal class LocalMangaLoader(private val cacheRoot: File) : AutoCloseable {
         return files.map(File::getParentFile).filterNotNull().reduceOrNull(::commonParent) ?: base
     }
 
-    private fun localDirectory(book: Book): Any? {
-        return if (book.bookUrl.startsWith("content://")) {
-            val uri = book.bookUrl.toUri()
-            DocumentFile.fromTreeUri(appCtx, uri)?.takeIf { it.isDirectory }
-        } else {
-            val path = if (book.bookUrl.startsWith("file:")) {
-                java.net.URI(book.bookUrl).path
-            } else book.bookUrl
-            File(path).takeIf { it.isDirectory }
+    private sealed interface Directory {
+        data class Path(val file: File) : Directory
+        data class Tree(val uri: Uri) : Directory {
+            fun children() = treeChildren(appCtx, uri, DocumentsContract.getDocumentId(uri))
         }
     }
 
-    private fun directoryImages(root: Any): List<ImageEntry> = when (root) {
-        is File -> root.walkTopDown()
-            .filter { it.isFile && it.extension.lowercase() in IMAGE_EXTENSIONS }
-            .map { ImageEntry(it.relativeTo(root).invariantSeparatorsPath, it.toURI().toString()) }
-            .toList()
-
-        is DocumentFile -> documentImages(root, "")
-        else -> emptyList()
+    // LocalBook.getBookInputStream 还会搜索同名文件并迁移主键，探测只能访问本次选中的来源。
+    private fun openBookFile(url: String): InputStream? = if (url.startsWith("content://")) {
+        appCtx.contentResolver.openInputStream(url.toUri())
+    } else {
+        localFile(url).inputStream()
     }
 
-    private fun documentImages(directory: DocumentFile, prefix: String): List<ImageEntry> =
-        directory.listFiles().flatMap { child ->
-            val path =
-                if (prefix.isEmpty()) child.name.orEmpty() else "$prefix/${child.name.orEmpty()}"
+    private fun localFile(url: String) =
+        if (url.startsWith("file:")) File(java.net.URI(url)) else File(url)
+
+    private fun localDirectory(book: Book): Directory? {
+        if (!book.bookUrl.startsWith("content://")) {
+            return localFile(book.bookUrl).takeIf { it.isDirectory }?.let { Directory.Path(it) }
+        }
+        val uri = book.bookUrl.toUri()
+        if (!DocumentsContractCompat.isTreeUri(uri)) return null
+
+        // tree/root/document/child 也可能指向单个归档，不能退回 root 枚举兄弟目录。
+        val root = uri.pathSegments.size == 2
+        val id = when {
+            root -> DocumentsContract.getTreeDocumentId(uri)
+            uri.pathSegments.size == 4 -> DocumentsContract.getDocumentId(uri)
+            else -> throw NoStackTraceException("Invalid local comic URI")
+        }
+        val target = DocumentsContract.buildDocumentUriUsingTree(uri, id)
+        val type = appCtx.contentResolver.query(
+            target, arrayOf(Document.COLUMN_MIME_TYPE), null, null, null,
+        )?.use { if (it.moveToFirst()) it.getString(0) else null }
+        if (type == Document.MIME_TYPE_DIR) return Directory.Tree(target)
+        if (root || type.isNullOrEmpty()) {
+            throw NoStackTraceException("Local comic directory is unavailable")
+        }
+        return null
+    }
+
+    private fun directoryImages(root: Directory): List<ImageEntry> = when (root) {
+        is Directory.Path -> root.file.walkTopDown()
+            .filter { it.isFile && it.extension.lowercase() in IMAGE_EXTENSIONS }
+            .map { ImageEntry(it.relativeTo(root.file).invariantSeparatorsPath, it.toURI().toString()) }
+            .toList()
+
+        is Directory.Tree -> documentImages(root, "")
+    }
+
+    private fun documentImages(directory: Directory.Tree, prefix: String): List<ImageEntry> =
+        directory.children().flatMap { child ->
+            val path = if (prefix.isEmpty()) child.name else "$prefix/${child.name}"
             when {
-                child.isDirectory -> documentImages(child, path)
-                child.isFile && child.name.orEmpty().substringAfterLast('.', "")
+                child.isDir -> documentImages(Directory.Tree(child.uri), path)
+                child.name.substringAfterLast('.', "")
                     .lowercase() in IMAGE_EXTENSIONS ->
                     listOf(ImageEntry(path, child.uri.toString()))
 

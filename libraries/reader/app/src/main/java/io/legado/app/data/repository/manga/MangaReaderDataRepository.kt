@@ -64,10 +64,13 @@ class MangaReaderDataRepository(
         inBookshelf: Boolean,
         chapterChanged: Boolean,
     ): OpenedMangaBook {
-        val book = bookUrl?.takeIf(String::isNotEmpty)?.let(database.bookDao::getBook)
-            ?: database.bookDao.lastReadBook
-            ?: throw NoStackTraceException(application.getString(R.string.no_book))
-        if (book.isLocal && !localBookExists(book)) {
+        // 只有无键入口可以恢复历史。显式键未命中时不能把另一部作品交给会话写进度。
+        val book = if (bookUrl.isNullOrEmpty()) {
+            database.bookDao.lastReadBook
+        } else {
+            database.bookDao.getBook(bookUrl)
+        } ?: throw NoStackTraceException(application.getString(R.string.no_book))
+        if (book.isLocal && !localMangaLoader.canRead(book)) {
             throw NoStackTraceException(application.getString(R.string.no_book))
         }
         val source = database.bookSourceDao.getBookSource(book.origin)
@@ -262,8 +265,4 @@ class MangaReaderDataRepository(
         durChapterTime = durChapterTime,
         durChapterTitle = durChapterTitle,
     )
-
-    private fun localBookExists(book: Book): Boolean = runCatching {
-        LocalBook.getBookInputStream(book)
-    }.isSuccess
 }
