@@ -59,16 +59,90 @@ import com.kiyori.ui.components.settings.SettingsTextField
 import java.util.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.debounce
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-@OptIn(kotlinx.coroutines.FlowPreview::class)
+internal data class RequestQueueLimits(val perMinute: Int, val concurrent: Int)
+
+internal data class RequestQueueInput(val perMinute: String, val concurrent: String) {
+    private fun parse(text: String): Int? = when {
+        text.isEmpty() -> 0
+        text.all(Char::isDigit) -> text.toIntOrNull()
+        else -> null
+    }
+
+    fun limits(): RequestQueueLimits? {
+        val minute = parse(perMinute) ?: return null
+        val parallel = parse(concurrent) ?: return null
+        return RequestQueueLimits(minute, parallel)
+    }
+
+    // 配置回显只更新仍与旧值一致的字段，不能覆盖等待纠正的输入。
+    fun sync(previous: RequestQueueLimits, next: RequestQueueLimits): RequestQueueInput {
+        fun field(text: String, old: Int, new: Int) =
+            if (old != new && parse(text) == old) new.takeIf { it > 0 }?.toString().orEmpty() else text
+        return RequestQueueInput(
+            field(perMinute, previous.perMinute, next.perMinute),
+            field(concurrent, previous.concurrent, next.concurrent),
+        )
+    }
+}
+
+internal class RequestQueueEditor(
+    initial: RequestQueueLimits,
+    private val write: suspend (RequestQueueLimits) -> Unit,
+    private val refresh: suspend () -> Unit,
+) {
+    private val mutex = Mutex()
+    private var saved = initial
+    private var refreshPending = false
+    val input = MutableStateFlow(
+        RequestQueueInput(
+            initial.perMinute.takeIf { it > 0 }?.toString().orEmpty(),
+            initial.concurrent.takeIf { it > 0 }?.toString().orEmpty(),
+        )
+    )
+
+    suspend fun sync(next: RequestQueueLimits) = mutex.withLock {
+        input.update { it.sync(saved, next) }
+        saved = next
+    }
+
+    suspend fun save() = mutex.withLock {
+        // 手动保存与防抖共用此处。等锁期间用户可能继续输入，必须在锁内重读整组。
+        val limits = requireNotNull(input.value.limits())
+        if (limits != saved) {
+            write(limits)
+            saved = limits
+            refreshPending = true
+        }
+        // 配置已写入但服务刷新失败时，下一次保存只重试刷新。
+        if (refreshPending) {
+            refresh()
+            refreshPending = false
+        }
+    }
+
+    @OptIn(kotlinx.coroutines.FlowPreview::class)
+    suspend fun autoSave(onFailure: (Exception) -> Unit) {
+        input.debounce(700).collect {
+            try {
+                save()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                onFailure(error)
+            }
+        }
+    }
+}
+
 @Composable
 fun AdvancedSettingsSection(
     config: ModelConfigData,
@@ -86,24 +160,21 @@ fun AdvancedSettingsSection(
     var apiKeyPool by remember(config.id) { mutableStateOf(config.apiKeyPool) }
     var keyPoolProviderId by remember(config.id) { mutableStateOf(config.apiProviderTypeId) }
     var showRequestQueueControls by remember(config.id) { mutableStateOf(false) }
-    var requestLimitPerMinuteInput by
-        remember(config.id) {
-            mutableStateOf(
-                config.requestLimitPerMinute
-                    .takeIf { it > 0 }
-                    ?.toString()
-                    .orEmpty()
-            )
-        }
-    var maxConcurrentRequestsInput by
-        remember(config.id) {
-            mutableStateOf(
-                config.maxConcurrentRequests
-                    .takeIf { it > 0 }
-                    ?.toString()
-                    .orEmpty()
-            )
-        }
+    val configId = config.id
+    val queueLimits = RequestQueueLimits(
+        config.requestLimitPerMinute.coerceAtLeast(0),
+        config.maxConcurrentRequests.coerceAtLeast(0),
+    )
+    val queueEditor = remember(configId, configManager) {
+        RequestQueueEditor(
+            initial = queueLimits,
+            write = { limits ->
+                configManager.updateRequestQueueSettings(configId, limits.perMinute, limits.concurrent)
+            },
+            refresh = { EnhancedAIService.refreshAllServices(configManager.appContext) },
+        )
+    }
+    val queueInput by queueEditor.input.collectAsState()
 
     val owner = config.id to config.apiProviderTypeId
     var showAddKeyDialog by remember(owner) { mutableStateOf(false) }
@@ -118,7 +189,6 @@ fun AdvancedSettingsSection(
     var saving by remember(owner) { mutableStateOf(false) }
     val canEdit = !keyTestState.running && !importing && !saving
     val keyPoolSaveMutex = remember(config.id) { Mutex() }
-    val requestQueueSaveMutex = remember(config.id) { Mutex() }
 
     data class ApiKeyPoolSaveState(
         val useMultipleApiKeys: Boolean,
@@ -191,40 +261,10 @@ fun AdvancedSettingsSection(
         }
     }
 
-    data class RequestQueueControlState(
-        val requestLimitPerMinute: Int,
-        val maxConcurrentRequests: Int
-    )
-
-    fun buildRequestQueueControlState() =
-        RequestQueueControlState(
-            requestLimitPerMinute = requestLimitPerMinuteInput.toIntOrNull()?.coerceAtLeast(0) ?: 0,
-            maxConcurrentRequests = maxConcurrentRequestsInput.toIntOrNull()?.coerceAtLeast(0) ?: 0
-        )
-
-    suspend fun persistCurrentRequestQueueControlState() {
-        requestQueueSaveMutex.withLock {
-            val state = buildRequestQueueControlState()
-            val current = latestConfig
-            if (
-                state.requestLimitPerMinute == current.requestLimitPerMinute &&
-                    state.maxConcurrentRequests == current.maxConcurrentRequests
-            ) {
-                return@withLock
-            }
-            configManager.updateRequestQueueSettings(
-                configId = current.id,
-                requestLimitPerMinute = state.requestLimitPerMinute,
-                maxConcurrentRequests = state.maxConcurrentRequests
-            )
-            EnhancedAIService.refreshAllServices(configManager.appContext)
-        }
-    }
-
     RegisterModelConfigSaveAction(
         coordinator = saveCoordinator,
         key = "request-queue:${config.id}"
-    ) { persistCurrentRequestQueueControlState() }
+    ) { queueEditor.save() }
 
     LaunchedEffect(
         config.id,
@@ -236,35 +276,14 @@ fun AdvancedSettingsSection(
         useApiKeyPool = config.useMultipleApiKeys
         apiKeyPool = config.apiKeyPool
     }
-    LaunchedEffect(config.id, config.requestLimitPerMinute) {
-        if ((requestLimitPerMinuteInput.toIntOrNull() ?: 0) != config.requestLimitPerMinute) {
-            requestLimitPerMinuteInput =
-                config.requestLimitPerMinute.takeIf { it > 0 }?.toString().orEmpty()
-        }
-    }
-    LaunchedEffect(config.id, config.maxConcurrentRequests) {
-        if ((maxConcurrentRequestsInput.toIntOrNull() ?: 0) != config.maxConcurrentRequests) {
-            maxConcurrentRequestsInput =
-                config.maxConcurrentRequests.takeIf { it > 0 }?.toString().orEmpty()
-        }
+    LaunchedEffect(queueEditor, queueLimits) {
+        queueEditor.sync(queueLimits)
     }
 
-    LaunchedEffect(config.id) {
-        snapshotFlow {
-            buildRequestQueueControlState()
+    LaunchedEffect(queueEditor) {
+        queueEditor.autoSave {
+            showNotification(localizedResources.getString(R.string.save_failed))
         }
-            .drop(1)
-            .debounce(700)
-            .distinctUntilChanged()
-            .collect {
-                try {
-                    persistCurrentRequestQueueControlState()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    showNotification(localizedResources.getString(R.string.save_failed) + ": " + (e.message ?: ""))
-                }
-            }
     }
 
     val exportFileLauncher = rememberLauncherForActivityResult(
@@ -421,9 +440,9 @@ fun AdvancedSettingsSection(
                             SettingsTextField(
                                 title = stringResource(R.string.request_limit_per_minute),
                                 subtitle = stringResource(R.string.request_limit_per_minute_desc),
-                                value = requestLimitPerMinuteInput,
-                                onValueChange = {
-                                    requestLimitPerMinuteInput = it.filter { ch -> ch.isDigit() }
+                                value = queueInput.perMinute,
+                                onValueChange = { text ->
+                                    queueEditor.input.update { it.copy(perMinute = text) }
                                 },
                                 placeholder = "0",
                                 keyboardOptions = KeyboardOptions(
@@ -435,9 +454,9 @@ fun AdvancedSettingsSection(
                             SettingsTextField(
                                 title = stringResource(R.string.max_concurrent_requests),
                                 subtitle = stringResource(R.string.max_concurrent_requests_desc),
-                                value = maxConcurrentRequestsInput,
-                                onValueChange = {
-                                    maxConcurrentRequestsInput = it.filter { ch -> ch.isDigit() }
+                                value = queueInput.concurrent,
+                                onValueChange = { text ->
+                                    queueEditor.input.update { it.copy(concurrent = text) }
                                 },
                                 placeholder = "0",
                                 keyboardOptions = KeyboardOptions(
@@ -445,6 +464,13 @@ fun AdvancedSettingsSection(
                                     imeAction = ImeAction.Done
                                 )
                             )
+                            if (queueInput.limits() == null) {
+                                Text(
+                                    text = "${stringResource(R.string.must_be_integer)} (0–${Int.MAX_VALUE})",
+                                    color = MaterialTheme.colorScheme.error,
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
                         }
                     }
                 }
