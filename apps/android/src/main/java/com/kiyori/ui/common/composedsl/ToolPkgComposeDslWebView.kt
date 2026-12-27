@@ -64,7 +64,9 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
+import java.util.concurrent.Future
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
@@ -112,7 +114,7 @@ internal data class ComposeDslWebViewBlockingActionResult(
     val message: String?
 )
 
-private data class ComposeDslWebViewNavigationDecision(
+internal data class ComposeDslWebViewNavigationDecision(
     val action: String,
     val url: String? = null,
     val headers: Map<String, String> = emptyMap()
@@ -136,6 +138,22 @@ private data class ComposeDslWebViewResourceDecision(
     val response: ComposeDslWebViewResourceResponseSpec? = null
 )
 
+/** 排队时间也占用原有截止时间。关闭只撤销未开始的工作及之后的结果，不能中断共享脚本引擎。 */
+internal class WebViewDispatchDeadline(
+    timeoutMs: Long,
+    private val now: () -> Long = System::nanoTime,
+) {
+    private val start = now()
+    private val budget = TimeUnit.MILLISECONDS.toNanos(timeoutMs)
+    private val closed = AtomicBoolean()
+
+    fun remainingNanos(): Long =
+        if (closed.get()) 0L else (budget - (now() - start)).coerceAtLeast(0L)
+
+    fun active() = remainingNanos() > 0L
+    fun close() { closed.set(true) }
+}
+
 internal class ComposeDslWebViewActionLane(label: String) {
     private val executor =
         Executors.newSingleThreadExecutor { runnable ->
@@ -146,10 +164,25 @@ internal class ComposeDslWebViewActionLane(label: String) {
 
     fun <T> runBlocking(
         timeoutMs: Long,
-        block: () -> T
+        isCurrent: () -> Boolean = { true },
+        block: (active: () -> Boolean) -> T
     ): T {
-        val future = executor.submit<T> { block() }
-        return future.get(timeoutMs, TimeUnit.MILLISECONDS)
+        val deadline = WebViewDispatchDeadline(timeoutMs)
+        fun active() = !executor.isShutdown && deadline.active() && isCurrent()
+        val future = executor.submit<T> {
+            if (!active()) throw TimeoutException("webview action expired in queue")
+            block(::active)
+        }
+        try {
+            val result = future.get(deadline.remainingNanos(), TimeUnit.NANOSECONDS)
+            if (!active()) throw TimeoutException("webview action expired before delivery")
+            return result
+        } catch (error: ExecutionException) {
+            throw (error.cause as? TimeoutException ?: error)
+        } finally {
+            deadline.close()
+            if (!future.isDone) future.cancel(false)
+        }
     }
 
     fun executeAsync(block: () -> Unit): Boolean {
@@ -162,7 +195,8 @@ internal class ComposeDslWebViewActionLane(label: String) {
     }
 
     fun shutdown() {
-        executor.shutdownNow()
+        // shutdownNow 只移出排队项，不会替 Future.get 的等待者结束等待。
+        executor.shutdownNow().forEach { (it as? Future<*>)?.cancel(false) }
     }
 }
 
@@ -175,7 +209,8 @@ internal class ComposeDslWebViewHostContext(
 ) {
     fun executeActionBlocking(
         actionId: String,
-        payload: Any?
+        payload: Any?,
+        active: () -> Boolean,
     ): ComposeDslWebViewBlockingActionResult {
         val normalizedActionId = actionId.trim()
         if (normalizedActionId.isBlank()) {
@@ -184,6 +219,7 @@ internal class ComposeDslWebViewHostContext(
                 message = "compose action id is required"
             )
         }
+        if (!active()) throw TimeoutException("webview action expired before invocation")
         return try {
             val rawResult =
                 jsEngine.executeComposeDslAction(
@@ -191,10 +227,10 @@ internal class ComposeDslWebViewHostContext(
                     payload = payload,
                     runtimeOptions = runtimeOptionsProvider(),
                     onIntermediateResult = { intermediateResult ->
-                        applyRenderResult("webview_action_intermediate", intermediateResult)
+                        if (active()) applyRenderResult("webview_action_intermediate", intermediateResult)
                     }
                 )
-            applyRenderResult("webview_action_final", rawResult)
+            if (active()) applyRenderResult("webview_action_final", rawResult)
             ComposeDslWebViewBlockingActionResult(
                 actionResult = parseComposeDslActionResult(rawResult),
                 message = extractComposeDslActionError(rawResult)
@@ -511,6 +547,17 @@ internal object ComposeDslWebViewHostRegistry {
         }
         val webView = binding.webView
             ?: return buildComposeDslBridgeError("bound webview is unavailable")
+        fun checkBinding() {
+            check(bindings[executionContextKey]?.get(controllerKey) === binding && binding.webView === webView) {
+                "webview controller binding changed"
+            }
+        }
+        fun onBoundView(operation: () -> Unit) {
+            runOnMainBlocking(WEBVIEW_NAVIGATION_TIMEOUT_MS) {
+                checkBinding()
+                operation()
+            }
+        }
         val commandPayload =
             (JsJavaBridgeDelegates.decodePlainJsonValue(payload.opt("payload")) as? Map<*, *>)
                 ?.entries
@@ -526,7 +573,7 @@ internal object ComposeDslWebViewHostRegistry {
                         return buildComposeDslBridgeError("webview controller loadUrl requires a non-empty url")
                     }
                     val headers = toStringMap(commandPayload["headers"])
-                    runOnMainBlocking(WEBVIEW_NAVIGATION_TIMEOUT_MS) {
+                    onBoundView {
                         if (headers.isEmpty()) {
                             webView.loadUrl(url)
                         } else {
@@ -540,7 +587,7 @@ internal object ComposeDslWebViewHostRegistry {
                     val html = commandPayload["html"]?.toString().orEmpty()
                     val options = commandPayload["options"] as? Map<*, *>
                     val htmlToLoad = injectComposeDslWebViewBridgeRuntimeIntoHtml(html)
-                    runOnMainBlocking(WEBVIEW_NAVIGATION_TIMEOUT_MS) {
+                    onBoundView {
                         webView.loadDataWithBaseURL(
                             options?.get("baseUrl")?.toString(),
                             htmlToLoad,
@@ -553,21 +600,21 @@ internal object ComposeDslWebViewHostRegistry {
                 }
 
                 "reload" -> {
-                    runOnMainBlocking(WEBVIEW_NAVIGATION_TIMEOUT_MS) {
+                    onBoundView {
                         webView.reload()
                     }
                     buildComposeDslBridgeSuccess(null)
                 }
 
                 "stopLoading" -> {
-                    runOnMainBlocking(WEBVIEW_NAVIGATION_TIMEOUT_MS) {
+                    onBoundView {
                         webView.stopLoading()
                     }
                     buildComposeDslBridgeSuccess(null)
                 }
 
                 "goBack" -> {
-                    runOnMainBlocking(WEBVIEW_NAVIGATION_TIMEOUT_MS) {
+                    onBoundView {
                         if (webView.canGoBack()) {
                             webView.goBack()
                         }
@@ -576,7 +623,7 @@ internal object ComposeDslWebViewHostRegistry {
                 }
 
                 "goForward" -> {
-                    runOnMainBlocking(WEBVIEW_NAVIGATION_TIMEOUT_MS) {
+                    onBoundView {
                         if (webView.canGoForward()) {
                             webView.goForward()
                         }
@@ -585,7 +632,7 @@ internal object ComposeDslWebViewHostRegistry {
                 }
 
                 "clearHistory" -> {
-                    runOnMainBlocking(WEBVIEW_NAVIGATION_TIMEOUT_MS) {
+                    onBoundView {
                         webView.clearHistory()
                     }
                     buildComposeDslBridgeSuccess(null)
@@ -597,6 +644,7 @@ internal object ComposeDslWebViewHostRegistry {
                         evaluateJavascriptBlocking(
                             webView = webView,
                             script = script,
+                            checkBinding = ::checkBinding,
                             timeoutMs = WEBVIEW_BRIDGE_TIMEOUT_MS
                         )
                     )
@@ -676,51 +724,65 @@ private fun runOnMainBlocking(
         runBlocking(Dispatchers.Main.immediate) { block() }
         return
     }
-    val latch = CountDownLatch(1)
-    val errorRef = AtomicReference<Throwable?>(null)
-    composeDslWebViewMainHandler.post {
-        try {
-            block()
-        } catch (error: Throwable) {
-            errorRef.set(error)
-        } finally {
-            latch.countDown()
-        }
+    awaitWebViewPost(timeoutMs) { done ->
+        block()
+        done(null)
     }
-    if (!latch.await(timeoutMs, TimeUnit.MILLISECONDS)) {
-        throw TimeoutException("timed out waiting for main-thread webview operation")
-    }
-    errorRef.get()?.let { throw it }
 }
 
 @WorkerThread
 private fun evaluateJavascriptBlocking(
     webView: WebView,
     script: String,
+    checkBinding: () -> Unit,
     timeoutMs: Long
 ): Any? {
     check(Looper.myLooper() != Looper.getMainLooper()) {
         "evaluateJavascriptBlocking cannot run on the main thread"
     }
+    val result = awaitWebViewPost(timeoutMs) { done ->
+        checkBinding()
+        webView.evaluateJavascript(script) { done(it) }
+    }
+    return JsJavaBridgeDelegates.parsePlainJsonValueOrRawString(result)
+}
+
+/** 主线程可能仍在同步拦截导航。等待超时后，队列中未执行的反向操作不能再改变页面。 */
+internal fun awaitWebViewPost(
+    timeoutMs: Long,
+    post: (Runnable) -> Boolean = { composeDslWebViewMainHandler.post(it) },
+    remove: (Runnable) -> Unit = { composeDslWebViewMainHandler.removeCallbacks(it) },
+    start: (done: (String?) -> Unit) -> Unit,
+): String? {
+    val deadline = WebViewDispatchDeadline(timeoutMs)
     val latch = CountDownLatch(1)
     val errorRef = AtomicReference<Throwable?>(null)
     val resultRef = AtomicReference<String?>(null)
-    composeDslWebViewMainHandler.post {
+    val task = Runnable {
+        if (!deadline.active()) return@Runnable
         try {
-            webView.evaluateJavascript(script) { rawResult ->
-                resultRef.set(rawResult)
-                latch.countDown()
+            start { result ->
+                if (deadline.active()) {
+                    resultRef.set(result)
+                    latch.countDown()
+                }
             }
         } catch (error: Throwable) {
             errorRef.set(error)
             latch.countDown()
         }
     }
-    if (!latch.await(timeoutMs, TimeUnit.MILLISECONDS)) {
-        throw TimeoutException("timed out waiting for evaluateJavascript")
+    if (!post(task)) throw RejectedExecutionException("webview main queue unavailable")
+    try {
+        if (!latch.await(deadline.remainingNanos(), TimeUnit.NANOSECONDS)) {
+            throw TimeoutException("timed out waiting for main-thread webview operation")
+        }
+        errorRef.get()?.let { throw it }
+        return resultRef.get()
+    } finally {
+        deadline.close()
+        remove(task)
     }
-    errorRef.get()?.let { throw it }
-    return JsJavaBridgeDelegates.parsePlainJsonValueOrRawString(resultRef.get())
 }
 
 private fun buildComposeDslBridgeSuccess(data: Any?): String =
@@ -1068,7 +1130,7 @@ private fun buildComposeDslWebViewRequestPayload(request: WebResourceRequest): M
         "scheme" to request.url.scheme
     )
 
-private fun parseComposeDslWebViewNavigationDecision(raw: Any?): ComposeDslWebViewNavigationDecision? {
+internal fun parseComposeDslWebViewNavigationDecision(raw: Any?): ComposeDslWebViewNavigationDecision? {
     val action =
         when (raw) {
             is String -> raw.trim()
@@ -1294,20 +1356,24 @@ private fun parseComposeDslJsonArray(raw: String): List<Any?>? {
 internal class ComposeDslWebViewPageBridge(
     private val hostContextProvider: () -> ComposeDslWebViewHostContext?,
     private val controllerKeyProvider: () -> String?,
+    private val capturePage: () -> (() -> Boolean),
     private val actionLane: ComposeDslWebViewActionLane
 ) {
     private fun executeJavascriptInterfaceInvocation(
+        owner: ComposeDslWebViewHostContext?,
+        ownerKey: String?,
         interfaceName: String,
         methodName: String,
-        argsJson: String
+        argsJson: String,
+        active: () -> Boolean,
     ): ComposeDslWebViewBlockingActionResult {
         val hostContext =
-            hostContextProvider()
+            owner
                 ?: return ComposeDslWebViewBlockingActionResult(
                     actionResult = null,
                     message = "compose_dsl webview host context is unavailable"
                 )
-        val controllerKey = controllerKeyProvider()?.trim().orEmpty()
+        val controllerKey = ownerKey?.trim().orEmpty()
         if (controllerKey.isBlank()) {
             return ComposeDslWebViewBlockingActionResult(
                 actionResult = null,
@@ -1340,7 +1406,7 @@ internal class ComposeDslWebViewPageBridge(
                     message =
                         "javascript interface method is unavailable: $normalizedInterfaceName.$normalizedMethodName"
                 )
-        return hostContext.executeActionBlocking(actionId, args)
+        return hostContext.executeActionBlocking(actionId, args, active)
     }
 
     @JavascriptInterface
@@ -1366,11 +1432,19 @@ internal class ComposeDslWebViewPageBridge(
         argsJson: String
     ): String {
         return try {
+            val page = capturePage()
+            val host = hostContextProvider()
+            val key = controllerKeyProvider()
             val result =
-                actionLane.runBlocking(WEBVIEW_BRIDGE_TIMEOUT_MS) {
+                actionLane.runBlocking(WEBVIEW_BRIDGE_TIMEOUT_MS, isCurrent = {
+                    page() && hostContextProvider() === host && controllerKeyProvider() == key
+                }) { active ->
                     executeJavascriptInterfaceInvocation(
+                        owner = host,
+                        ownerKey = key,
                         interfaceName = interfaceName,
                         methodName = methodName,
+                        active = active,
                         argsJson = argsJson
                     )
                 }
@@ -1474,9 +1548,9 @@ internal fun renderWebViewNode(
         } else {
             null
         }
-    val webViewScopeKey = remember {
-        "webview:javascriptInterfaces"
-    }
+    // 与下方 WebView 使用相同的记忆边界，旧视图销毁时只能关闭自己的引用和执行队列。
+    val webViewScopeKey = remember(context) { Any() }
+    val pageRef = remember(webViewScopeKey) { AtomicReference(Any()) }
     val callbackIdsRef = remember(webViewScopeKey) { AtomicReference(callbackIds) }
     val onActionRef = remember(webViewScopeKey) { AtomicReference<(String, Any?) -> Unit>(onAction) }
     val hostContextRef = remember(webViewScopeKey) { AtomicReference(hostContext) }
@@ -1524,8 +1598,12 @@ internal fun renderWebViewNode(
         if (normalizedActionId.isBlank()) {
             return
         }
-        val dispatch = {
-            onActionRef.get().invoke(normalizedActionId, payload)
+        val target = webViewRef.get() ?: return
+        val page = pageRef.get()
+        val dispatch: () -> Unit = {
+            if (!disposedRef.get() && webViewRef.get() === target && pageRef.get() === page) {
+                onActionRef.get().invoke(normalizedActionId, payload)
+            }
         }
         if (Looper.myLooper() == Looper.getMainLooper()) {
             dispatch()
@@ -1637,6 +1715,11 @@ internal fun renderWebViewNode(
             ComposeDslWebViewPageBridge(
                 hostContextProvider = { hostContextRef.get() },
                 controllerKeyProvider = { controllerDescriptorRef.get()?.key },
+                capturePage = {
+                    val page = pageRef.get()
+                    val current: () -> Boolean = { !disposedRef.get() && pageRef.get() === page }
+                    current
+                },
                 actionLane = actionLane
             )
         }
@@ -1695,30 +1778,32 @@ internal fun renderWebViewNode(
                                 ?: return false
                         val result =
                             try {
-                                actionLane.runBlocking(WEBVIEW_NAVIGATION_TIMEOUT_MS) {
+                                actionLane.runBlocking(WEBVIEW_NAVIGATION_TIMEOUT_MS, isCurrent = {
+                                    !disposedRef.get() && webViewRef.get() === view && hostContextRef.get() === currentHostContext
+                                }) { active ->
                                     currentHostContext.executeActionBlocking(
                                         actionId = actionId,
+                                        active = active,
                                         payload = buildComposeDslWebViewRequestPayload(actualRequest)
                                     )
                                 }
                             } catch (_: TimeoutException) {
                                 AppLogger.e(
                                     TAG,
-                                    "compose_dsl webview navigation interception timed out: url=$requestUrl"
+                                    "compose_dsl webview navigation interception timed out"
                                 )
                                 return false
                             } catch (error: Throwable) {
                                 AppLogger.e(
                                     TAG,
-                                    "compose_dsl webview navigation interception failed: url=$requestUrl, error=${error.message}",
-                                    error
+                                    "compose_dsl webview navigation interception failed: ${error.javaClass.simpleName}"
                                 )
                                 return false
                             }
                         if (!result.message.isNullOrBlank()) {
                             AppLogger.e(
                                 TAG,
-                                "compose_dsl webview navigation interceptor returned error: url=$requestUrl, error=${result.message}"
+                                "compose_dsl webview navigation interceptor returned error"
                             )
                             return false
                         }
@@ -1782,33 +1867,34 @@ internal fun renderWebViewNode(
                             callbackIdsRef.get().onInterceptRequest
                                 ?.takeIf { it.isNotBlank() }
                                 ?: return super.shouldInterceptRequest(view, actualRequest)
-                        val requestUrl = actualRequest.url.toString()
                         val result =
                             try {
-                                actionLane.runBlocking(WEBVIEW_RESOURCE_TIMEOUT_MS) {
+                                actionLane.runBlocking(WEBVIEW_RESOURCE_TIMEOUT_MS, isCurrent = {
+                                    !disposedRef.get() && webViewRef.get() === view && hostContextRef.get() === currentHostContext
+                                }) { active ->
                                     currentHostContext.executeActionBlocking(
                                         actionId = actionId,
+                                        active = active,
                                         payload = buildComposeDslWebViewRequestPayload(actualRequest)
                                     )
                                 }
                             } catch (_: TimeoutException) {
                                 AppLogger.e(
                                     TAG,
-                                    "compose_dsl webview resource interception timed out: url=$requestUrl"
+                                    "compose_dsl webview resource interception timed out"
                                 )
                                 return super.shouldInterceptRequest(view, actualRequest)
                             } catch (error: Throwable) {
                                 AppLogger.e(
                                     TAG,
-                                    "compose_dsl webview resource interception failed: url=$requestUrl, error=${error.message}",
-                                    error
+                                    "compose_dsl webview resource interception failed: ${error.javaClass.simpleName}"
                                 )
                                 return super.shouldInterceptRequest(view, actualRequest)
                             }
                         if (!result.message.isNullOrBlank()) {
                             AppLogger.e(
                                 TAG,
-                                "compose_dsl webview resource interceptor returned error: url=$requestUrl, error=${result.message}"
+                                "compose_dsl webview resource interceptor returned error"
                             )
                             return super.shouldInterceptRequest(view, actualRequest)
                         }
@@ -1872,6 +1958,7 @@ internal fun renderWebViewNode(
                         if (disposedRef.get()) {
                             return
                         }
+                        pageRef.set(Any())
                         installJavascriptInterfacesIfPossible(view)
                         val state =
                             updateStateSnapshot(
