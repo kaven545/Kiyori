@@ -212,14 +212,6 @@ internal object OpenAIHostedWebSearchResponseParser {
                 allowedDomains = request.allowedDomains,
                 domainPolicyState = domainPolicyState,
             )
-        citationTitlesByIdentity.forEach { (_, source) ->
-            mergeSource(
-                sourcesByIdentity = actionSourcesByIdentity,
-                source = source,
-                preferDisplayUrl = true,
-            )
-        }
-
         val evidenceMode =
             when {
                 hasUrlCitations && hasActionSourceUrls ->
@@ -230,17 +222,8 @@ internal object OpenAIHostedWebSearchResponseParser {
                 hasStructuredFeeds -> OpenAIHostedWebSearchEvidenceMode.STRUCTURED_FEEDS
                 else -> OpenAIHostedWebSearchEvidenceMode.NONE
             }
-        val allSourcesByIdentity = linkedMapOf<String, RawSource>()
-        actionSourcesByIdentity.forEach { (identityKey, source) ->
-            allSourcesByIdentity[identityKey] = source
-        }
-        openPageUrlsByIdentity.forEach { (identityKey, _) ->
-            val identity = reportedUrlsByIdentity.getValue(identityKey)
-            mergeSource(
-                sourcesByIdentity = allSourcesByIdentity,
-                source = RawSource(identity = identity, title = null),
-            )
-        }
+        // open_page.url 仅供轨迹、域名审计和跨通道匹配，不能单独取得来源编号。
+        val allSourcesByIdentity = LinkedHashMap(actionSourcesByIdentity)
         citationTitlesByIdentity.forEach { (_, source) ->
             mergeSource(
                 sourcesByIdentity = allSourcesByIdentity,

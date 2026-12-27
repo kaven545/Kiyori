@@ -362,32 +362,6 @@ internal object OpenAIHostedWebSearchEvidenceParser {
                     fieldName = "citations",
                 )
         }
-        when (evidenceMode) {
-            OpenAIHostedWebSearchEvidenceMode.URL_CITATIONS_AND_ACTION_SOURCES,
-            OpenAIHostedWebSearchEvidenceMode.URL_CITATIONS,
-            OpenAIHostedWebSearchEvidenceMode.ACTION_SOURCES ->
-                validate(
-                    condition = allSources.any { source -> source.type == "url" },
-                    code = OpenAIHostedWebSearchEvidenceInvalidCode.SOURCE_INVALID,
-                    fieldName = "all_sources",
-                )
-
-            OpenAIHostedWebSearchEvidenceMode.STRUCTURED_FEEDS ->
-                validate(
-                    condition =
-                        allSources.isNotEmpty() &&
-                            allSources.none { source -> source.type == "url" },
-                    code = OpenAIHostedWebSearchEvidenceInvalidCode.SOURCE_INVALID,
-                    fieldName = "all_sources",
-                )
-
-            OpenAIHostedWebSearchEvidenceMode.NONE ->
-                validate(
-                    condition = allSources.isEmpty() && citedSources.isEmpty(),
-                    code = OpenAIHostedWebSearchEvidenceInvalidCode.SOURCE_INVALID,
-                    fieldName = "all_sources",
-                )
-        }
         val citationSourceIds =
             citations.map(OpenAIHostedWebSearchEvidenceCitation::sourceId).toSet()
         validate(
@@ -494,8 +468,7 @@ internal object OpenAIHostedWebSearchEvidenceParser {
                         .distinct(),
                 missingSourceActionIndexes =
                     sourceDiagnosticsObject.requireArray("missing_source_action_indexes")
-                        .mapNonNegativeInts()
-                        .distinct(),
+                        .mapNonNegativeInts(),
                 invalidActionSourceCount =
                     sourceDiagnosticsObject.requireNonNegativeInt(
                         "invalid_action_source_count"
@@ -573,34 +546,17 @@ internal object OpenAIHostedWebSearchEvidenceParser {
             code = OpenAIHostedWebSearchEvidenceInvalidCode.EVIDENCE_INCONSISTENT,
             fieldName = "source_diagnostics.open_page_urls",
         )
-        val hasSearchActions =
-            actions.any { action ->
-                action.type == OpenAIHostedWebSearchEvidenceActionType.SEARCH
-            }
-        val expectedCoverage =
-            when {
-                !hasSearchActions ->
-                    OpenAIHostedWebSearchActionSourceCoverage.NOT_APPLICABLE
-
-                sourceDiagnostics.invalidActionSourceCount > 0 ||
-                    (
-                        sourceDiagnostics.missingSourceActionIndexes.isNotEmpty() &&
-                            sourceDiagnostics.missingSourceActionIndexes.size <
-                                actions.count { action ->
-                                    action.type ==
-                                        OpenAIHostedWebSearchEvidenceActionType.SEARCH
-                                }
-                    ) ->
-                    OpenAIHostedWebSearchActionSourceCoverage.PARTIAL
-
-                sourceDiagnostics.actionSourceUrls.isEmpty() &&
-                    sourceDiagnostics.missingSourceActionIndexes.isNotEmpty() ->
-                    OpenAIHostedWebSearchActionSourceCoverage.MISSING
-
-                else -> OpenAIHostedWebSearchActionSourceCoverage.COMPLETE
-            }
+        val missing = sourceDiagnostics.missingSourceActionIndexes
         validate(
-            condition = sourceDiagnostics.actionSourceCoverage == expectedCoverage,
+            condition = missing.size == missing.toSet().size && missing.size <= usage.webSearchCalls,
+            code = OpenAIHostedWebSearchEvidenceInvalidCode.EVIDENCE_INCONSISTENT,
+            fieldName = "source_diagnostics.missing_source_action_indexes",
+        )
+        validate(
+            condition = coverageIsPossible(
+                actions, usage.webSearchCalls, sourceDiagnostics,
+                hasSources = actionSourceIdentityKeys.isNotEmpty() || allSources.any { it.type != "url" },
+            ),
             code = OpenAIHostedWebSearchEvidenceInvalidCode.EVIDENCE_INCONSISTENT,
             fieldName = "source_diagnostics.action_source_coverage",
         )
@@ -633,6 +589,43 @@ internal object OpenAIHostedWebSearchEvidenceParser {
             fieldName = "source_summary",
         )
 
+        // 旧 revision 7 可能把独立打开的页面也编了号。先核对原表与计数，再只过滤
+        // 有动作及诊断双重证明、且没有来源或引用身份的展示项，保留其余原编号。
+        val diagnosticOnly = openPageIdentityKeys.toMutableSet().apply {
+            removeAll(actionSourceIdentityKeys)
+            removeAll(citationIdentityKeys.toSet())
+        }
+        val hiddenIdentities = mutableSetOf<String>()
+        val visibleSources =
+            if (diagnosticOnly.isEmpty()) allSources else allSources.filterNot { source ->
+                val identity = source.url?.let(::urlIdentityKey) ?: return@filterNot false
+                if (identity !in diagnosticOnly) return@filterNot false
+                validate(
+                    condition = hiddenIdentities.add(identity),
+                    code = OpenAIHostedWebSearchEvidenceInvalidCode.SOURCE_INVALID,
+                    fieldName = "all_sources",
+                )
+                true
+            }
+        val hidden = allSources.size - visibleSources.size
+        val visibleSummary = sourceSummary.copy(
+            allSourceCount = sourceSummary.allSourceCount - hidden,
+            uncitedSourceCount = sourceSummary.uncitedSourceCount - hidden,
+            urlSourceCount = sourceSummary.urlSourceCount - hidden,
+        )
+        validate(
+            condition = when (evidenceMode) {
+                OpenAIHostedWebSearchEvidenceMode.URL_CITATIONS_AND_ACTION_SOURCES,
+                OpenAIHostedWebSearchEvidenceMode.URL_CITATIONS,
+                OpenAIHostedWebSearchEvidenceMode.ACTION_SOURCES -> visibleSummary.urlSourceCount > 0
+                OpenAIHostedWebSearchEvidenceMode.STRUCTURED_FEEDS ->
+                    visibleSources.isNotEmpty() && visibleSummary.urlSourceCount == 0
+                OpenAIHostedWebSearchEvidenceMode.NONE -> visibleSources.isEmpty() && citedSources.isEmpty()
+            },
+            code = OpenAIHostedWebSearchEvidenceInvalidCode.SOURCE_INVALID,
+            fieldName = "all_sources",
+        )
+
         val executionDiagnostics =
             parseExecutionDiagnostics(root.requireObject("execution_diagnostics"))
         val warnings = root.requireArray("warnings").mapStrings()
@@ -656,13 +649,55 @@ internal object OpenAIHostedWebSearchEvidenceParser {
             searchActions = actions,
             citations = citations,
             citedSources = citedSources,
-            allSources = allSources,
-            sourceSummary = sourceSummary,
+            allSources = visibleSources,
+            sourceSummary = visibleSummary,
             usage = usage,
             warnings = warnings,
             sourceDiagnostics = sourceDiagnostics,
             executionDiagnostics = executionDiagnostics,
         )
+    }
+
+    /** 缺项索引指向原始 output，可能越过整个展开列表。只核对原动作数的可行范围。 */
+    private fun coverageIsPossible(
+        actions: List<OpenAIHostedWebSearchEvidenceAction>,
+        calls: Int,
+        diagnostics: OpenAIHostedWebSearchEvidenceSourceDiagnostics,
+        hasSources: Boolean,
+    ): Boolean {
+        if (calls > actions.size) return false
+        var searchRows = 0
+        var minSearch = 0
+        var minOther = 0
+        val queries = mutableSetOf<String>()
+        actions.forEachIndexed { index, row ->
+            val isSearch = row.type == OpenAIHostedWebSearchEvidenceActionType.SEARCH
+            if (isSearch) searchRows++
+            // 同一调用只能展开出连续、属性相同且查询非空互异的多行。
+            val previous = actions.getOrNull(index - 1)
+            if (previous == null || previous.query == null || row.query == null || row.query in queries ||
+                previous.type != row.type || previous.url != row.url || previous.pattern != row.pattern
+            ) {
+                if (isSearch) minSearch++ else minOther++
+                queries.clear()
+            }
+            row.query?.let(queries::add)
+        }
+        minSearch = maxOf(minSearch, calls - (actions.size - searchRows))
+        val maxSearch = minOf(searchRows, calls - minOther)
+        val missing = diagnostics.missingSourceActionIndexes.size
+        if (minSearch > maxSearch || missing > maxSearch || (missing == calls && hasSources)) return false
+        val coverage = diagnostics.actionSourceCoverage
+        return when {
+            searchRows == 0 -> coverage == OpenAIHostedWebSearchActionSourceCoverage.NOT_APPLICABLE
+            diagnostics.invalidActionSourceCount > 0 ->
+                coverage == OpenAIHostedWebSearchActionSourceCoverage.PARTIAL
+            missing == 0 -> hasSources && coverage == OpenAIHostedWebSearchActionSourceCoverage.COMPLETE
+            // 来源可由非搜索动作报告，旧格式没有记录它属于哪一次调用。
+            coverage == OpenAIHostedWebSearchActionSourceCoverage.MISSING -> missing >= minSearch
+            coverage == OpenAIHostedWebSearchActionSourceCoverage.PARTIAL -> hasSources && missing < maxSearch
+            else -> false
+        }
     }
 
     private fun parseExecutionDiagnostics(
