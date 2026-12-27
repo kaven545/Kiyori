@@ -48,9 +48,16 @@ python -B -m unittest ci.test.test_select_targeted_tests ci.test.test_android_bu
 
 默认取相对 HEAD 的暂存及未暂存差异和未忽略的新文件。重命名按新旧路径分别路由，也可直接传路径列表。
 测试文件取实际包名和类名，生产源码按文件名匹配同模块同前缀的测试，含阅读漫画源码集。
-没有可靠匹配、删除测试、资源或模块配置改动时覆盖该模块全量；根构建配置覆盖三个模块及 Python 门禁。
-Python 优先选 `ci/test` 对应单测，未知工具用 discovery，其他未识别路径按宿主全量处理。
-名称匹配不推导间接调用或跨模块依赖，跨模块行为变更仍需按影响面验证。
+没有可靠匹配、删除测试、资源或模块配置改动时覆盖该模块全量。根构建配置覆盖
+`app`、`reader`、`webtoapp`、`codex-runtime`、`antigravity-runtime`、`nightmare` 及 Python 门禁。
+共享运行时协议同时选宿主和两个配套应用，Nightmare 上游资源同时选宿主和 Nightmare。
+工具箱目录构建函数额外覆盖页面和直接消费者，阅读设计变更同时选择阅读模块及宿主主题契约。
+显式登记的测试类失效时在标准错误中提示并扩大到对应模块全量。其余间接依赖仍需人工复核。
+
+Python 优先选 `ci/test` 对应单测，未知工具用 discovery。修改 `tools` 下 Anima、示例包、
+本地图像生成 native 和 QNN、Nightmare 移动端及 WebToApp 的 `test_*.py` 时，额外打印
+对应目录的 unittest 发现命令。删除或文件名不适合作为参数时建议该目录全量发现。
+其他未识别路径按宿主全量处理。
 
 阅读全量入口为 `./gradlew :reader:testDebugUnitTest --no-daemon --console=plain`。可复用沙箱的用例和纯 JVM 用例共用热池，修改进程级状态的套件逐类隔离。
 统计全量时合并 `build/android/reader/test-results/` 下的 `testDebugPureJvmUnitTest` 和 `testDebugUnitTest`，按套件及用例名核对。
