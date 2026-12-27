@@ -62,6 +62,7 @@ import com.kiyori.runtime.browser.browser.*
 import com.kiyori.runtime.browser.browser.BROWSER_PAGE_SOURCE_INLINE_AI_MAX_CHARS
 import com.kiyori.runtime.browser.browser.BROWSER_PAGE_SOURCE_MAX_CHARS
 import com.kiyori.runtime.browser.browser.BrowserAdBlockStore
+import com.kiyori.runtime.browser.browser.BrowserElementRuleDelivery
 import com.kiyori.runtime.browser.browser.BrowserClickNavigationPolicy
 import com.kiyori.runtime.browser.browser.BrowserConsoleEntry
 import com.kiyori.runtime.browser.browser.BrowserDiagnosticLog
@@ -421,10 +422,7 @@ class StandardBrowserSessionTools private constructor(
         @Volatile var failedBrowserDocumentToken: String? = null
         @Volatile var finishedBrowserDocumentUrl: String = ""
         @Volatile var automaticFloatingConsumedDocumentToken: String? = null
-        @Volatile var pendingAdBlockDocumentToken: String? = null
-        @Volatile var pendingAdBlockRuleRevision: Long = -1L
-        @Volatile var appliedAdBlockDocumentToken: String? = null
-        @Volatile var appliedAdBlockRuleRevision: Long = -1L
+        val elementRules = BrowserElementRuleDelivery()
         @Volatile var returnWithoutReloadOriginalCacheMode: Int? = null
         @Volatile var lastSnapshot: BrowserSnapshot? = null
         @Volatile var thumbnail: Bitmap? = null

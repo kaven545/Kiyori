@@ -87,6 +87,9 @@ import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -889,6 +892,7 @@ internal fun StandardBrowserSessionTools.configureWebView(
                     }
                     session.pendingBrowserDocumentStartToken = null
                 } else {
+                    session.elementRules.invalidate()
                     session.credentialDocumentToken = UUID.randomUUID().toString()
                     session.automaticFloatingConsumedDocumentToken = null
                 }
@@ -1274,6 +1278,8 @@ internal fun StandardBrowserSessionTools.configureWebView(
                 view: WebView?,
                 detail: android.webkit.RenderProcessGoneDetail?,
             ): Boolean {
+                if (sessionById(session.id) !== session || (view != null && view !== session.webView)) return true
+                session.elementRules.retire()
                 val didCrash = detail?.didCrash() == true
                 val rendererPriorityAtExit = detail?.rendererPriorityAtExit()
                 AppLogger.e(
@@ -1303,7 +1309,7 @@ internal fun StandardBrowserSessionTools.configureWebView(
                 session.pendingFileChooserCallback?.onReceiveValue(null)
                 session.pendingFileChooserCallback = null
                 notifySessionStateChanged(session)
-                closeSession(session.id)
+                if (sessionById(session.id) === session) closeSession(session.id)
                 showToast(
                     if (didCrash) {
                         context.getString(R.string.web_session_render_process_crashed)
@@ -2854,6 +2860,7 @@ private fun StandardBrowserSessionTools.beginBrowserDocumentNavigation(
     session.networkReadyNavigationGeneration += 1L
     // Invalidate the old candidate snapshot before WebView reports onPageStarted. This closes the
     // window where automatic playback could select media from the page being left.
+    session.elementRules.invalidate()
     session.credentialDocumentToken = UUID.randomUUID().toString()
     session.pendingBrowserDocumentStartToken = session.credentialDocumentToken
     session.failedBrowserDocumentToken = null
@@ -3436,71 +3443,123 @@ internal fun StandardBrowserSessionTools.applyViewportOverride(session: BrowserT
     session.webView.requestLayout()
 }
 
+/** 每个 WebSession 独占，只有主线程可改变请求、领取脚本回执和退役。 */
+internal class BrowserElementRuleDelivery {
+    data class Page(val document: String, val url: String, val revision: Long) {
+        // loadUrl 前已分配目标文档的 token。收到新文档的成功通知前，WebView 仍可能展示上一页。
+        fun matches(
+            currentDocument: String,
+            currentUrl: String,
+            currentRevision: Long,
+            pendingStart: String?,
+            loaded: Boolean,
+            loading: Boolean,
+        ): Boolean = pendingStart == null && loaded && !loading &&
+            currentDocument == document && currentUrl == url && currentRevision == revision
+    }
+
+    class Request(val page: Page, val isCurrent: () -> Boolean) {
+        var preparation: Job? = null
+    }
+
+    private var retired = false
+    private var pending: Request? = null
+    private var applied: Page? = null
+
+    fun begin(page: Page, isCurrent: () -> Boolean): Request? {
+        if (retired || !isCurrent()) return null
+        if (pending?.page == page) return null
+        invalidate()
+        if (applied?.let { it.document == page.document && it.revision == page.revision } == true) return null
+        return Request(page, isCurrent).also { pending = it }
+    }
+
+    fun ready(request: Request): Boolean {
+        if (pending !== request) return false
+        if (request.isCurrent()) return true
+        invalidate()
+        return false
+    }
+
+    fun finish(request: Request, success: Boolean, onResult: () -> Unit) {
+        if (!ready(request)) return
+        pending = null
+        if (success) applied = request.page
+        onResult()
+    }
+
+    fun invalidate() {
+        val previous = pending
+        pending = null
+        previous?.preparation?.cancel()
+    }
+
+    fun retire() {
+        retired = true
+        invalidate()
+        applied = null
+    }
+}
+
 internal fun StandardBrowserSessionTools.injectBrowserAdBlockElementRules(
     session: BrowserToolSession,
 ) {
-    val pageUrl = session.currentUrl
-    val documentToken = session.credentialDocumentToken
-    val ruleRevision = adBlockStore.current.ruleRevision
-    if (
-        (
-            session.appliedAdBlockDocumentToken == documentToken &&
-                session.appliedAdBlockRuleRevision == ruleRevision
-            ) ||
-            (
-                session.pendingAdBlockDocumentToken == documentToken &&
-                    session.pendingAdBlockRuleRevision == ruleRevision
-                )
-    ) {
-        return
+    val page = BrowserElementRuleDelivery.Page(
+        session.credentialDocumentToken, session.currentUrl, adBlockStore.current.ruleRevision,
+    )
+    val view = session.webView
+    val delivery = session.elementRules
+    val request = delivery.begin(page) {
+        val registered = sessionById(session.id) ?: return@begin false
+        registered === session && registered.webView === view && page.matches(
+            registered.credentialDocumentToken, registered.currentUrl, adBlockStore.current.ruleRevision,
+            registered.pendingBrowserDocumentStartToken, registered.pageLoaded, registered.isLoading,
+        )
+    } ?: return
+
+    fun fail(stage: String) {
+        delivery.finish(request, success = false) {
+            AppLogger.e(WEBVIEW_SUPPORT_TAG, "Browser element rule delivery failed: $stage")
+        }
     }
-    session.pendingAdBlockDocumentToken = documentToken
-    session.pendingAdBlockRuleRevision = ruleRevision
+
     // 元素规则决策、去重和大型 CSS 文本组装不能占用 WebView 主线程；Hiker 同样把
     // 当前页面的 element-hiding stylesheet 放在独立线程生成。
-    ioScope.launch {
+    val job = ioScope.launch(start = CoroutineStart.LAZY) {
         try {
-            val payload =
-                buildBrowserAdBlockElementInjectionPayload(
-                    adBlockStore.elementDecisionsForPage(pageUrl),
-                )
+            val decisions = adBlockStore.elementDecisionsForPage(page.url)
+            ensureActive()
+            val payload = buildBrowserAdBlockElementInjectionPayload(decisions)
+            ensureActive()
             StandardBrowserSessionTools.mainHandler.post {
-                if (
-                    session.pendingAdBlockDocumentToken != documentToken ||
-                        session.pendingAdBlockRuleRevision != ruleRevision ||
-                        session.credentialDocumentToken != documentToken ||
-                        session.currentUrl != pageUrl ||
-                        adBlockStore.current.ruleRevision != ruleRevision
-                ) {
-                    return@post
+                if (!delivery.ready(request)) return@post
+                try {
+                    applyBrowserAdBlockElementRulesOnMain(session, payload) { result ->
+                        if (result != "true") {
+                            fail("script")
+                        } else {
+                            delivery.finish(request, success = true) {
+                                replaceElementBlockLogEntries(session, page.url, payload.decisions)
+                            }
+                        }
+                    }
+                } catch (_: Exception) {
+                    fail("dispatch")
                 }
-                applyBrowserAdBlockElementRulesOnMain(
-                    session = session,
-                    pageUrl = pageUrl,
-                    documentToken = documentToken,
-                    ruleRevision = ruleRevision,
-                    payload = payload,
-                )
             }
         } catch (error: CancellationException) {
             throw error
-        } catch (error: Exception) {
-            AppLogger.e(
-                WEBVIEW_SUPPORT_TAG,
-                "Failed to prepare browser ad-block element rules",
-                error,
-            )
-            StandardBrowserSessionTools.mainHandler.post {
-                if (
-                    session.pendingAdBlockDocumentToken == documentToken &&
-                        session.pendingAdBlockRuleRevision == ruleRevision
-                ) {
-                    session.pendingAdBlockDocumentToken = null
-                    session.pendingAdBlockRuleRevision = -1L
-                }
-            }
+        } catch (_: Exception) {
+            StandardBrowserSessionTools.mainHandler.post { fail("prepare") }
         }
     }
+    request.preparation = job
+    job.invokeOnCompletion { cause ->
+        if (cause is CancellationException) {
+            StandardBrowserSessionTools.mainHandler.post { delivery.finish(request, success = false) {} }
+        }
+    }
+    job.start()
 }
 
 private data class BrowserAdBlockElementInjectionPayload(
@@ -3543,16 +3602,9 @@ private fun buildBrowserAdBlockElementInjectionPayload(
 
 private fun StandardBrowserSessionTools.applyBrowserAdBlockElementRulesOnMain(
     session: BrowserToolSession,
-    pageUrl: String,
-    documentToken: String,
-    ruleRevision: Long,
     payload: BrowserAdBlockElementInjectionPayload,
+    onResult: (String?) -> Unit,
 ) {
-    replaceElementBlockLogEntries(
-        session = session,
-        pageUrl = pageUrl,
-        decisions = payload.decisions,
-    )
     session.webView.evaluateJavascript(
         """
         (function(cssChunks, hikerSelectors) {
@@ -3722,14 +3774,11 @@ private fun StandardBrowserSessionTools.applyBrowserAdBlockElementRulesOnMain(
                     });
                 }
             };
+            return true;
         })(${payload.encodedCssChunks}, ${payload.encodedHikerSelectors});
         """.trimIndent(),
-        null,
+        { result -> onResult(result) },
     )
-    session.pendingAdBlockDocumentToken = null
-    session.pendingAdBlockRuleRevision = -1L
-    session.appliedAdBlockDocumentToken = documentToken
-    session.appliedAdBlockRuleRevision = ruleRevision
 }
 
 internal fun StandardBrowserSessionTools.applyBrowserAdBlockRulesToAllSessionsOnMain() {
@@ -4374,25 +4423,28 @@ internal fun StandardBrowserSessionTools.resolvePendingDialogOnMain(
 }
 
 internal fun StandardBrowserSessionTools.closeSession(sessionId: String): Boolean {
-    val orderedBeforeClose =
-        orderedSessionIds().mapNotNull { id ->
-            sessionById(id)?.let { session ->
-                BrowserSessionProfileEntry(sessionId = id, profile = session.profile)
-            }
-        }
-    val wasActive = StandardBrowserSessionTools.activeSessionId == sessionId
-    val previouslyActiveId = StandardBrowserSessionTools.activeSessionId
     val session = StandardBrowserSessionTools.sessions[sessionId] ?: return false
-    recordBrowserDiagnostic(
-        level = BrowserDiagnosticLevel.INFO,
-        category = BrowserDiagnosticCategory.SESSION,
-        event = "SESSION_CLOSING",
-        session = session,
-    )
-    StandardBrowserSessionTools.sessions.remove(sessionId)
-    removeSessionOrder(sessionId)
+    return runOnMainSync {
+        // 与规则发布同一线程退役。排队期间同 ID 可能已经挂到新实例，不能代它关闭。
+        if (sessionById(sessionId) !== session) return@runOnMainSync false
+        val orderedBeforeClose =
+            orderedSessionIds().mapNotNull { id ->
+                sessionById(id)?.let { entry ->
+                    BrowserSessionProfileEntry(sessionId = id, profile = entry.profile)
+                }
+            }
+        val previouslyActiveId = StandardBrowserSessionTools.activeSessionId
+        val wasActive = previouslyActiveId == sessionId
+        session.elementRules.retire()
+        recordBrowserDiagnostic(
+            level = BrowserDiagnosticLevel.INFO,
+            category = BrowserDiagnosticCategory.SESSION,
+            event = "SESSION_CLOSING",
+            session = session,
+        )
+        StandardBrowserSessionTools.sessions.remove(sessionId)
+        removeSessionOrder(sessionId)
 
-    runOnMainSync<Unit> {
         dismissSessionCustomFullscreenView(session)
         closePlayerOwnedByBrowserSession(sessionId)
         session.viewportDocumentStartHandler?.remove()
@@ -4452,10 +4504,9 @@ internal fun StandardBrowserSessionTools.closeSession(sessionId: String): Boolea
             }
         }
         refreshSessionUiOnMain()
+        scheduleBrowserRecoverySnapshotWrite()
+        true
     }
-
-    scheduleBrowserRecoverySnapshotWrite()
-    return true
 }
 
 internal fun StandardBrowserSessionTools.cleanupWebViewOnMain(webView: WebView) {
