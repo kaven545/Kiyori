@@ -206,7 +206,7 @@ internal object RoomDatabaseFileSwapTransaction {
 object RoomDatabaseRestoreManager {
 
     private const val TAG = "RoomDbRestore"
-    private const val DB_NAME = "app_database"
+    internal const val DB_NAME = "app_database"
     private const val MAX_SUPPORTED_SCHEMA_VERSION = AppDatabase.CURRENT_SCHEMA_VERSION
     private const val MAX_BACKUP_ARCHIVE_BYTES = 2L * 1024L * 1024L * 1024L
 

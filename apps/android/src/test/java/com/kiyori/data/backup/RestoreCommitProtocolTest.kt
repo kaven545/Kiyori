@@ -235,12 +235,12 @@ class RestoreCommitProtocolTest {
     fun `Room refuses late WAL and SHM and keeps the previous generation`() {
         for (suffix in listOf("-wal", "-shm")) {
             val dir = temporary.newFolder("case$suffix")
-            val db = File(dir, "app_database").apply { writeText("old-db") }
+            val db = File(dir, RoomDatabaseRestoreManager.DB_NAME).apply { writeText("old-db") }
             val stagedDb = File(dir, "staged").apply { writeText("new-db") }
-            val late = File(dir, "app_database$suffix")
+            val late = File(dir, db.name + suffix)
             val failure = assertThrows(RestoreRollbackIncompleteException::class.java) {
                 RoomDatabaseFileSwapTransaction.commitWithRollback(
-                    dir, stagedDb, null, db, File(dir, "app_database-wal"), File(dir, "app_database-shm")
+                    dir, stagedDb, null, db, File(dir, db.name + "-wal"), File(dir, db.name + "-shm")
                 ) { from, to ->
                     atomicallyReplaceDatabaseFile(from, to)
                     if (from == stagedDb) late.writeText("unowned")
@@ -260,12 +260,12 @@ class RestoreCommitProtocolTest {
     fun `Room preserves an unowned sidecar recreated after its original moved even on retry`() {
         for (suffix in listOf("-wal", "-shm")) {
             val dir = temporary.newFolder("old$suffix")
-            val db = File(dir, "app_database").apply { writeText("old-db") }
-            val sidecar = File(dir, "app_database$suffix").apply { writeText("old-sidecar") }
+            val db = File(dir, RoomDatabaseRestoreManager.DB_NAME).apply { writeText("old-db") }
+            val sidecar = File(dir, db.name + suffix).apply { writeText("old-sidecar") }
             val staged = File(dir, "staged").apply { writeText("new-db") }
             val failure = assertThrows(RestoreRollbackIncompleteException::class.java) {
                 RoomDatabaseFileSwapTransaction.commitWithRollback(
-                    dir, staged, null, db, File(dir, "app_database-wal"), File(dir, "app_database-shm")
+                    dir, staged, null, db, File(dir, db.name + "-wal"), File(dir, db.name + "-shm")
                 ) { from, to ->
                     atomicallyReplaceDatabaseFile(from, to)
                     if (from == staged) sidecar.writeText("alt-sidecar")
@@ -288,13 +288,13 @@ class RestoreCommitProtocolTest {
 
     @Test
     fun `failed WAL placement removes only the newly placed verified DB`() {
-        val db = File(live, "app_database")
+        val db = File(live, RoomDatabaseRestoreManager.DB_NAME)
         val stagedDb = File(live, "staged-db").apply { writeText("new-db") }
         val stagedWal = File(live, "staged-wal").apply { writeText("new-wal") }
         val injected = IOException("WAL placement failed")
         val failure = assertThrows(IOException::class.java) {
             RoomDatabaseFileSwapTransaction.commitWithRollback(
-                live, stagedDb, stagedWal, db, File(live, "app_database-wal"), File(live, "app_database-shm")
+                live, stagedDb, stagedWal, db, File(live, db.name + "-wal"), File(live, db.name + "-shm")
             ) { from, to ->
                 if (from == stagedWal) throw injected
                 atomicallyReplaceDatabaseFile(from, to)
@@ -365,14 +365,14 @@ class RestoreCommitProtocolTest {
 
     @Test
     fun `Room keeps the placed DB if a required WAL backup is corrupt`() {
-        val db = File(live, "app_database").apply { writeText("old-db") }
-        val wal = File(live, "app_database-wal").apply { writeText("old-wal") }
+        val db = File(live, RoomDatabaseRestoreManager.DB_NAME).apply { writeText("old-db") }
+        val wal = File(live, db.name + "-wal").apply { writeText("old-wal") }
         val stagedDb = File(live, "new-db").apply { writeText("new-db") }
         val stagedWal = File(live, "new-wal").apply { writeText("new-wal") }
         lateinit var walBackup: File
         val failure = assertThrows(RestoreRollbackIncompleteException::class.java) {
             RoomDatabaseFileSwapTransaction.commitWithRollback(
-                live, stagedDb, stagedWal, db, wal, File(live, "app_database-shm")
+                live, stagedDb, stagedWal, db, wal, File(live, db.name + "-shm")
             ) { from, to ->
                 if (from == wal) walBackup = to
                 if (from == stagedWal) {

@@ -71,11 +71,16 @@ class BackupEntryPolicyTest {
                 add(Rule("file", "anime/sync-secrets.bin$suffix"))
                 add(Rule("file", "browser_download_tasks.json$suffix"))
             }
-            val stores = listOf("github_auth_preferences", "external_http_api_preferences", "model_configs", "api_settings")
+            val stores = listOf(
+                "datastore/github_auth_preferences.preferences_pb",
+                "datastore/external_http_api_preferences.preferences_pb",
+                "datastore/model_configs.preferences_pb",
+                "datastore/api_settings.preferences_pb",
+            )
             for (domain in listOf("file", "root")) {
                 for (store in stores) {
                     for (suffix in listOf("", ".tmp", ".bak")) {
-                        add(Rule(domain, "datastore/$store.preferences_pb$suffix"))
+                        add(Rule(domain, store + suffix))
                     }
                 }
             }
@@ -94,7 +99,7 @@ class BackupEntryPolicyTest {
             Rule("file", "anime/library.json"),
             Rule("file", "datastore/database_backup_settings.preferences_pb"),
             Rule("root", "datastore/user_preferences.preferences_pb"),
-            Rule("database", "app_database")
+            Rule("database", RoomDatabaseRestoreManager.DB_NAME)
         )
         for ((channel, rules) in channels()) {
             for (sample in ordinary) {
