@@ -1,0 +1,7 @@
+<resources>
+    <string name="kiyori_workshop_build_in_progress">Binaan sedang dijalankan</string>
+    <string name="kiyori_workshop_leave_build">Jika anda kembali ke senarai, binaan akan diteruskan dalam proses semasa. Anda juga boleh membatalkan binaan ini sekarang.</string>
+    <string name="kiyori_workshop_continue_build">Kembali dan teruskan binaan</string>
+    <string name="kiyori_workshop_leave_cancelling">Anda boleh kembali ke senarai sementara menunggu pembatalan binaan selesai.</string>
+    <string name="kiyori_workshop_return_to_list">Kembali ke senarai</string>
+</resources>

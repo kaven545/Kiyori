@@ -1,0 +1,7 @@
+<resources>
+    <string name="kiyori_workshop_build_in_progress">构建仍在进行中</string>
+    <string name="kiyori_workshop_leave_build">返回列表后，构建会在当前进程中继续。你也可以立即取消本次构建。</string>
+    <string name="kiyori_workshop_continue_build">后台继续并返回</string>
+    <string name="kiyori_workshop_leave_cancelling">无需等待取消完成，你可以先返回列表。</string>
+    <string name="kiyori_workshop_return_to_list">返回列表</string>
+</resources>

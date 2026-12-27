@@ -25,6 +25,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -58,9 +60,11 @@ import com.webtoapp.data.repository.WebAppRepository
 import com.webtoapp.embedded.AppStudioArtifacts
 import com.webtoapp.embedded.AppStudioOperations
 import com.webtoapp.embedded.BuildSessionPhase
+import com.webtoapp.embedded.BuildSessionSnapshot
 import com.webtoapp.embedded.StudioBuildBottomBar
 import com.webtoapp.embedded.WebToAppBuildSessionManager
 import com.webtoapp.embedded.WebToAppDesign
+import com.webtoapp.embedded.rememberBuildLeaveText
 import com.webtoapp.ui.components.AppIconImage
 import com.webtoapp.ui.components.AppIconStyleSelector
 import com.webtoapp.ui.components.BackgroundRunConfigCard
@@ -230,7 +234,9 @@ private fun BuildApkContent(
     var entryPendingDelete by remember { mutableStateOf<BuildHistoryEntry?>(null) }
     var showCleanupBuildsDialog by remember { mutableStateOf(false) }
     var cleanupKeepCount by remember { mutableIntStateOf(3) }
-    var showLeaveDuringBuildDialog by remember { mutableStateOf(false) }
+    var showLeaveDuringBuildDialog by remember(webApp.id, session?.generation, isBuilding) {
+        mutableStateOf(false)
+    }
     var showInstallPermissionDialog by remember { mutableStateOf(false) }
     var exportingToPublic by remember { mutableStateOf(false) }
     var failureDialogDismissedGen by remember(webApp.id) { mutableLongStateOf(-1L) }
@@ -848,28 +854,51 @@ private fun BuildApkContent(
         InstallPermissionDialog(onDismiss = { showInstallPermissionDialog = false })
     }
 
-    if (showLeaveDuringBuildDialog) {
+    if (showLeaveDuringBuildDialog && session?.isActive == true) {
+        val text = rememberBuildLeaveText(isCancelling)
+        val prompt = remember(webApp.id, session.generation) { BuildLeavePrompt(webApp.id, session.generation) }
+        DisposableEffect(prompt) {
+            onDispose { prompt.expire() }
+        }
+        fun choose(action: BuildLeaveAction) {
+            prompt.choose(
+                action = action,
+                current = WebToAppBuildSessionManager.snapshotOf(webApp.id),
+                close = { showLeaveDuringBuildDialog = false },
+                cancelBuild = WebToAppBuildSessionManager::cancelBuild,
+                onBack = onBack,
+            )
+        }
         WtaAlertDialog(
-            onDismissRequest = { showLeaveDuringBuildDialog = false },
-            icon = Icons.Outlined.Build,
-            title = "构建仍在进行中",
-            text = "你可以返回列表让构建在当前进程继续完成，或者安全取消本次构建。",
+            onDismissRequest = { choose(BuildLeaveAction.STAY) },
+            content = {
+                Column(
+                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text.title,
+                        modifier = Modifier.semantics { heading() },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(text.message, style = MaterialTheme.typography.bodyMedium)
+                }
+            },
             dismissButton = {
-                TextButton(
-                    onClick = {
-                        showLeaveDuringBuildDialog = false
-                        WebToAppBuildSessionManager.cancelBuild(webApp.id)
-                    },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                ) { Text("取消构建") }
+                text.cancelBuild?.let { label ->
+                    TextButton(
+                        onClick = { choose(BuildLeaveAction.CANCEL_BUILD) },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    ) { Text(label) }
+                }
             },
             confirmButton = {
                 TextButton(
-                    onClick = {
-                        showLeaveDuringBuildDialog = false
-                        onBack()
-                    },
-                ) { Text("后台继续并返回") }
+                    onClick = { choose(BuildLeaveAction.GO_BACK) },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) { Text(text.goBack) }
             },
         )
     }
@@ -988,6 +1017,35 @@ private fun BuildApkContent(
             report = report,
             onDismiss = { failureDialogDismissedGen = session.generation },
         )
+    }
+}
+
+internal enum class BuildLeaveAction { STAY, CANCEL_BUILD, GO_BACK }
+
+/** 每次弹窗只消费一个选择。旧弹窗不能取消同一项目后来启动的构建。 */
+internal class BuildLeavePrompt(private val appId: Long, private val generation: Long) {
+    private var expired = false
+
+    fun expire() {
+        expired = true
+    }
+
+    fun choose(
+        action: BuildLeaveAction,
+        current: BuildSessionSnapshot?,
+        close: () -> Unit,
+        cancelBuild: (Long) -> Unit,
+        onBack: () -> Unit,
+    ) {
+        if (expired) return
+        expire()
+        close()
+        if (current == null || current.appId != appId || current.generation != generation || !current.isActive) return
+        when (action) {
+            BuildLeaveAction.STAY -> Unit
+            BuildLeaveAction.CANCEL_BUILD -> if (current.phase != BuildSessionPhase.CANCELLING) cancelBuild(appId)
+            BuildLeaveAction.GO_BACK -> onBack()
+        }
     }
 }
 

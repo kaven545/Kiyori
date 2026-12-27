@@ -1,0 +1,7 @@
+<resources>
+    <string name="kiyori_workshop_build_in_progress">Compilação em andamento</string>
+    <string name="kiyori_workshop_leave_build">Se você voltar à lista, a compilação continuará no processo atual. Você também pode cancelá-la agora.</string>
+    <string name="kiyori_workshop_continue_build">Voltar sem cancelar</string>
+    <string name="kiyori_workshop_leave_cancelling">Você pode voltar à lista enquanto a compilação é cancelada.</string>
+    <string name="kiyori_workshop_return_to_list">Voltar para a lista</string>
+</resources>

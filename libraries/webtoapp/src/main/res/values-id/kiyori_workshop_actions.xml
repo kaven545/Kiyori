@@ -1,0 +1,7 @@
+<resources>
+    <string name="kiyori_workshop_build_in_progress">Build sedang berlangsung</string>
+    <string name="kiyori_workshop_leave_build">Jika Anda kembali ke daftar, build akan berlanjut di proses saat ini. Anda juga dapat membatalkan build sekarang.</string>
+    <string name="kiyori_workshop_continue_build">Kembali dan lanjutkan build</string>
+    <string name="kiyori_workshop_leave_cancelling">Anda dapat kembali ke daftar sambil menunggu pembatalan build selesai.</string>
+    <string name="kiyori_workshop_return_to_list">Kembali ke daftar</string>
+</resources>

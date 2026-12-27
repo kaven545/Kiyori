@@ -1,0 +1,7 @@
+<resources>
+    <string name="kiyori_workshop_build_in_progress">Build in progress</string>
+    <string name="kiyori_workshop_leave_build">If you go back to the list, the build will continue in the current process. You can also cancel this build now.</string>
+    <string name="kiyori_workshop_continue_build">Go back and keep building</string>
+    <string name="kiyori_workshop_leave_cancelling">You can return to the list while the build stops.</string>
+    <string name="kiyori_workshop_return_to_list">Back to list</string>
+</resources>
