@@ -5,12 +5,31 @@ import com.ai.assistance.operit.R
 import com.kiyori.platform.util.AppLogger
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+
+// 每次调用独有，随协程跨 dispatcher 传递。不能把资格存在多个请求共享的 client 上。
+internal class McpCallLease(
+    val client: MCPBridgeClient,
+    private val method: String,
+    private val checkRegistration: (submit: Boolean) -> Boolean,
+) : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<McpCallLease> {
+        const val EXPIRED = "MCP service registration or connection changed before submission."
+    }
+
+    fun isCurrent(caller: MCPBridgeClient): Boolean = caller === client && checkRegistration(false)
+
+    fun admit(caller: MCPBridgeClient, target: String): Boolean =
+        caller === client && target == method && checkRegistration(true)
+}
 
 /** MCPBridgeClient - Client for communicating with MCP services through a bridge */
 class MCPBridgeClient internal constructor(
@@ -492,8 +511,9 @@ class MCPBridgeClient internal constructor(
     suspend fun callTool(method: String, params: JSONObject): JSONObject? =
             withContext(dispatcher) {
                 try {
-                    // Connect if not connected
-                    if (!isConnected.get()) {
+                    // 管理器借出的连接只能使用本代握手结果；独立客户端保留原来的连接入口。
+                    val lease = coroutineContext[McpCallLease]
+                    if (lease == null && !isConnected.get()) {
                         AppLogger.d(TAG, "尝试重新连接 $serviceName 服务")
                         val connectSuccess = connect()
                         if (!connectSuccess) {
@@ -512,7 +532,13 @@ class MCPBridgeClient internal constructor(
                     // Build command
                     val command = buildToolCallCommand(name = serviceName, method = method, params = params)
 
-                    // Send command
+                    // 跨 dispatcher 后才裁决此次提交。准入后即使注销，也只接收首次结果。
+                    coroutineContext.ensureActive()
+                    if (lease != null && !lease.admit(this@MCPBridgeClient, method)) {
+                        return@withContext JSONObject().put("success", false).put(
+                            "error", JSONObject().put("code", -1).put("message", McpCallLease.EXPIRED)
+                        )
+                    }
                     val response = commandSender(command)
 
                     if (response == null) {
@@ -543,6 +569,9 @@ class MCPBridgeClient internal constructor(
                 } catch (cancelled: CancellationException) {
                     isConnected.set(false)
                     throw cancelled
+                } catch (interrupted: InterruptedException) {
+                    isConnected.set(false)
+                    throw interrupted
                 } catch (e: Exception) {
                     AppLogger.e(TAG, "Error calling tool $method: ${e.javaClass.simpleName}")
                     // Mark as disconnected on exception
@@ -571,8 +600,10 @@ class MCPBridgeClient internal constructor(
     suspend fun getTools(): List<JSONObject> =
             withContext(dispatcher) {
                 try {
-                    // Connect if not connected
-                    if (!isConnected.get()) {
+                    val lease = coroutineContext[McpCallLease]
+                    if (lease != null) {
+                        if (!lease.isCurrent(this@MCPBridgeClient)) return@withContext emptyList()
+                    } else if (!isConnected.get()) {
                         AppLogger.d(TAG, "尝试重新连接 $serviceName 服务以获取工具列表")
                         val connectSuccess = connect()
                         if (!connectSuccess) {
@@ -615,6 +646,9 @@ class MCPBridgeClient internal constructor(
                 } catch (cancelled: CancellationException) {
                     isConnected.set(false)
                     throw cancelled
+                } catch (interrupted: InterruptedException) {
+                    isConnected.set(false)
+                    throw interrupted
                 } catch (e: Exception) {
                     AppLogger.e(TAG, "Error getting tools: ${e.javaClass.simpleName}")
                     // Mark as disconnected on exception
@@ -627,6 +661,8 @@ class MCPBridgeClient internal constructor(
     suspend fun getServiceInfo(): ServiceInfo? =
             withContext(dispatcher) {
                 try {
+                    val lease = coroutineContext[McpCallLease]
+                    if (lease != null && !lease.isCurrent(this@MCPBridgeClient)) return@withContext null
                     val listResponse = commandSender(buildListServicesCommand()) ?: return@withContext null
                     
                     if (listResponse.optBoolean("success", false)) {
@@ -669,6 +705,8 @@ class MCPBridgeClient internal constructor(
                     return@withContext null
                 } catch (cancelled: CancellationException) {
                     throw cancelled
+                } catch (interrupted: InterruptedException) {
+                    throw interrupted
                 } catch (e: Exception) {
                     AppLogger.e(TAG, "Error getting service info: ${e.javaClass.simpleName}")
                     return@withContext null

@@ -8,6 +8,7 @@ import com.ai.assistance.operit.data.model.AITool
 import com.ai.assistance.operit.data.model.ToolResult
 import com.ai.assistance.operit.data.model.ToolValidationResult
 import com.kiyori.data.mcp.plugins.MCPBridgeClient
+import com.kiyori.data.mcp.plugins.McpCallLease
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.ImagePoolManager
 import com.kiyori.platform.util.OperitPaths
@@ -279,11 +280,11 @@ class MCPToolExecutor(private val context: Context, private val mcpManager: MCPM
         val serverName = toolNameParts[0]
         val actualToolName = toolNameParts.subList(1, toolNameParts.size).joinToString(":")
 
-        // 获取MCP桥接客户端
-        val mcpClient = mcpManager.getOrCreateClientSuspend(serverName)
-        if (mcpClient == null) {
+        return mcpManager.withToolSession(serverName, actualToolName) { lease ->
+            invokeConnected(tool, serverName, actualToolName, lease)
+        } ?: run {
             val detailedReason = mcpManager.getLastConnectionFailureReason(serverName)
-            return ToolResult(
+            ToolResult(
                     toolName = tool.name,
                     success = false,
                     result = StringResultData(""),
@@ -294,14 +295,31 @@ class MCPToolExecutor(private val context: Context, private val mcpManager: MCPM
                                     ?: "Cannot connect to MCP server: $serverName"
             )
         }
+    }
+
+    private suspend fun invokeConnected(
+        tool: AITool,
+        serverName: String,
+        actualToolName: String,
+        lease: McpCallLease,
+    ): ToolResult {
+        val mcpClient = lease.client
+        fun expired() = ToolResult(
+            toolName = tool.name,
+            success = false,
+            result = StringResultData(""),
+            error = McpCallLease.EXPIRED,
+        )
 
         // 在调用工具前，检查服务是否处于激活状态
+        if (!lease.isCurrent(mcpClient)) return expired()
         val isActive = try {
             mcpClient.isActive()
         } catch (interrupted: InterruptedException) {
             Thread.currentThread().interrupt()
             throw interrupted
         }
+        if (!lease.isCurrent(mcpClient)) return expired()
         if (!isActive) {
             return ToolResult(
                     toolName = tool.name,
@@ -318,7 +336,8 @@ class MCPToolExecutor(private val context: Context, private val mcpManager: MCPM
         val parameters = tool.parameters.associate { it.name to it.value }
 
         // 获取工具参数类型信息 (如果可用)
-        val toolInfo = getToolInfoSuspend(serverName, actualToolName)
+        val toolInfo = getToolInfoSuspend(mcpClient, actualToolName)
+        if (!lease.isCurrent(mcpClient)) return expired()
 
         // 自动类型转换处理
         val convertedParameters = convertParameterTypes(parameters, toolInfo)
@@ -399,9 +418,8 @@ class MCPToolExecutor(private val context: Context, private val mcpManager: MCPM
     }
 
     /** 尝试获取工具的参数类型信息 */
-    private suspend fun getToolInfoSuspend(serverName: String, toolName: String): JSONObject? {
+    private suspend fun getToolInfoSuspend(client: MCPBridgeClient, toolName: String): JSONObject? {
         try {
-            val client = mcpManager.getOrCreateClientSuspend(serverName) ?: return null
             val tools = client.getTools()
 
             return tools.find { it.optString("name") == toolName }
@@ -496,6 +514,7 @@ class MCPManager internal constructor(private val clientFactory: (String) -> MCP
     private class ServerEntry(var config: MCPServerConfig?) {
         val connectionLock = Mutex()
         var generation = 0L
+        var connectionRevision = 0L
         var activeCalls = 0
         var client: MCPBridgeClient? = null
         var failureReason: String? = null
@@ -514,6 +533,9 @@ class MCPManager internal constructor(private val clientFactory: (String) -> MCP
     fun isServerRegistered(serverName: String): Boolean {
         return synchronized(registrationLock) { servers[serverName]?.config != null }
     }
+
+    internal fun activeCallCount(serverName: String): Int =
+        synchronized(registrationLock) { servers[serverName]?.activeCalls ?: 0 }
 
     /**
      * 获取所有已注册的服务器配置
@@ -557,26 +579,55 @@ class MCPManager internal constructor(private val clientFactory: (String) -> MCP
         }
     }
 
-    suspend fun getOrCreateClientSuspend(serverName: String): MCPBridgeClient? {
+    suspend fun getOrCreateClientSuspend(serverName: String): MCPBridgeClient? =
+        withRegisteredClient(serverName) { client, _ -> client }
+
+    internal suspend fun <T : Any> withToolSession(
+        serverName: String,
+        method: String,
+        use: suspend (McpCallLease) -> T,
+    ): T? = withRegisteredClient(serverName) { client, check ->
+        val lease = McpCallLease(client, method, check)
+        withContext(lease) { use(lease) }
+    }
+
+    private suspend fun <T : Any> withRegisteredClient(
+        serverName: String,
+        use: suspend (MCPBridgeClient, (Boolean) -> Boolean) -> T,
+    ): T? {
         val (entry, generation) = synchronized(registrationLock) {
             val current = servers[serverName] ?: return null
             if (current.config == null) return null
             current.activeCalls++
             current to current.generation
         }
+        var consumed = false
         try {
             // 挂起连接可能切换线程，互斥锁不能依赖线程所有权；等待本身也必须可取消。
+            val client: MCPBridgeClient
+            val revision: Long
             entry.connectionLock.lock()
             try {
-                return connectCurrentRegistration(serverName, entry, generation)
+                client = connectCurrentRegistration(serverName, entry, generation) ?: return null
+                revision = entry.connectionRevision
             } finally {
                 entry.connectionLock.unlock()
+            }
+            // 连接锁只覆盖握手。登记锁内仅核验和消费本次资格，发送与等待响应都在锁外。
+            return use(client) { submit ->
+                synchronized(registrationLock) {
+                    val valid = !consumed && isCurrentRegistration(serverName, entry, generation) &&
+                        entry.client === client && entry.connectionRevision == revision && client.isConnected()
+                    if (valid && submit) consumed = true
+                    valid
+                }
             }
         } catch (interrupted: InterruptedException) {
             Thread.currentThread().interrupt()
             throw interrupted
         } finally {
             synchronized(registrationLock) {
+                consumed = true
                 entry.activeCalls--
                 // 在途请求归零前保留同服务锁，防止卸载后立即重装产生两条并行连接。
                 if (entry.config == null && entry.activeCalls == 0) {
@@ -601,7 +652,14 @@ class MCPManager internal constructor(private val clientFactory: (String) -> MCP
             synchronized(registrationLock) {
                 if (!isCurrentRegistration(serverName, entry, generation)) return null
             }
-            val connected = currentClient.isConnected() || currentClient.connect()
+            val connected = currentClient.isConnected() || run {
+                // 同一实例也能重连。已读取旧连接 schema 的调用不能借用新连接继续派发。
+                synchronized(registrationLock) {
+                    if (!isCurrentRegistration(serverName, entry, generation)) return null
+                    entry.connectionRevision++
+                }
+                currentClient.connect()
+            }
             val failure = if (connected) {
                 null
             } else {
