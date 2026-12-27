@@ -81,6 +81,44 @@ private enum class VaultSort(val label: String) {
     RECENT("最近更新"),
 }
 
+internal sealed interface VaultSaveResult {
+    data object WriteFailed : VaultSaveResult {
+        const val message = "保存失败，请检查输入、设备密钥与存储。"
+    }
+    data object SavedNeedsRefresh : VaultSaveResult {
+        const val message = "密码已加密保存，但列表刷新失败。请重新读取，无需再次保存。"
+    }
+    class Saved(val records: List<ArchivePasswordRecord>) : VaultSaveResult
+}
+
+/** 只接收密码箱的写入回执。写入已完成后，读取失败或取消都不能重新打开提交入口。 */
+internal class ArchiveVaultActions(
+    private val save: (ArchivePasswordRecord) -> Unit,
+    private val read: () -> List<ArchivePasswordRecord>,
+    private val deleteMany: (Set<String>) -> List<ArchivePasswordRecord>,
+) {
+    private suspend fun <T : Any> callOwner(action: () -> T): T? = try {
+        withContext(Dispatchers.IO) { action() }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        // 密钥、匹配条件或输入内容可能出现在异常中，不向显示层透传。
+        null
+    }
+
+    suspend fun reload(): List<ArchivePasswordRecord>? = callOwner(read)
+
+    suspend fun saveAndRefresh(record: ArchivePasswordRecord, onSaved: () -> Unit): VaultSaveResult {
+        callOwner { save(record) } ?: return VaultSaveResult.WriteFailed
+        onSaved()
+        val current = reload() ?: return VaultSaveResult.SavedNeedsRefresh
+        return VaultSaveResult.Saved(current)
+    }
+
+    suspend fun deleteOne(id: String): List<ArchivePasswordRecord>? =
+        callOwner { deleteMany(setOf(id)) }
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 internal fun ArchivePasswordVaultDialog(
@@ -89,6 +127,7 @@ internal fun ArchivePasswordVaultDialog(
 ) {
     val context = LocalContext.current
     val vault = remember { ArchivePasswordVault(context) }
+    val actions = remember(vault) { ArchiveVaultActions(vault::save, vault::read, vault::deleteMany) }
     val scope = rememberCoroutineScope()
     val feedback = rememberKiyoriSnackbarFeedback()
 
@@ -144,19 +183,17 @@ internal fun ArchivePasswordVaultDialog(
         }
     }
 
-    fun refresh() {
-        scope.launch {
-            loading = true
-            error = null
-            try {
-                records = withContext(Dispatchers.IO) { vault.read() }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                error = "密码箱无法解密或读取，原记录已保留。请检查设备密钥与存储。"
-            } finally {
-                loading = false
+    suspend fun refresh() {
+        try {
+            val current = actions.reload()
+            if (current != null) {
+                records = current
+                error = null
+            } else if (error == null) {
+                error = "无法读取密码箱。请检查设备密钥与存储后重新读取。"
             }
+        } finally {
+            loading = false
         }
     }
 
@@ -285,7 +322,7 @@ internal fun ArchivePasswordVaultDialog(
                     ),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    item(key = "overview") {
+                    if (!loading && error == null) item(key = "overview") {
                         VaultSecurityOverviewCard(
                             totalCount = records.size,
                             pinnedCount = pinnedCount,
@@ -297,11 +334,16 @@ internal fun ArchivePasswordVaultDialog(
                         )
                     }
 
-                    if (error != null) {
+                    if (!loading && error != null) {
                         item(key = "error") {
                             VaultErrorCard(
                                 message = error.orEmpty(),
-                                onRetry = ::refresh,
+                                onRetry = {
+                                    if (!busy && !loading && error != null) {
+                                        loading = true
+                                        scope.launch { refresh() }
+                                    }
+                                },
                             )
                         }
                     } else if (!loading && records.isEmpty()) {
@@ -467,8 +509,8 @@ internal fun ArchivePasswordVaultDialog(
                                         revealedIds = if (isRevealed) revealedIds - record.id else revealedIds + record.id
                                     },
                                     onCopy = {
-                                        context.copySensitiveArchivePassword(record.label, record.password)
-                                        feedback.show("已复制“${record.label}”密码（系统已标记为敏感内容）")
+                                        context.copySensitiveArchivePassword(record.password)
+                                        feedback.show("已复制密码")
                                     },
                                     onTogglePin = {
                                         if (busy) return@ArchivePasswordRecordCard
@@ -507,21 +549,30 @@ internal fun ArchivePasswordVaultDialog(
                 error = editorError,
                 onDismiss = { if (!busy) editing = null },
                 onSave = { updated ->
-                    if (busy) return@ArchivePasswordEditorDialog
+                    if (busy || error != null || editing?.id != record.id) return@ArchivePasswordEditorDialog
                     busy = true
                     editorError = null
                     scope.launch {
                         try {
-                            withContext(Dispatchers.IO) { vault.save(updated) }
-                            records = withContext(Dispatchers.IO) { vault.read() }
-                            editing = null
-                            feedback.show("密码已加密保存")
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (failure: Exception) {
-                            editorError = failure.message?.takeIf { it.isNotBlank() }
-                                ?: "保存失败，原记录未覆盖；请检查密码箱与设备存储"
+                            val result = actions.saveAndRefresh(updated) {
+                                editing = null
+                                records = emptyList()
+                                selectedIds = emptySet()
+                                revealedIds = emptySet()
+                                loading = true
+                                error = "密码已加密保存，列表尚未更新。请重新读取，无需再次保存。"
+                            }
+                            when (result) {
+                                VaultSaveResult.WriteFailed -> editorError = VaultSaveResult.WriteFailed.message
+                                VaultSaveResult.SavedNeedsRefresh -> error = VaultSaveResult.SavedNeedsRefresh.message
+                                is VaultSaveResult.Saved -> {
+                                    records = result.records
+                                    error = null
+                                    feedback.show("密码已加密保存")
+                                }
+                            }
                         } finally {
+                            loading = false
                             busy = false
                         }
                     }
@@ -532,27 +583,26 @@ internal fun ArchivePasswordVaultDialog(
         deleting?.let { record ->
             KiyoriConfirmDialog(
                 title = "删除已保存密码？",
-                message = "删除“${record.label}”后，该密码不再自动参与匹配，压缩包文件本身不会改变。",
+                message = "删除后，该密码不再自动参与匹配，压缩包文件本身不会改变。",
                 confirmText = "删除密码",
                 destructive = true,
                 busy = busy,
                 onDismiss = { if (!busy) deleting = null },
                 onConfirm = {
-                    if (busy) return@KiyoriConfirmDialog
+                    if (busy || error != null || deleting?.id != record.id) return@KiyoriConfirmDialog
                     busy = true
                     scope.launch {
                         try {
-                            withContext(Dispatchers.IO) { vault.delete(record.id) }
-                            records = withContext(Dispatchers.IO) { vault.read() }
-                            revealedIds = revealedIds - record.id
-                            selectedIds = selectedIds - record.id
+                            val remaining = actions.deleteOne(record.id)
                             deleting = null
-                            feedback.show("已删除“${record.label}”")
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (_: Exception) {
-                            deleting = null
-                            feedback.show("删除密码失败，原记录已保留")
+                            if (remaining == null) {
+                                feedback.show("删除失败，请检查密码箱与设备存储。")
+                            } else {
+                                records = remaining
+                                revealedIds = revealedIds - record.id
+                                selectedIds = selectedIds - record.id
+                                feedback.show("已删除密码")
+                            }
                         } finally {
                             busy = false
                         }
@@ -584,7 +634,7 @@ internal fun ArchivePasswordVaultDialog(
                             throw cancelled
                         } catch (_: Exception) {
                             confirmBatchDelete = false
-                            feedback.show("批量删除失败，原记录已保留")
+                            feedback.show("批量删除失败，请检查密码箱与设备存储。")
                         } finally {
                             busy = false
                         }
@@ -613,8 +663,8 @@ internal fun ArchivePasswordVaultDialog(
                             feedback.show(summary)
                         } catch (cancelled: CancellationException) {
                             throw cancelled
-                        } catch (failure: Exception) {
-                            feedback.show(failure.message ?: "批量导入失败，请检查条目数量与格式")
+                        } catch (_: Exception) {
+                            feedback.show("批量导入失败，请检查条目数量与格式。")
                         } finally {
                             busy = false
                         }
@@ -1441,9 +1491,9 @@ private fun ArchivePasswordMatchTestDialog(
     )
 }
 
-private fun Context.copySensitiveArchivePassword(label: String, password: String) {
+private fun Context.copySensitiveArchivePassword(password: String) {
     val manager = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
-    val clip = ClipData.newPlainText("压缩包密码：$label", password).apply {
+    val clip = ClipData.newPlainText("压缩包密码", password).apply {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             description.extras = PersistableBundle().apply {
                 putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
