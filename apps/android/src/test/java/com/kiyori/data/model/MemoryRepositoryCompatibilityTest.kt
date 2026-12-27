@@ -10,11 +10,15 @@ import com.ai.assistance.operit.data.model.DocumentChunk
 import com.ai.assistance.operit.data.model.Embedding
 import com.ai.assistance.operit.data.model.ImportStrategy
 import com.ai.assistance.operit.data.model.Memory
+import com.ai.assistance.operit.data.model.MemoryCognitivePolicy
 import com.ai.assistance.operit.data.model.MemoryExportData
+import com.ai.assistance.operit.data.model.MemoryLibraryPolicy
 import com.ai.assistance.operit.data.model.MemoryTag
 import com.ai.assistance.operit.data.model.MemorySearchSort
 import com.kiyori.data.repository.MemoryRepository
 import io.objectbox.BoxStore
+import java.io.File
+import java.util.Date
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -68,14 +72,17 @@ class MemoryRepositoryCompatibilityTest {
         assertEquals("新修订", repository.findMemoryById(memory.id)?.content)
     }
 
-    private fun withRepository(block: suspend (MemoryRepository, BoxStore) -> Unit) = runBlocking(Dispatchers.IO) {
+    private fun withRepository(
+        storeDirectory: File? = null,
+        block: suspend (MemoryRepository, BoxStore) -> Unit,
+    ) = runBlocking(Dispatchers.IO) {
         val profile = "test-${UUID.randomUUID()}"
         val context = mock(Context::class.java)
         val preferences = mock(SharedPreferences::class.java)
         `when`(context.applicationContext).thenReturn(context)
         `when`(context.filesDir).thenReturn(temporary.root)
         `when`(context.getSharedPreferences(anyString(), anyInt())).thenReturn(preferences)
-        val store = MyObjectBox.builder().directory(temporary.newFolder()).build()
+        val store = MyObjectBox.builder().directory(storeDirectory ?: temporary.newFolder()).build()
         // 只替换测试空间的 Android 建库入口，Repository 使用真实 native Box 和事务。
         val field = ObjectBoxManager::class.java.getDeclaredField("stores").apply { isAccessible = true }
         @Suppress("UNCHECKED_CAST")
@@ -89,6 +96,170 @@ class MemoryRepositoryCompatibilityTest {
             ObjectBoxManager.close(profile)
             logging.close()
         }
+    }
+
+    private fun documentWithVector(repository: MemoryRepository, store: BoxStore, title: String = "资料"): Memory {
+        val memories = store.boxFor(Memory::class.java)
+        val document = Memory(title = title, content = "摘要", isDocumentNode = true)
+        memories.put(document)
+        val body = "完整证据"
+        val chunk = DocumentChunk(
+            content = body,
+            embedding = Embedding(floatArrayOf(1f, 2f)),
+            embeddingModelKey = MemoryLibraryPolicy.modelKey(repository.loadCloudEmbeddingConfig()),
+            embeddingContentHash = MemoryLibraryPolicy.digest(body),
+        ).also { it.memory.target = document }
+        store.boxFor(DocumentChunk::class.java).put(chunk)
+        return memories.get(document.id)
+    }
+
+    @Test fun archiveBeforeRebuildAndDeletionDuringBuildSurviveReopen() {
+        val directory = temporary.newFolder()
+        var archivedId = 0L
+        var deletedId = 0L
+        var archivedAt = 0L
+        var revision = 0
+        withRepository(directory) { repository, store ->
+            val memories = store.boxFor(Memory::class.java)
+            val stale = documentWithVector(repository, store)
+            archivedId = stale.id
+            repository.setArchived(stale.id, true)
+            val current = memories.get(stale.id)
+            archivedAt = current.updatedAt.time
+            revision = MemoryCognitivePolicy.revision(current)
+            assertThrows(IllegalStateException::class.java) { repository.rebuildDocumentChunkIndex(stale) }
+            assertNull(memories.get(stale.id).chunkIndexFilePath)
+
+            val removed = documentWithVector(repository, store, "已删文档")
+            deletedId = removed.id
+            assertThrows(IllegalStateException::class.java) {
+                repository.rebuildDocumentChunkIndex(removed) { memories.remove(removed.id) }
+            }
+            assertNull(memories.get(removed.id))
+            assertFalse(temporary.root.walkTopDown().any { it.name.endsWith(".hnsw") })
+        }
+        val reopened = MyObjectBox.builder().directory(directory).build()
+        try {
+            val memories = reopened.boxFor(Memory::class.java)
+            val archived = memories.get(archivedId)
+            assertTrue(archived.archived)
+            assertEquals(archivedAt, archived.updatedAt.time)
+            assertEquals(revision, MemoryCognitivePolicy.revision(archived))
+            assertNull(archived.chunkIndexFilePath)
+            assertNull(memories.get(deletedId))
+        } finally {
+            reopened.closeThreadResources()
+            reopened.close()
+        }
+    }
+
+    @Test fun editDuringRebuildPreservesPreviousFileAndRejectsLateClear() = withRepository { repository, store ->
+        val memories = store.boxFor(Memory::class.java)
+        val document = documentWithVector(repository, store)
+        assertEquals(1, repository.rebuildDocumentChunkIndex(document))
+        val stale = memories.get(document.id)
+        val previous = File(requireNotNull(stale.chunkIndexFilePath))
+        val originalBytes = previous.readBytes()
+        // 保持同一时间戳，确认正文指纹也参与最后的事务校验。
+        assertThrows(IllegalStateException::class.java) {
+            repository.rebuildDocumentChunkIndex(stale) {
+                memories.put(memories.get(stale.id).apply { content = "用户新编辑" })
+            }
+        }
+        store.boxFor(DocumentChunk::class.java).removeAll()
+        assertThrows(IllegalStateException::class.java) { repository.rebuildDocumentChunkIndex(stale) }
+        val edited = memories.get(stale.id)
+        assertEquals("用户新编辑", edited.content)
+        assertEquals(stale.updatedAt, edited.updatedAt)
+        assertEquals(previous.absolutePath, edited.chunkIndexFilePath)
+        assertArrayEquals(originalBytes, previous.readBytes())
+        assertFalse(temporary.root.walkTopDown().any { it.name.startsWith("doc_index_pending_") })
+    }
+
+    @Test fun pathOnlyWriteRetainsAccessAndClearsOnlyItsOwnFile() = withRepository { repository, store ->
+        val memories = store.boxFor(Memory::class.java)
+        val document = documentWithVector(repository, store)
+        val access = Date(document.lastAccessedAt.time + 1234)
+        assertEquals(1, repository.rebuildDocumentChunkIndex(document) {
+            memories.put(memories.get(document.id).apply { lastAccessedAt = access })
+        })
+        val indexed = memories.get(document.id)
+        val file = File(requireNotNull(indexed.chunkIndexFilePath))
+        assertTrue(file.isFile)
+        assertEquals(access, indexed.lastAccessedAt)
+        store.boxFor(DocumentChunk::class.java).removeAll()
+        assertEquals(0, repository.rebuildDocumentChunkIndex(indexed))
+        val cleared = memories.get(document.id)
+        assertNull(cleared.chunkIndexFilePath)
+        assertEquals(access, cleared.lastAccessedAt)
+        assertEquals(document.updatedAt, cleared.updatedAt)
+        assertFalse(file.exists())
+    }
+
+    @Test fun staleClearCannotEraseAnotherDocumentsIndexOrReplacementPath() = withRepository { repository, store ->
+        val memories = store.boxFor(Memory::class.java)
+        val owner = documentWithVector(repository, store)
+        assertEquals(1, repository.rebuildDocumentChunkIndex(owner))
+        val foreign = File(requireNotNull(memories.get(owner.id).chunkIndexFilePath))
+        val originalBytes = foreign.readBytes()
+        val other = Memory(title = "旧备份", isDocumentNode = true)
+        memories.put(other)
+        val stale = memories.get(other.id)
+        memories.put(memories.get(other.id).apply { chunkIndexFilePath = foreign.absolutePath })
+        assertThrows(IllegalStateException::class.java) { repository.rebuildDocumentChunkIndex(stale) }
+        val replaced = memories.get(other.id)
+        assertEquals(foreign.absolutePath, replaced.chunkIndexFilePath)
+        assertEquals(0, repository.rebuildDocumentChunkIndex(replaced))
+        assertNull(memories.get(other.id).chunkIndexFilePath)
+        assertArrayEquals(originalBytes, foreign.readBytes())
+    }
+
+    @Test fun rejectedEmbeddingResponsesDoNotInvalidateCurrentIndex() = withRepository { repository, store ->
+        val memories = store.boxFor(Memory::class.java)
+        val chunks = store.boxFor(DocumentChunk::class.java)
+        val document = documentWithVector(repository, store)
+        val stale = chunks.all.single()
+        val config = repository.loadCloudEmbeddingConfig()
+        val result = Embedding(floatArrayOf(3f, 4f))
+        val current = chunks.get(stale.id).apply {
+            content = "新内容"
+            embeddingContentHash = MemoryLibraryPolicy.digest(content)
+        }
+        chunks.put(current)
+        assertEquals(1, repository.rebuildDocumentChunkIndex(document))
+        val owner = memories.get(document.id)
+        val index = File(requireNotNull(owner.chunkIndexFilePath))
+        val bytes = index.readBytes()
+        assertFalse(repository.saveRebuiltEmbedding(document, stale, result, config))
+        assertFalse(repository.saveRebuiltEmbedding(owner, current, null, config))
+        assertEquals(current.embedding, chunks.get(stale.id).embedding)
+        assertArrayEquals(bytes, index.readBytes())
+        chunks.remove(stale.id)
+        assertFalse(repository.saveRebuiltEmbedding(owner, current, result, config))
+        assertNull(chunks.get(stale.id))
+        memories.put(memories.get(owner.id).apply { archived = true })
+        assertFalse(repository.saveRebuiltEmbedding(owner, null, result, config))
+        assertTrue(memories.get(owner.id).archived)
+        assertArrayEquals(bytes, index.readBytes())
+    }
+
+    @Test fun onlyCommittedEmbeddingInvalidatesItsCurrentOwnerIndex() = withRepository { repository, store ->
+        val memories = store.boxFor(Memory::class.java)
+        val chunks = store.boxFor(DocumentChunk::class.java)
+        val document = documentWithVector(repository, store)
+        val original = chunks.all.single()
+        val config = repository.loadCloudEmbeddingConfig()
+        val result = Embedding(floatArrayOf(3f, 4f))
+        assertEquals(1, repository.rebuildDocumentChunkIndex(document))
+        val index = File(requireNotNull(memories.get(document.id).chunkIndexFilePath))
+        assertTrue(repository.saveRebuiltEmbedding(document, original, result, config))
+        assertEquals(result, chunks.get(original.id).embedding)
+        assertFalse(index.exists())
+        assertEquals(1, repository.rebuildDocumentChunkIndex(memories.get(document.id)))
+        val bytes = index.readBytes()
+        assertFalse(repository.saveRebuiltEmbedding(document, original, original.embedding, config))
+        assertArrayEquals(bytes, index.readBytes())
+        assertEquals(result, chunks.get(original.id).embedding)
     }
 
     @Test fun legacyStatisticsCrossBatchBoundariesWithoutLosingRecords() = withRepository { repository, store ->

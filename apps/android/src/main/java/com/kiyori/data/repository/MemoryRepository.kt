@@ -51,6 +51,8 @@ import io.objectbox.kotlin.boxFor
 import io.objectbox.kotlin.query
 import io.objectbox.query.QueryBuilder
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
@@ -407,8 +409,20 @@ class MemoryRepository(private val context: Context, profileId: String) {
         return File(vectorIndexDir(), "memory_hnsw_${sanitizedProfileKey}_${MemoryLibraryPolicy.modelKey(loadCloudEmbeddingConfig()).take(16)}_${dimension}.idx")
     }
 
-    private fun documentIndexFile(memoryId: Long, dimension: Int): File {
-        return File(vectorIndexDir(), "doc_index_${sanitizedProfileKey}_${memoryId}_${MemoryLibraryPolicy.modelKey(loadCloudEmbeddingConfig()).take(16)}_${dimension}.hnsw")
+    private fun documentIndexFile(memoryId: Long, dimension: Int, modelKey: String): File {
+        return File(vectorIndexDir(), "doc_index_${sanitizedProfileKey}_${memoryId}_${modelKey.take(16)}_${dimension}.hnsw")
+    }
+
+    private fun deleteOwnedDocumentIndex(memoryId: Long, path: String?) {
+        val file = path?.let(::File) ?: return
+        // 旧备份可能携带其他空间或其他文档的绝对路径。数据库中的字符串不是删除授权。
+        val prefix = "doc_index_${sanitizedProfileKey}_${memoryId}_"
+        if (file.absoluteFile.parentFile != vectorIndexDir().absoluteFile ||
+            !file.name.startsWith(prefix) ||
+            !file.name.removePrefix(prefix).matches(Regex("[0-9a-f]{16}_[1-9][0-9]*[.]hnsw")) ||
+            !file.isFile || Files.isSymbolicLink(file.toPath())
+        ) return
+        deleteIndexFileIfExists(file)
     }
 
     private fun parseMemoryIndexDimension(file: File): Int? {
@@ -456,8 +470,8 @@ class MemoryRepository(private val context: Context, profileId: String) {
         )
     }
 
-    private fun createChunkIndexItem(chunk: DocumentChunk): IndexItem<Long, Long>? {
-        if (!hasCurrentEmbedding(chunk)) return null
+    private fun createChunkIndexItem(chunk: DocumentChunk, config: CloudEmbeddingConfig): IndexItem<Long, Long>? {
+        if (!hasCurrentEmbedding(chunk, config)) return null
         val embedding = chunk.embedding ?: return null
         if (embedding.vector.isEmpty()) return null
         return IndexItem(
@@ -531,25 +545,20 @@ class MemoryRepository(private val context: Context, profileId: String) {
             }
             if (memory.isDocumentNode) {
                 currentProfileDocumentIndexFiles().filter { it.name.startsWith("doc_index_${sanitizedProfileKey}_${memory.id}_") }
-                    .forEach(::deleteIndexFileIfExists)
+                    .forEach { deleteOwnedDocumentIndex(memory.id, it.absolutePath) }
             }
         }
     }
 
-    private fun removeMemoryFromIndexInternal(memory: Memory, memoryAlreadyRemoved: Boolean = false): Unit {
+    private fun removeMemoryFromIndexInternal(memory: Memory): Unit {
         return synchronized(indexLock) {
+            val expected = if (memory.isDocumentNode) DocumentIndexRevision(memory) else null
+            if (expected != null) currentDocument(expected)
             rebuildAffectedMemoryVectorIndices(
                 dimensions = listOf(memory.embedding?.vector?.size),
-                excludedMemoryId = memory.id.takeUnless { memoryAlreadyRemoved }
+                excludedMemoryId = memory.id,
             )
-            if (!memory.isDocumentNode) return
-
-            deleteIndexFileIfExists(memory.chunkIndexFilePath?.let(::File))
-            val storedMemory = memoryBox.get(memory.id)
-            if (storedMemory != null && storedMemory.chunkIndexFilePath != null) {
-                storedMemory.chunkIndexFilePath = null
-                memoryBox.put(storedMemory)
-            }
+            if (expected != null) publishChunkPathIfCurrent(expected, null)
         }
     }
 
@@ -604,15 +613,74 @@ class MemoryRepository(private val context: Context, profileId: String) {
             ?.key
     }
 
-    private fun rebuildDocumentChunkIndex(
+    /** 空间由当前 Repository 和索引锁绑定。只捕获标量，不能在等待嵌入后再按旧实体懒读修订。 */
+    private class DocumentIndexRevision(memory: Memory) {
+        val id = memory.id
+        val previousPath = memory.chunkIndexFilePath
+        private val uuid = memory.uuid
+        private val modified = memory.updatedAt.time
+        private val revision = MemoryCognitivePolicy.revision(memory)
+        private val archived = memory.archived
+        private val digest = MemoryLibraryPolicy.digest(memory.content)
+
+        fun matches(current: Memory): Boolean =
+            current.id == id && current.uuid == uuid && current.isDocumentNode &&
+                current.archived == archived && current.updatedAt.time == modified &&
+                MemoryCognitivePolicy.revision(current) == revision &&
+                MemoryLibraryPolicy.digest(current.content) == digest
+    }
+
+    private fun currentDocument(expected: DocumentIndexRevision): Memory {
+        val current = checkNotNull(memoryBox.get(expected.id)) { "文档已被删除，请重新检索" }
+        check(expected.matches(current)) { "文档已改变，请重新检索" }
+        check(current.chunkIndexFilePath == expected.previousPath) { "文档索引已改变，请重新检索" }
+        return current
+    }
+
+    /** 调用方持有空间索引锁。耗时建图、序列化均已结束，事务内只复核、改路径和原子移动。 */
+    private fun publishChunkPathIfCurrent(
+        expected: DocumentIndexRevision,
+        target: File?,
+        staged: File? = null,
+    ) {
+        require((target == null) == (staged == null))
+        store.runInTx {
+            val current = currentDocument(expected)
+            if (current.chunkIndexFilePath != target?.absolutePath) {
+                current.chunkIndexFilePath = target?.absolutePath
+                memoryBox.put(current)
+            }
+            if (target != null) {
+                check(!Files.isSymbolicLink(target.toPath())) { "索引目标路径异常，请检查存储" }
+                Files.move(
+                    requireNotNull(staged).toPath(), target.toPath(),
+                    StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING,
+                )
+            }
+        }
+        if (expected.previousPath != target?.absolutePath) {
+            deleteOwnedDocumentIndex(expected.id, expected.previousPath)
+        }
+    }
+
+    internal fun rebuildDocumentChunkIndex(
         memory: Memory,
         forcedDimension: Int? = null,
+        config: CloudEmbeddingConfig = loadCloudEmbeddingConfig(),
         onItemIndexed: (() -> Unit)? = null
     ): Int {
         return synchronized(indexLock) {
             if (!memory.isDocumentNode) return 0
 
-            val chunks = loadChunksForDocument(memory)
+            val expected = DocumentIndexRevision(memory)
+            val current = currentDocument(expected)
+            val modelKey = MemoryLibraryPolicy.modelKey(config)
+            fun checkModel() {
+                check(MemoryLibraryPolicy.modelKey(loadCloudEmbeddingConfig()) == modelKey) {
+                    "嵌入配置已改变，请重新构建"
+                }
+            }
+            val chunks = loadChunksForDocument(current)
             val hasEmbeddings = chunks.any { chunk ->
                 val vector = chunk.embedding?.vector
                 vector != null && vector.isNotEmpty()
@@ -622,11 +690,8 @@ class MemoryRepository(private val context: Context, profileId: String) {
                 if (forcedDimension != null && hasEmbeddings) {
                     return 0
                 }
-                deleteIndexFileIfExists(memory.chunkIndexFilePath?.let(::File))
-                if (memory.chunkIndexFilePath != null) {
-                    memory.chunkIndexFilePath = null
-                    memoryBox.put(memory)
-                }
+                checkModel()
+                publishChunkPathIfCurrent(expected, null)
                 return 0
             }
 
@@ -634,55 +699,55 @@ class MemoryRepository(private val context: Context, profileId: String) {
                 .mapNotNull { chunk ->
                     val embedding = chunk.embedding ?: return@mapNotNull null
                     if (embedding.vector.size != targetDimension) return@mapNotNull null
-                    createChunkIndexItem(chunk)
+                    createChunkIndexItem(chunk, config)
                 }
 
-            val targetFile = documentIndexFile(memory.id, targetDimension)
+            val targetFile = documentIndexFile(expected.id, targetDimension, modelKey)
             if (compatibleItems.isEmpty()) {
-                deleteIndexFileIfExists(memory.chunkIndexFilePath?.let(::File))
-                if (memory.chunkIndexFilePath != null) {
-                    memory.chunkIndexFilePath = null
-                    memoryBox.put(memory)
-                }
+                checkModel()
+                publishChunkPathIfCurrent(expected, null)
                 return 0
             }
 
-            val previousFile = memory.chunkIndexFilePath?.let(::File)
-            if (previousFile?.absolutePath != targetFile.absolutePath) {
-                deleteIndexFileIfExists(previousFile)
-            }
-
-            deleteIndexFileIfExists(targetFile)
-            val manager = VectorIndexManager<IndexItem<Long, Long>, Long>(
-                dimensions = targetDimension,
-                maxElements = compatibleItems.size.coerceAtLeast(1),
-                indexFile = targetFile
-            )
-            compatibleItems.forEach { item ->
-                manager.addItem(item)
-                onItemIndexed?.invoke()
-            }
-            manager.save()
-            manager.close()
-
-            if (memory.chunkIndexFilePath != targetFile.absolutePath) {
-                memory.chunkIndexFilePath = targetFile.absolutePath
-                memoryBox.put(memory)
+            // VectorIndexManager 会尝试加载已存在的路径，故使用本次独有且尚不存在的同目录文件。
+            val staged = File(targetFile.parentFile, "doc_index_pending_${UUID.randomUUID()}.hnsw")
+            check(!staged.exists() && !Files.isSymbolicLink(staged.toPath())) { "索引临时路径已存在，请重试" }
+            try {
+                val manager = VectorIndexManager<IndexItem<Long, Long>, Long>(
+                    dimensions = targetDimension,
+                    maxElements = compatibleItems.size,
+                    indexFile = staged,
+                )
+                try {
+                    compatibleItems.forEach { item ->
+                        manager.addItem(item)
+                        onItemIndexed?.invoke()
+                    }
+                    manager.save()
+                } finally {
+                    manager.close()
+                }
+                checkModel()
+                publishChunkPathIfCurrent(expected, targetFile, staged)
+            } catch (failure: Throwable) {
+                // 成功时暂存已随原子移动消失。失败清理不能吞掉版本冲突或保存错误。
+                runCatching { Files.deleteIfExists(staged.toPath()) }
+                    .onFailure { failure.addSuppressed(it) }
+                throw failure
             }
 
             return compatibleItems.size
         }
     }
 
-    private fun rebuildAllDocumentChunkIndices(onItemIndexed: (() -> Unit)? = null): Int {
+    private fun rebuildAllDocumentChunkIndices(config: CloudEmbeddingConfig, onItemIndexed: (() -> Unit)? = null): Int {
         return synchronized(indexLock) {
-            currentProfileDocumentIndexFiles().forEach { deleteIndexFileIfExists(it) }
             var indexedCount = 0
 
             memoryBox.all
                 .filter { it.isDocumentNode }
                 .forEach { memory ->
-                    indexedCount += rebuildDocumentChunkIndex(memory, onItemIndexed = onItemIndexed)
+                    indexedCount += rebuildDocumentChunkIndex(memory, config = config, onItemIndexed = onItemIndexed)
                 }
 
             return indexedCount
@@ -704,13 +769,20 @@ class MemoryRepository(private val context: Context, profileId: String) {
         }
     }
 
-    private fun ensureDocumentChunkIndex(memory: Memory, dimension: Int): VectorIndexManager<IndexItem<Long, Long>, Long>? {
+    private fun ensureDocumentChunkIndex(
+        expected: DocumentIndexRevision,
+        dimension: Int,
+        config: CloudEmbeddingConfig,
+    ): VectorIndexManager<IndexItem<Long, Long>, Long>? {
         return synchronized(indexLock) {
-            val targetFile = documentIndexFile(memory.id, dimension)
+            val memory = currentDocument(expected)
+            val key = MemoryLibraryPolicy.modelKey(config)
+            check(key == MemoryLibraryPolicy.modelKey(loadCloudEmbeddingConfig())) { "嵌入配置已改变，请重新检索" }
+            val targetFile = documentIndexFile(expected.id, dimension, key)
             if (memory.chunkIndexFilePath != targetFile.absolutePath || !targetFile.exists()) {
-                rebuildDocumentChunkIndex(memory, forcedDimension = dimension)
+                if (rebuildDocumentChunkIndex(memory, forcedDimension = dimension, config = config) == 0) return null
             }
-            if (!targetFile.exists()) return null
+            check(targetFile.isFile && !Files.isSymbolicLink(targetFile.toPath())) { "文档索引不可用，请重新构建" }
             return VectorIndexManager(
                 dimensions = dimension,
                 maxElements = 1,
@@ -749,11 +821,12 @@ class MemoryRepository(private val context: Context, profileId: String) {
     }
 
     private fun getSemanticChunkCandidatesFromIndex(
-        memory: Memory,
-        queryEmbedding: Embedding
+        expected: DocumentIndexRevision,
+        queryEmbedding: Embedding,
+        config: CloudEmbeddingConfig,
     ): List<Pair<DocumentChunk, Float>> {
         return synchronized(indexLock) {
-            val manager = ensureDocumentChunkIndex(memory, queryEmbedding.vector.size) ?: return emptyList()
+            val manager = ensureDocumentChunkIndex(expected, queryEmbedding.vector.size, config) ?: return emptyList()
             val availableCount = manager.size()
             if (availableCount <= 0) {
                 manager.close()
@@ -770,7 +843,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
             val chunkById = chunkBox.get(ids).filterNotNull().associateBy { it.id }
             return ids.mapNotNull { chunkId ->
                 val chunk = chunkById[chunkId] ?: return@mapNotNull null
-                if (!hasCurrentEmbedding(chunk)) return@mapNotNull null
+                if (chunk.memory.targetId != expected.id || !hasCurrentEmbedding(chunk, config)) return@mapNotNull null
                 val chunkEmbedding = chunk.embedding ?: return@mapNotNull null
                 if (chunkEmbedding.vector.size != queryEmbedding.vector.size) return@mapNotNull null
                 val similarity = cosineSimilarity(queryEmbedding, chunkEmbedding)
@@ -2479,6 +2552,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
         val cloudConfig = searchSettingsPreferences.loadCloudEmbedding()
         if (effectiveSemanticWeight > 0.0f && cloudConfig.enabled) {
             check(cloudConfig.isReady()) { "云端嵌入配置不完整" }
+            val expected = DocumentIndexRevision(memory)
             listOf(query.trim()).forEach { keyword ->
                 val queryEmbedding = generateEmbedding(keyword, cloudConfig)
                 if (queryEmbedding == null) {
@@ -2487,8 +2561,9 @@ class MemoryRepository(private val context: Context, profileId: String) {
                 }
 
                 val semanticResultsWithScores = getSemanticChunkCandidatesFromIndex(
-                    memory = memory,
-                    queryEmbedding = queryEmbedding
+                    expected = expected,
+                    queryEmbedding = queryEmbedding,
+                    config = cloudConfig,
                 )
                     .sortedByDescending { it.second }
 
@@ -2673,6 +2748,52 @@ class MemoryRepository(private val context: Context, profileId: String) {
             chunkMissing = chunkMissing, chunkDimensions = counts(chunkDimensions))
     }
 
+    /** 网络在外部完成。沿用 indexLock → ObjectBox 的顺序，提交成功才按最新归属使缓存失效。 */
+    internal fun saveRebuiltEmbedding(
+        memory: Memory,
+        chunk: DocumentChunk?,
+        embedding: Embedding?,
+        config: CloudEmbeddingConfig,
+    ): Boolean = synchronized(indexLock) {
+        check(MemoryLibraryPolicy.modelKey(loadCloudEmbeddingConfig()) == MemoryLibraryPolicy.modelKey(config)) {
+            "嵌入配置已改变，请重新构建"
+        }
+        // 空白原文才允许明确清除。服务失败返回 null 时保留旧向量和索引。
+        val text = chunk?.content ?: generateTextForEmbedding(memory)
+        if (embedding == null && text.isNotBlank()) return@synchronized false
+        if (embedding != null && !MemoryLibraryPolicy.validVector(embedding.vector)) return@synchronized false
+        val saved = store.callInTx(java.util.concurrent.Callable<Memory?> {
+            val owner = memoryBox.get(memory.id) ?: return@Callable null
+            if (owner.uuid != memory.uuid || owner.isDocumentNode != memory.isDocumentNode ||
+                owner.updatedAt.time != memory.updatedAt.time || owner.archived != memory.archived ||
+                owner.title != memory.title || owner.content != memory.content
+            ) return@Callable null
+            if (chunk == null) {
+                if (generateTextForEmbedding(owner) != text || owner.embedding != memory.embedding ||
+                    owner.embeddingModelKey != memory.embeddingModelKey ||
+                    owner.embeddingContentHash != memory.embeddingContentHash
+                ) return@Callable null
+                owner.embedding = embedding
+                markEmbedding(owner, config)
+                memoryBox.put(owner)
+            } else {
+                val current = chunkBox.get(chunk.id) ?: return@Callable null
+                if (!owner.isDocumentNode || chunk.memory.targetId != owner.id ||
+                    current.memory.targetId != owner.id || current.content != text ||
+                    current.embedding != chunk.embedding || current.embeddingModelKey != chunk.embeddingModelKey ||
+                    current.embeddingContentHash != chunk.embeddingContentHash
+                ) return@Callable null
+                current.embedding = embedding
+                markEmbedding(current, config)
+                chunkBox.put(current)
+            }
+            owner
+        }) ?: return@synchronized false
+        val previousDimension = if (chunk == null) memory.embedding?.vector?.size else null
+        addMemoryToIndexInternal(saved, previousDimension = previousDimension)
+        true
+    }
+
     suspend fun rebuildVectorIndices(onProgress: (EmbeddingRebuildProgress) -> Unit): EmbeddingRebuildProgress = withContext(Dispatchers.IO) {
         check(rebuildMutex.tryLock()) { "当前空间正在构建索引，请等待完成" }
         try {
@@ -2727,17 +2848,12 @@ class MemoryRepository(private val context: Context, profileId: String) {
             memories.forEach { memory ->
                 val textForEmbedding = generateTextForEmbedding(memory)
                 if (textForEmbedding.isBlank() && memory.embedding != null) {
-                    memory.embedding = null
-                    memoryBox.put(memory)
+                    saveRebuiltEmbedding(memory, null, null, cloudConfig)
                 }
-            }
-            documentChunksByMemoryId.values.forEach { chunks ->
-                val updatedBlankChunks = chunks.filter { chunk ->
-                    chunk.content.isBlank() && chunk.embedding != null
-                }
-                if (updatedBlankChunks.isNotEmpty()) {
-                    updatedBlankChunks.forEach { it.embedding = null }
-                    chunkBox.put(updatedBlankChunks)
+                documentChunksByMemoryId[memory.id].orEmpty().forEach { chunk ->
+                    if (chunk.content.isBlank() && chunk.embedding != null) {
+                        saveRebuiltEmbedding(memory, chunk, null, cloudConfig)
+                    }
                 }
             }
 
@@ -2789,21 +2905,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
                 } else {
                     generateEmbedding(textForEmbedding, cloudConfig)
                 }
-                if (embedding == null) {
-                    failed += 1
-                }
-                check(MemoryLibraryPolicy.modelKey(loadCloudEmbeddingConfig()) == MemoryLibraryPolicy.modelKey(cloudConfig)) { "嵌入配置已改变，请重新构建" }
-                var saved: Memory? = null
-                store.runInTx {
-                    val current = memoryBox.get(memory.id)
-                    if (current != null && generateTextForEmbedding(current) == generateTextForEmbedding(memory)) {
-                        current.embedding = embedding
-                        markEmbedding(current, cloudConfig)
-                        memoryBox.put(current)
-                        saved = current
-                    } else failed += 1
-                }
-                saved?.let { addMemoryToIndexInternal(it) }
+                if (!saveRebuiltEmbedding(memory, null, embedding, cloudConfig)) failed += 1
 
                 processed += 1
                 report("memory_embedding")
@@ -2811,33 +2913,19 @@ class MemoryRepository(private val context: Context, profileId: String) {
 
             report("chunk_embedding")
             val chunksNeedingEmbeddingByMemoryId = chunksNeedingEmbedding.groupBy { it.memory.targetId }
-            chunksNeedingEmbeddingByMemoryId.forEach { (_, chunks) ->
-                val updatedChunks = chunks.map { chunk ->
+            memories.forEach { memory ->
+                chunksNeedingEmbeddingByMemoryId[memory.id].orEmpty().forEach { chunk ->
                     val textForEmbedding = chunk.content
                     val embedding = if (probeChunk?.id == chunk.id) {
                         probeEmbedding
                     } else {
                         generateEmbedding(textForEmbedding, cloudConfig)
                     }
-                    if (embedding == null) {
-                        failed += 1
-                    }
-                    check(MemoryLibraryPolicy.modelKey(loadCloudEmbeddingConfig()) == MemoryLibraryPolicy.modelKey(cloudConfig)) { "嵌入配置已改变，请重新构建" }
-                    store.runInTx {
-                        val current = chunkBox.get(chunk.id)
-                        if (current != null && current.content == chunk.content && memoryBox.get(current.memory.targetId) != null) {
-                            current.embedding = embedding
-                            markEmbedding(current, cloudConfig)
-                            chunkBox.put(current)
-                        } else failed += 1
-                    }
-                    chunk.memory.target?.let { addMemoryToIndexInternal(it) }
+                    if (!saveRebuiltEmbedding(memory, chunk, embedding, cloudConfig)) failed += 1
 
                     processed += 1
                     report("chunk_embedding")
-                    chunk
                 }
-
             }
 
             val indexedMemories = memoryBox.all
@@ -2853,7 +2941,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
             }
 
             report("chunk_index")
-            rebuildAllDocumentChunkIndices {
+            rebuildAllDocumentChunkIndices(cloudConfig) {
                 processed += 1
                 report("chunk_index")
             }
@@ -3709,7 +3797,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
                 memoryBox.removeByIds(ids.toList())
             }
             rebuildAffectedMemoryVectorIndices(deleted.map { it.embedding?.vector?.size })
-            deleted.filter { it.isDocumentNode }.forEach { deleteIndexFileIfExists(it.chunkIndexFilePath?.let(::File)) }
+            deleted.filter { it.isDocumentNode }.forEach { deleteOwnedDocumentIndex(it.id, it.chunkIndexFilePath) }
         }
         governanceStore.purgeDeletedMemoryReferences(uuids, aiOnly)
         true
