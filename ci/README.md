@@ -165,12 +165,44 @@ Android lint 使用 `apps/android/lint-baseline.xml` 记录启用 PR 检查前�
 历史生成基准、条目数和摘要见 [基线历史](../docs/TODO/documentation_system_refinement/02_lint_baseline_history.md)。
 当前 baseline 与归一化脚本中的摘要共同定义已审阅输入；实际新增诊断以本轮 Lint 报告为准。
 
-baseline 维护必须把完整结果写入 `build/android/app/`，再用结构化 XML 交集脚本只删除失效记录：
+baseline 维护必须把完整结果和交集审查稿分别写入 `build/android/app/`。审查稿路径应为新文件。
 
 ```powershell
 .\gradlew.bat ":app:updateLintBaseline" "-Pkiyori.lintBaseline=../../build/android/app/lint-baseline-current.xml" --no-daemon --console=plain
-.\.venv\Scripts\python.exe -B ci\script\normalize_lint_baseline.py --prune-against build\android\app\lint-baseline-current.xml apps\android\lint-baseline.xml
+.\.venv\Scripts\python.exe -B ci\script\normalize_lint_baseline.py --prune-against build\android\app\lint-baseline-current.xml --output build\android\app\lint-intersection-review.xml
 .\.venv\Scripts\python.exe -B ci\script\normalize_lint_baseline.py --check --prune-against build\android\app\lint-baseline-current.xml
 ```
 
-交集脚本以问题 ID、message 和 location file 计数匹配，原样保留已审阅 XML 块。当前新问题只计数报告，不会进入 baseline。更新后必须记录生成基准、依赖环境与新校验和，并同步脚本中的 `EXPECTED_SHA256`。
+交集按 ID、消息和所有位置路径逐次匹配，先保留坐标、源行和标记完全相同的实例，再按原顺序保留其余旧块。
+当前独有项不会写入审查稿。`--check --prune-against` 遇到当前独有项或失效项均失败。
+正式缩减须单独审核原块、迁移证据、生成环境与 `EXPECTED_SHA256`，不得把临时文件直接复制回仓。
+
+### 未过滤诊断的只读对照
+
+`ci/script/check_lint_delta.py` 需由受信运行器从已审阅副本调用。现有 Actions 仍只校验基线和运行常规
+Lint，尚未接入受信报告采集与增量检查。验证入口为
+`python -B -m unittest ci.test.test_normalize_lint_baseline ci.test.test_check_lint_delta`。
+
+1. 由事件提供 `--base` 与 `--candidate` 两个完整提交 ID。检查器在 `--repository` 中读取 Git 对象，
+   核对候选的第一父提交、旧树脚本中的摘要与旧 XML。候选只能保留原文不变且顺序相同的旧块。
+   若有删减，另传受信方从候选生成的 `--full-baseline` 和 `--full-baseline-sha256`。
+   同次采集的每份候选 `:app` 报告 JSON 须含一致的 `full_baseline_sha256`，并绑定当前提交和环境。
+   完整快照须覆盖每个候选应用变体的规则、消息及位置路径多重集。应用基线使用模块相对路径，
+   对照时允许诊断路径带有 `apps/android/` 前缀。快照缺项或生成器与本次诊断不符时拒绝核销。
+   生成器、范围变化，或重复、位置缺失、仍在报告中、存在未映射迁移的条目均需另审。
+2. 由受信方逐模块和变体重复提供 `--scope :app@debug`、`--base-report base.xml`、
+   `--candidate-report candidate.xml`。两侧在隔离工作区使用相同离线输入和只读空基线，
+   分别执行两次全量诊断。每个 `name.xml` 旁须有独立且字节一致的 `name.repeat.xml` 与
+   `name.json`。空壳、缺项、覆盖变化或扫描不稳定均拒绝。XML 中如有模块或变体，须与
+   `scope` 一致。禁用依赖诊断、两侧生成器或 XML 环境声明不一致时拒绝。
+3. JSON 由受信采集方生成。字段为 `schema=1`、`revision`、`scope`、`report_sha256`，
+   `complete`、`unfiltered`、`offline` 均为 true。可用 `root` 指定绝对路径的检出根。
+   `toolchain`、`rules`、`dependencies`、`policy` 为对应输入的小写 SHA-256。
+   `policy` 应覆盖源码抑制、Lint 配置、任务和模块范围。按 XML 顺序逐条写入 `anchors` 数组，
+   每项的 `owner` 和 `structure` 分别是资源类型与键或限定符号、局部结构的 SHA-256。
+   比较器不自行提取符号或证明采集过程可信，禁止用候选提供的元数据替代独立采集。
+4. 同一检查范围按规则、所有相对路径、消息、上下文及上述标识比较出现次数。唯一实例允许纯迁行，
+   两侧均无行列的唯一目录诊断亦可比较。坐标有无或列发生变化，或重复实例缺少主位置行号时，
+   返回 2 并标记 `UnresolvedIdentity`，留待人工复核。重复实例逐处比较坐标，同位置先保留
+   严重度未变的次数。新增或严重度上升返回 1，证据不足返回 2，满足对照条件且无正差返回 0。
+   原始 XML 可能包含源码，保留在受控工作区，只对外提供脱敏计数和定位信息。
