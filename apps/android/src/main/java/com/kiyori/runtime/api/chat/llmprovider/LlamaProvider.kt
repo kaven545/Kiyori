@@ -12,7 +12,9 @@ import com.ai.assistance.operit.data.model.ToolPrompt
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.ChatUtils
 import com.kiyori.platform.util.OperitPaths
+import com.kiyori.platform.util.exceptions.UserCancellationException
 import com.kiyori.platform.util.stream.Stream
+import com.kiyori.platform.util.stream.StreamCollector
 import com.kiyori.platform.util.stream.stream
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -43,11 +45,11 @@ class LlamaProvider(
     private var _outputTokenCount: Int = 0
     private var _cachedInputTokenCount: Int = 0
 
-    @Volatile
-    private var isCancelled = false
-
-    private val sessionLock = Any()
-    private var session: LlamaSession? = null
+    private val requests = LlamaRequestOwner(
+        create = { LlamaSession.create(getModelFile(context, modelName).absolutePath, sessionConfig) },
+        cancel = LlamaSession::cancel,
+        release = LlamaSession::release,
+    )
 
     override val inputTokenCount: Int
         get() = _inputTokenCount
@@ -75,19 +77,9 @@ class LlamaProvider(
         logLargeString(prefix, content.toString())
     }
 
-    override fun cancelStreaming() {
-        isCancelled = true
-        synchronized(sessionLock) {
-            session?.cancel()
-        }
-    }
+    override fun cancelStreaming() = requests.cancelStreaming()
 
-    override fun release() {
-        synchronized(sessionLock) {
-            session?.release()
-            session = null
-        }
-    }
+    override fun release() = requests.closeSession()
 
     override suspend fun getModelsList(context: Context): Result<List<ModelOption>> {
         return ModelListFetcher.getLlamaLocalModels(context)
@@ -117,9 +109,9 @@ class LlamaProvider(
         availableTools: List<ToolPrompt>?
     ): Int {
         return withContext(Dispatchers.IO) {
-            kotlin.runCatching {
-                val s = ensureSessionLocked()
-                if (s == null) return@runCatching null
+            // 估算沿用会话不可用时的 0，不能从正在生成的回调重入并改写模板。
+            requests.withRequest(onBusy = { 0 }) { epoch ->
+                val s = requests.sessionFor(epoch) ?: return@withRequest 0
 
                 val prompt = if (shouldUseToolCall(availableTools)) {
                     val messagesJson = StructuredToolCallBridge.buildMessagesJson(
@@ -134,10 +126,10 @@ class LlamaProvider(
                         preserveThinkInHistory = false
                     )
                     s.applyChatTemplate(roles, contents, true)
-                } ?: return@runCatching null
+                } ?: return@withRequest 0
 
                 s.countTokens(prompt)
-            }.getOrNull() ?: 0
+            }
         }
     }
 
@@ -153,8 +145,8 @@ class LlamaProvider(
         onTokensUpdated: suspend (input: Int, cachedInput: Int, output: Int) -> Unit,
         onNonFatalError: suspend (error: String) -> Unit,
         enableRetry: Boolean
-    ): Stream<String> = stream {
-        isCancelled = false
+    ): Stream<String> = modelStream { requestEpoch ->
+        fun cancelled() = requests.cancelled(requestEpoch)
         // 当前 llama.cpp 会话只编码文本，不能把媒体池标签当成模型已经感知的内容。
         chatHistory.forEach { MediaLinkParser.requireAvailableInput(it.content, image = false, audio = false, video = false) }
 
@@ -168,7 +160,7 @@ class LlamaProvider(
         }
 
         val s = withContext(Dispatchers.IO) {
-            ensureSessionLocked()
+            requests.sessionFor(requestEpoch)
         }
         if (s == null) {
             throw java.io.IOException(context.getString(R.string.llama_error_session_create_failed))
@@ -231,7 +223,8 @@ class LlamaProvider(
             ?: 0.0f
 
         withContext(Dispatchers.IO) {
-            kotlin.runCatching {
+            requests.checkActive(requestEpoch)
+            check(
                 s.setSamplingParams(
                     temperature = temperature,
                     topP = topP,
@@ -241,19 +234,16 @@ class LlamaProvider(
                     presencePenalty = presencePenalty,
                     penaltyLastN = 64
                 )
-            }
+            ) { "Could not set llama.cpp sampling parameters" }
 
             if (!effectiveEnableToolCall) {
-                kotlin.runCatching {
-                    s.clearToolCallGrammar()
-                    Unit
-                }.onFailure {
-                    AppLogger.w(TAG, "清理llama.cpp原生Tool Call状态失败", it)
-                }
+                check(s.clearToolCallGrammar()) { "Could not clear llama.cpp tool grammar" }
             }
         }
 
-        _inputTokenCount = kotlin.runCatching { s.countTokens(prompt) }.getOrElse { 0 }
+        requests.checkActive(requestEpoch)
+        _inputTokenCount = s.countTokens(prompt)
+        requests.checkActive(requestEpoch)
         _outputTokenCount = 0
         onTokensUpdated(_inputTokenCount, 0, 0)
 
@@ -272,8 +262,8 @@ class LlamaProvider(
         val finalOutputBuffer = StringBuilder()
 
         val success = withContext(Dispatchers.IO) {
-            s.generateStream(prompt, requestedMaxNewTokens) { token ->
-                if (isCancelled) {
+            !cancelled() && s.generateStream(prompt, requestedMaxNewTokens) { token ->
+                if (cancelled()) {
                     false
                 } else {
                     outputTokenCount += 1
@@ -286,28 +276,26 @@ class LlamaProvider(
                         if (stream) runBlocking { emit(token) }
                     }
 
-                    kotlin.runCatching {
-                        kotlinx.coroutines.runBlocking {
-                            onTokensUpdated(_inputTokenCount, 0, _outputTokenCount)
-                        }
+                    if (cancelled()) return@generateStream false
+                    runBlocking {
+                        onTokensUpdated(_inputTokenCount, 0, _outputTokenCount)
                     }
 
-                    true
+                    !cancelled()
                 }
             }
         }
 
         // 验证推理成功后才解析/发布工具，避免取消或失败的半截参数产生副作用。
-        ProviderGenerationTerminalPolicy.requireLocalSuccess("llama.cpp", success, isCancelled)
+        ProviderGenerationTerminalPolicy.requireLocalSuccess("llama.cpp", success, cancelled())
         if (effectiveEnableToolCall) {
             val normalizedPayload = withContext(Dispatchers.IO) {
-                kotlin.runCatching {
-                    s.parseToolCallResponse(toolCallOutputBuffer.toString())
-                }.getOrNull()
+                s.parseToolCallResponse(toolCallOutputBuffer.toString())
             }
             val converted = StructuredToolCallBridge.convertToolCallPayloadToXml(
                 normalizedPayload ?: toolCallOutputBuffer.toString()
             )
+            ProviderGenerationTerminalPolicy.requireLocalSuccess("llama.cpp", success, cancelled())
             if (converted.isNotBlank()) {
                 finalOutputBuffer.append(converted)
                 emit(converted)
@@ -360,17 +348,91 @@ class LlamaProvider(
         return roles to contents
     }
 
-    private fun ensureSessionLocked(): LlamaSession? {
-        synchronized(sessionLock) {
-            session?.let { return it }
-            val modelFile = getModelFile(context, modelName)
-            val created = LlamaSession.create(
-                pathModel = modelFile.absolutePath,
-                config = sessionConfig
-            )
-            session = created
-            return created
+    private fun modelStream(block: suspend StreamCollector<String>.(Long) -> Unit): Stream<String> = stream {
+        requests.withRequest { epoch -> block(epoch) }
+    }
+}
+
+// 模板会改变同一会话的语法和解析器。回调可能在另一线程请求计数，不能排队等自己。
+internal class LlamaRequestOwner<S : Any>(
+    private val create: () -> S?,
+    private val cancel: (S) -> Unit,
+    private val release: (S) -> Unit,
+) {
+    private val lock = Any()
+    @Volatile private var epoch = 0L
+    private var active = false
+    private var retiring = false
+    private var session: S? = null
+
+    suspend fun <T> withRequest(
+        onBusy: () -> T = { error("llama.cpp session is busy") },
+        block: suspend (Long) -> T,
+    ): T {
+        val current = synchronized(lock) {
+            if (active) return@synchronized null
+            active = true
+            ++epoch
+        } ?: return onBusy()
+        var failure: Throwable? = null
+        try {
+            val result = block(current)
+            checkActive(current)
+            return result
+        } catch (error: Throwable) {
+            failure = error
+            throw error
+        } finally {
+            val retired = synchronized(lock) {
+                active = false
+                if (retiring) detach() else null
+            }
+            if (retired != null) {
+                try {
+                    release(retired)
+                } catch (cleanup: Throwable) {
+                    val first = failure ?: throw cleanup
+                    if (first !== cleanup) first.addSuppressed(cleanup)
+                }
+            }
         }
     }
 
+    fun sessionFor(current: Long): S? = synchronized(lock) {
+        checkActive(current)
+        check(active)
+        session ?: create().also { session = it }
+    }
+
+    fun cancelled(current: Long): Boolean = current != epoch
+
+    fun checkActive(current: Long) {
+        if (cancelled(current)) throw UserCancellationException("llama.cpp generation cancelled")
+    }
+
+    fun cancelStreaming() {
+        synchronized(lock) {
+            epoch++
+            session?.let(cancel)
+        }
+    }
+
+    fun closeSession() {
+        val retired = synchronized(lock) {
+            if (retiring) return
+            epoch++
+            if (active) {
+                retiring = true
+                session?.let(cancel)
+                return
+            }
+            detach()
+        }
+        retired?.let(release)
+    }
+
+    private fun detach(): S? {
+        retiring = false
+        return session.also { session = null }
+    }
 }

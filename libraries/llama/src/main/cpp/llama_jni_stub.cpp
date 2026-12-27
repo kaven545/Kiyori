@@ -33,12 +33,22 @@ struct ToolCallGrammarConfigNative {
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, TAG, __VA_ARGS__)
 
-static std::string jstringToString(JNIEnv * env, jstring jstr) {
-    if (jstr == nullptr) return "";
+static bool readString(JNIEnv * env, jstring jstr, std::string & out) {
+    if (jstr == nullptr || env->ExceptionCheck()) return false;
     const char * cstr = env->GetStringUTFChars(jstr, nullptr);
-    std::string out(cstr);
+    if (!cstr) return false;
+    if (env->ExceptionCheck()) {
+        env->ReleaseStringUTFChars(jstr, cstr);
+        return false;
+    }
+    try {
+        out.assign(cstr);
+    } catch (...) {
+        env->ReleaseStringUTFChars(jstr, cstr);
+        return false;
+    }
     env->ReleaseStringUTFChars(jstr, cstr);
-    return out;
+    return !env->ExceptionCheck();
 }
 
 #if defined(OPERIT_HAS_LLAMA_CPP) && OPERIT_HAS_LLAMA_CPP
@@ -132,6 +142,7 @@ static jstring stringToJstring(JNIEnv * env, const std::string & str) {
 }
 
 static jstring bytesUtf8ToJstring(JNIEnv * env, const std::string & bytes) {
+    if (bytes.size() > INT32_MAX) return nullptr;
     std::u16string out;
     out.reserve(bytes.size());
 
@@ -453,7 +464,7 @@ static bool rebuildSamplerForSession(LlamaSessionNative * session) {
 }
 
 static int32_t tokenizeText(const llama_vocab * vocab, const std::string & text, bool addSpecial) {
-    if (vocab == nullptr) return 0;
+    if (vocab == nullptr || text.size() > INT32_MAX - 8) return 0;
     int32_t capacity = static_cast<int32_t>(text.size()) + 8;
     std::vector<llama_token> tokens;
     tokens.resize(std::max(16, capacity));
@@ -468,6 +479,7 @@ static int32_t tokenizeText(const llama_vocab * vocab, const std::string & text,
         true
     );
 
+    if (n == INT32_MIN) return 0;
     if (n < 0) {
         tokens.resize(static_cast<size_t>(-n));
         n = llama_tokenize(
@@ -486,7 +498,7 @@ static int32_t tokenizeText(const llama_vocab * vocab, const std::string & text,
 
 static std::vector<llama_token> tokenizeTextToVector(const llama_vocab * vocab, const std::string & text, bool addSpecial) {
     std::vector<llama_token> tokens;
-    if (vocab == nullptr || text.empty()) {
+    if (vocab == nullptr || text.empty() || text.size() > INT32_MAX - 8) {
         return tokens;
     }
 
@@ -503,6 +515,7 @@ static std::vector<llama_token> tokenizeTextToVector(const llama_vocab * vocab, 
         true
     );
 
+    if (n == INT32_MIN) return {};
     if (n < 0) {
         tokens.resize(static_cast<size_t>(-n));
         n = llama_tokenize(
@@ -681,7 +694,8 @@ Java_com_ai_assistance_llama_LlamaNative_nativeCreateSession(
     (void) clazz;
     ensureBackendInit();
 
-    const std::string modelPath = jstringToString(env, pathModel);
+    std::string modelPath;
+    if (!readString(env, pathModel, modelPath)) return 0;
     const int32_t effectiveThreads = positiveOrDefaultInt(nThreads, 4);
     const bool gpuOffloadSupported = llama_supports_gpu_offload();
     const int32_t requestedGpuLayers = std::max<int32_t>(0, static_cast<int32_t>(nGpuLayers));
@@ -828,8 +842,13 @@ Java_com_ai_assistance_llama_LlamaNative_nativeCountTokens(JNIEnv * env, jclass 
     auto * session = reinterpret_cast<LlamaSessionNative *>(sessionPtr);
     if (!session->model) return 0;
     const llama_vocab * vocab = llama_model_get_vocab(session->model);
-    const std::string input = jstringToString(env, text);
-    return static_cast<jint>(tokenizeText(vocab, input, true));
+    std::string input;
+    if (!readString(env, text, input)) return 0;
+    try {
+        return static_cast<jint>(tokenizeText(vocab, input, true));
+    } catch (...) {
+        return 0;
+    }
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
@@ -875,26 +894,29 @@ Java_com_ai_assistance_llama_LlamaNative_nativeSetToolCallGrammar(
         jlong sessionPtr,
         jstring grammar,
         jobjectArray triggerPatterns
-) {
+) try {
     (void) clazz;
 
     if (sessionPtr == 0 || grammar == nullptr) return JNI_FALSE;
     auto * session = reinterpret_cast<LlamaSessionNative *>(sessionPtr);
     if (!session->ctx || !session->model) return JNI_FALSE;
 
-    const std::string grammarStr = jstringToString(env, grammar);
-    if (grammarStr.empty()) {
+    std::string grammarStr;
+    if (!readString(env, grammar, grammarStr) || grammarStr.empty()) {
         return JNI_FALSE;
     }
 
     std::vector<std::string> patterns;
     if (triggerPatterns != nullptr) {
         const jsize count = env->GetArrayLength(triggerPatterns);
+        if (env->ExceptionCheck()) return JNI_FALSE;
         patterns.reserve(static_cast<size_t>(count));
         for (jsize i = 0; i < count; ++i) {
             auto jPattern = reinterpret_cast<jstring>(env->GetObjectArrayElement(triggerPatterns, i));
+            if (env->ExceptionCheck()) return JNI_FALSE;
             if (jPattern != nullptr) {
-                const std::string pattern = jstringToString(env, jPattern);
+                std::string pattern;
+                if (!readString(env, jPattern, pattern)) return JNI_FALSE;
                 if (!pattern.empty()) {
                     patterns.push_back(pattern);
                 }
@@ -926,6 +948,8 @@ Java_com_ai_assistance_llama_LlamaNative_nativeSetToolCallGrammar(
 
     LOGI("Tool-call grammar enabled. trigger_patterns=%zu", session->toolCallGrammar.triggerPatterns.size());
     return JNI_TRUE;
+} catch (...) {
+    return JNI_FALSE;
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
@@ -963,7 +987,7 @@ Java_com_ai_assistance_llama_LlamaNative_nativeApplyChatTemplate(
     jobjectArray roles,
     jobjectArray contents,
     jboolean addAssistant
-) {
+) try {
     (void) clazz;
 
     if (sessionPtr == 0 || roles == nullptr || contents == nullptr) return nullptr;
@@ -971,7 +995,9 @@ Java_com_ai_assistance_llama_LlamaNative_nativeApplyChatTemplate(
     if (!session->model || !session->chatTemplates) return nullptr;
 
     const jsize nRoles = env->GetArrayLength(roles);
+    if (env->ExceptionCheck()) return nullptr;
     const jsize nContents = env->GetArrayLength(contents);
+    if (env->ExceptionCheck()) return nullptr;
     if (nRoles <= 0 || nContents <= 0 || nRoles != nContents) return nullptr;
 
     std::vector<std::string> roleBuf;
@@ -981,11 +1007,15 @@ Java_com_ai_assistance_llama_LlamaNative_nativeApplyChatTemplate(
 
     for (jsize i = 0; i < nRoles; i++) {
         auto jrole = (jstring) env->GetObjectArrayElement(roles, i);
+        std::string role;
+        if (!readString(env, jrole, role)) return nullptr;
+        env->DeleteLocalRef(jrole);
         auto jcontent = (jstring) env->GetObjectArrayElement(contents, i);
-        roleBuf.push_back(jstringToString(env, jrole));
-        contentBuf.push_back(jstringToString(env, jcontent));
-        if (jrole) env->DeleteLocalRef(jrole);
-        if (jcontent) env->DeleteLocalRef(jcontent);
+        std::string content;
+        if (!readString(env, jcontent, content)) return nullptr;
+        env->DeleteLocalRef(jcontent);
+        roleBuf.push_back(std::move(role));
+        contentBuf.push_back(std::move(content));
     }
 
     std::vector<common_chat_msg> messages;
@@ -998,19 +1028,11 @@ Java_com_ai_assistance_llama_LlamaNative_nativeApplyChatTemplate(
     inputs.add_generation_prompt = addAssistant == JNI_TRUE;
     inputs.use_jinja = true;
 
-    try {
-        const common_chat_params params = common_chat_templates_apply(session->chatTemplates.get(), inputs);
-        if (params.prompt.empty()) {
-            return nullptr;
-        }
-        return bytesUtf8ToJstring(env, params.prompt);
-    } catch (const std::exception & e) {
-        LOGE("Failed to apply chat template: %s", e.what());
-        return nullptr;
-    } catch (...) {
-        LOGE("Failed to apply chat template: unknown error");
-        return nullptr;
-    }
+    const common_chat_params params = common_chat_templates_apply(session->chatTemplates.get(), inputs);
+    return params.prompt.empty() ? nullptr : bytesUtf8ToJstring(env, params.prompt);
+} catch (...) {
+    LOGE("Failed to apply chat template");
+    return nullptr;
 }
 
 extern "C" JNIEXPORT jstring JNICALL
@@ -1021,15 +1043,16 @@ Java_com_ai_assistance_llama_LlamaNative_nativeApplyStructuredChatTemplate(
     jstring messagesJson,
     jstring toolsJson,
     jboolean addAssistant
-) {
+) try {
     (void) clazz;
 
     if (sessionPtr == 0 || messagesJson == nullptr) return nullptr;
     auto * session = reinterpret_cast<LlamaSessionNative *>(sessionPtr);
     if (!session->model || !session->chatTemplates || !session->ctx) return nullptr;
 
-    const std::string messagesStr = jstringToString(env, messagesJson);
-    const std::string toolsStr = jstringToString(env, toolsJson);
+    std::string messagesStr, toolsStr;
+    if (!readString(env, messagesJson, messagesStr) ||
+        (toolsJson && !readString(env, toolsJson, toolsStr))) return nullptr;
 
     const ToolCallGrammarConfigNative previousConfig = session->toolCallGrammar;
     const common_chat_parser_params previousParserParams = session->toolCallParserParams;
@@ -1088,6 +1111,9 @@ Java_com_ai_assistance_llama_LlamaNative_nativeApplyStructuredChatTemplate(
         LOGE("Failed to apply structured chat template: unknown error");
         return nullptr;
     }
+} catch (...) {
+    // Snapshot construction and restoration may also allocate.
+    return nullptr;
 }
 
 extern "C" JNIEXPORT jstring JNICALL
@@ -1103,8 +1129,8 @@ Java_com_ai_assistance_llama_LlamaNative_nativeParseToolCallResponse(
     auto * session = reinterpret_cast<LlamaSessionNative *>(sessionPtr);
     if (!session->hasToolCallParser) return nullptr;
 
-    const std::string contentStr = jstringToString(env, content);
-    if (contentStr.empty()) {
+    std::string contentStr;
+    if (!readString(env, content, contentStr) || contentStr.empty()) {
         return nullptr;
     }
 
@@ -1126,10 +1152,7 @@ Java_com_ai_assistance_llama_LlamaNative_nativeParseToolCallResponse(
     }
 }
 
-extern "C" JNIEXPORT jboolean JNICALL
-Java_com_ai_assistance_llama_LlamaNative_nativeGenerateStream(JNIEnv * env, jclass clazz, jlong sessionPtr, jstring prompt, jint maxTokens, jobject callback) {
-    (void) clazz;
-
+static jboolean generateStream(JNIEnv * env, jlong sessionPtr, jstring prompt, jint maxTokens, jobject callback) {
     if (sessionPtr == 0 || callback == nullptr) return JNI_FALSE;
     auto * session = reinterpret_cast<LlamaSessionNative *>(sessionPtr);
     if (!session->model || !session->ctx || !session->sampler) return JNI_FALSE;
@@ -1147,14 +1170,17 @@ Java_com_ai_assistance_llama_LlamaNative_nativeGenerateStream(JNIEnv * env, jcla
         llama_sampler_reset(session->sampler);
     }
 
-    const std::string promptStr = jstringToString(env, prompt);
+    std::string promptStr;
+    if (!readString(env, prompt, promptStr) || promptStr.size() > INT32_MAX - 8) return JNI_FALSE;
     const llama_vocab * vocab = llama_model_get_vocab(session->model);
+    if (!vocab) return JNI_FALSE;
 
     // Resolve callback method
     jclass cbCls = env->GetObjectClass(callback);
-    if (!cbCls) return JNI_FALSE;
+    if (!cbCls || env->ExceptionCheck()) return JNI_FALSE;
     jmethodID midOnToken = env->GetMethodID(cbCls, "onToken", "(Ljava/lang/String;)Z");
-    if (!midOnToken) return JNI_FALSE;
+    env->DeleteLocalRef(cbCls);
+    if (!midOnToken || env->ExceptionCheck()) return JNI_FALSE;
 
     // Tokenize prompt
     int32_t capacity = static_cast<int32_t>(promptStr.size()) + 8;
@@ -1169,6 +1195,7 @@ Java_com_ai_assistance_llama_LlamaNative_nativeGenerateStream(JNIEnv * env, jcla
         true,
         true
     );
+    if (nPrompt == INT32_MIN) return JNI_FALSE;
     if (nPrompt < 0) {
         promptTokens.resize(static_cast<size_t>(-nPrompt));
         nPrompt = llama_tokenize(
@@ -1181,7 +1208,7 @@ Java_com_ai_assistance_llama_LlamaNative_nativeGenerateStream(JNIEnv * env, jcla
             true
         );
     }
-    if (nPrompt <= 0) {
+    if (nPrompt <= 0 || static_cast<size_t>(nPrompt) > promptTokens.size()) {
         LOGE("Tokenize prompt failed");
         return JNI_FALSE;
     }
@@ -1198,6 +1225,7 @@ Java_com_ai_assistance_llama_LlamaNative_nativeGenerateStream(JNIEnv * env, jcla
 
     const int32_t n_ctx = static_cast<int32_t>(llama_n_ctx(session->ctx));
     int maxNew = maxTokens <= 0 ? 256 : static_cast<int>(maxTokens);
+    if (maxNew > (INT32_MAX - 32) / 8) return JNI_FALSE;
     if (n_ctx > 0) {
         const int32_t reserveForGeneration = std::max<int32_t>(32, std::min<int32_t>(maxNew, n_ctx / 4));
         const int32_t maxPromptTokens = std::max<int32_t>(1, n_ctx - reserveForGeneration);
@@ -1232,13 +1260,15 @@ Java_com_ai_assistance_llama_LlamaNative_nativeGenerateStream(JNIEnv * env, jcla
         batch.logits[batch.n_tokens - 1] = 1;
     }
 
+    // llama_batch_get_one borrows the token through the following llama_decode.
+    llama_token decoder_start_token_id;
     if (llama_model_has_encoder(session->model)) {
         if (llama_encode(session->ctx, batch) != 0) {
             LOGE("llama_encode failed");
             return JNI_FALSE;
         }
 
-        llama_token decoder_start_token_id = llama_model_decoder_start_token(session->model);
+        decoder_start_token_id = llama_model_decoder_start_token(session->model);
         if (decoder_start_token_id == -1) {
             decoder_start_token_id = llama_vocab_bos(vocab);
         }
@@ -1276,7 +1306,7 @@ Java_com_ai_assistance_llama_LlamaNative_nativeGenerateStream(JNIEnv * env, jcla
     for (int i = 0; i < maxNew; i++) {
         if (session->cancel.load()) {
             LOGI("generation cancelled");
-            break;
+            return JNI_FALSE;
         }
 
         const llama_token newToken = llama_sampler_sample(session->sampler, session->ctx, -1);
@@ -1306,6 +1336,7 @@ Java_com_ai_assistance_llama_LlamaNative_nativeGenerateStream(JNIEnv * env, jcla
             true,
             false
         );
+        if (nDetok == INT32_MIN) return JNI_FALSE;
         if (nDetok < 0) {
             detokBuf.resize(static_cast<size_t>(-nDetok));
             nDetok = llama_detokenize(
@@ -1319,6 +1350,7 @@ Java_com_ai_assistance_llama_LlamaNative_nativeGenerateStream(JNIEnv * env, jcla
             );
         }
 
+        if (nDetok < 0 || static_cast<size_t>(nDetok) > detokBuf.size()) return JNI_FALSE;
         std::string decodedNow;
         if (nDetok > 0) {
             decodedNow.assign(detokBuf.data(), detokBuf.data() + nDetok);
@@ -1333,21 +1365,14 @@ Java_com_ai_assistance_llama_LlamaNative_nativeGenerateStream(JNIEnv * env, jcla
         prevDecoded = decodedNow;
 
         if (!delta.empty()) {
+            if (session->cancel.load()) return JNI_FALSE;
             jstring jdelta = bytesUtf8ToJstring(env, delta);
-            if (jdelta == nullptr || env->ExceptionCheck()) {
-                env->ExceptionClear();
-            } else {
-                const jboolean keepGoing = env->CallBooleanMethod(callback, midOnToken, jdelta);
-                env->DeleteLocalRef(jdelta);
-                if (env->ExceptionCheck()) {
-                    env->ExceptionClear();
-                    LOGE("Java callback threw exception; stopping generation");
-                    break;
-                }
-                if (!keepGoing) {
-                    break;
-                }
-            }
+            if (!jdelta || env->ExceptionCheck()) return JNI_FALSE;
+            const jboolean keepGoing = env->CallBooleanMethod(callback, midOnToken, jdelta);
+            env->DeleteLocalRef(jdelta);
+            // A pending Java exception must reach the caller unchanged. A plain false is a normal stop.
+            if (env->ExceptionCheck() || session->cancel.load()) return JNI_FALSE;
+            if (!keepGoing) break;
         }
 
         if (n_ctx > 0 && n_past >= n_ctx) {
@@ -1367,7 +1392,7 @@ Java_com_ai_assistance_llama_LlamaNative_nativeGenerateStream(JNIEnv * env, jcla
         if (ret != 0 && ret != 1) {
             if (ret == 2) {
                 LOGI("decode aborted");
-                break;
+                return JNI_FALSE;
             }
             LOGE("llama_decode failed ret=%d", ret);
             return JNI_FALSE;
@@ -1376,7 +1401,17 @@ Java_com_ai_assistance_llama_LlamaNative_nativeGenerateStream(JNIEnv * env, jcla
         n_past += 1;
     }
 
-    return JNI_TRUE;
+    return session->cancel.load() ? JNI_FALSE : JNI_TRUE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_ai_assistance_llama_LlamaNative_nativeGenerateStream(JNIEnv * env, jclass clazz, jlong sessionPtr, jstring prompt, jint maxTokens, jobject callback) {
+    (void) clazz;
+    try {
+        return generateStream(env, sessionPtr, prompt, maxTokens, callback);
+    } catch (...) {
+        return JNI_FALSE;
+    }
 }
 
 #endif
