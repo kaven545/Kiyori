@@ -29,6 +29,7 @@ import com.kiyori.capability.engines.RuntimeInstallState
 import com.kiyori.capability.engines.SecurityLevel
 import com.kiyori.capability.engines.TurnPlan
 import com.kiyori.capability.engines.UserDecision
+import com.kiyori.engine.ipc.CodexIssue
 import com.kiyori.engine.ipc.RuntimeChannel
 import com.kiyori.engine.ipc.RuntimeOpenSpec
 import com.kiyori.platform.accounts.chatgpt.ChatGptConnectionOwner
@@ -44,7 +45,9 @@ import kotlinx.coroutines.TimeoutCancellationException
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.launch
@@ -288,8 +291,15 @@ class CodexEngineAdapter(
                 is RefreshResult.Success -> res.lease
                 is RefreshResult.Failed -> return CompactionTransportOutcome.Rejected("CODEX_AUTH_FAILED", "账号授权已失效，请重新授权")
             }
-            val bound = runtimeConnector.bindAndHello(timeoutMillis = 12_000L).getOrNull()
-                ?: return CompactionTransportOutcome.Failed("CODEX_BIND_FAILED", "无法连接 Codex 配套运行时")
+            val receipt = CodexManualCompactionReceipt(threadId)
+            val bound = runtimeConnector.bindAndHello(timeoutMillis = 12_000L, onDisconnected = receipt::onDisconnected)
+                .getOrElse { error ->
+                    return when (CodexIssue.parse(error.message)) {
+                        CodexIssue.RUNTIME_DISCONNECTED, CodexIssue.BIND_TIMEOUT, CodexIssue.HELLO_TIMEOUT ->
+                            CompactionTransportOutcome.Unverified("COMPACTION_DISCONNECTED", "压缩连接中断或超时，状态待核对")
+                        else -> CompactionTransportOutcome.Failed("CODEX_BIND_FAILED", "无法连接 Codex 配套运行时")
+                    }
+                }
             handle = bound
             if (!bound.hello.binaryReady || bound.hello.statusCode != "READY") {
                 return CompactionTransportOutcome.Failed("CODEX_BINARY_UNAVAILABLE", "Codex 配套组件未就绪")
@@ -316,64 +326,16 @@ class CodexEngineAdapter(
             if (!opened.accepted || opened.protocolReadFd == null || opened.protocolWriteFd == null) {
                 return CompactionTransportOutcome.Failed("CODEX_OPEN_REJECTED", opened.errorCode ?: "打开通道失败")
             }
-            val completion = CompletableDeferred<CompactionTransportOutcome>()
             val peer = CodexRpcPeer(
                 hostEpoch = bound.hello.hostEpoch,
                 input = ParcelFileDescriptor.AutoCloseInputStream(opened.protocolReadFd),
                 output = ParcelFileDescriptor.AutoCloseOutputStream(opened.protocolWriteFd),
                 scope = scope,
-                onNotification = { notif ->
-                    val p = notif.params
-                    val notifThread = p.optString("threadId").ifBlank { p.optJSONObject("thread")?.optString("id").orEmpty() }
-                    if (notifThread.isNotBlank() && notifThread != threadId) return@CodexRpcPeer
-                    when (notif.method) {
-                        "item/started" -> {
-                            val item = p.optJSONObject("item")
-                            if (item?.optString("type") == "contextCompaction") {
-                                onPhase(CompactionPhase.COMPACTING, "正在压缩线程上下文…")
-                            }
-                        }
-                        "item/completed" -> {
-                            val item = p.optJSONObject("item")
-                            if (item?.optString("type") == "contextCompaction") {
-                                val rawStatus = item.optString("status").lowercase()
-                                if (rawStatus in setOf("failed", "error", "cancelled", "canceled")) {
-                                    completion.complete(CompactionTransportOutcome.Failed("COMPACTION_FAILED", "压缩执行失败"))
-                                } else {
-                                    completion.complete(
-                                        CompactionTransportOutcome.Completed(
-                                            itemId = item.optString("id").takeIf { it.isNotBlank() },
-                                            summary = "手动上下文压缩已完成，等待下一次统计",
-                                        ),
-                                    )
-                                }
-                            }
-                        }
-                        "thread/compacted" -> {
-                            completion.complete(
-                                CompactionTransportOutcome.Completed(
-                                    itemId = null,
-                                    summary = p.optString("summary").takeIf { it.isNotBlank() } ?: "手动上下文压缩已完成",
-                                ),
-                            )
-                        }
-                        "turn/completed" -> {
-                            val status = p.optJSONObject("turn")?.optString("status")?.lowercase().orEmpty()
-                            if (status == "failed") {
-                                val msg = p.optJSONObject("turn")?.optJSONObject("error")?.optString("message").orEmpty()
-                                completion.complete(CompactionTransportOutcome.Failed("COMPACTION_TURN_FAILED", msg.ifBlank { "压缩失败" }))
-                            }
-                        }
-                    }
-                },
+                onNotification = { receipt.onNotification(it) },
                 onServerRequest = { req ->
                     // Compaction should never grant arbitrary tool executions.
                 },
-                onDisconnected = {
-                    if (!completion.isCompleted) {
-                        completion.complete(CompactionTransportOutcome.Unverified("COMPACTION_DISCONNECTED", "压缩连接断开，状态待核对"))
-                    }
-                },
+                onDisconnected = { receipt.onDisconnected() },
             )
             peer.start()
             try {
@@ -401,15 +363,29 @@ class CodexEngineAdapter(
                 if (resumedId != threadId || resumeResp.optString("modelProvider") != source.provider) {
                     return CompactionTransportOutcome.Rejected("THREAD_MISMATCH", "线程或提供方校验不匹配")
                 }
-                onPhase(CompactionPhase.REQUESTING, "已提交压缩请求，等待确认…")
-                peer.request(
-                    method = "thread/compact/start",
-                    params = JSONObject().put("threadId", threadId),
-                    timeoutMillis = 20_000L,
-                )
-                onPhase(CompactionPhase.COMPACTING, "请求已受理，正在压缩上下文…")
-                kotlinx.coroutines.withTimeoutOrNull(90_000L) { completion.await() }
-                    ?: CompactionTransportOutcome.Unverified("COMPACTION_TIMEOUT", "等待压缩完成超时，状态待核对")
+                onPhase(CompactionPhase.REQUESTING, "正在提交压缩请求，等待确认…")
+                receipt.submit(onAccepted = {
+                    onPhase(CompactionPhase.COMPACTING, "请求已受理，正在压缩上下文…")
+                }) {
+                    peer.request(
+                        method = "thread/compact/start",
+                        params = JSONObject().put("threadId", threadId),
+                        timeoutMillis = 20_000L,
+                    )
+                }
+            } catch (timeout: TimeoutCancellationException) {
+                currentCoroutineContext().ensureActive()
+                CompactionTransportOutcome.Unverified("COMPACTION_TIMEOUT", "压缩连接超时，状态待核对")
+            } catch (cancel: kotlinx.coroutines.CancellationException) {
+                throw cancel
+            } catch (error: CodexRpcException) {
+                CompactionTransportOutcome.Rejected("COMPACTION_REJECTED", "压缩准备请求被拒绝（${error.code}）")
+            } catch (error: Exception) {
+                if (error.message == "CODEX_MANAGED_SIGN_IN_REQUIRED") {
+                    CompactionTransportOutcome.Rejected("CODEX_AUTH_FAILED", "账号授权已失效，请重新授权")
+                } else {
+                    CompactionTransportOutcome.Unverified("COMPACTION_DISCONNECTED", "压缩连接中断，状态待核对")
+                }
             } finally {
                 runCatching { peer.close() }
             }
