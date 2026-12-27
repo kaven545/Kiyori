@@ -3,11 +3,16 @@ package io.legado.app.help.readaloud.cast
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.HighlightRule
 import io.legado.app.data.repository.configNames
+import io.legado.app.feature.reader.core.cast.CastCapsuleGeometry
+import io.legado.app.feature.reader.core.cast.CastMarkers
+import io.legado.app.feature.reader.core.cast.CastSyntaxHolder
 import io.legado.app.feature.reader.core.layout.ReaderCastOptions
 import io.legado.app.feature.reader.core.layout.ReaderCastProfile
 import io.legado.app.feature.reader.legacy.LegacyReaderStyleRangeMapper
 import io.legado.app.help.config.ReadBookConfig
+import io.legado.app.model.ReadBook
 import io.legado.app.ui.config.readConfig.ReadConfig
+import io.legado.app.utils.spToPx
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -53,16 +58,28 @@ object CastRenderOptions {
 
     suspend fun load(bookUrl: String, chapterIndex: Int): ReaderCastOptions {
         if (!ReadConfig.multiRoleCast) return ReaderCastOptions.Disabled
-        val profiles = withContext(Dispatchers.IO) {
-            appDb.bookKnowledgeDao.getCharacterProfiles(bookUrl, 500)
+        // 朗读和整书校正也调用此入口。空会话不能冒充在读书，替换同书实例仍沿用书籍地址。
+        fun activeChapter() = avatarChapter(bookUrl, ReadBook.book?.bookUrl, ReadBook.durChapterIndex)
+        val reading = activeChapter() != null
+        val (profiles, assignments) = withContext(Dispatchers.IO) {
+            val profiles = appDb.bookKnowledgeDao.getCharacterProfiles(bookUrl, 500).associate {
+                it.name to ReaderCastProfile(it.id, it.avatarUri.orEmpty())
+            }
+            profiles to appDb.chapterRoleAssignmentDao.getForChapter(bookUrl, chapterIndex)
         }
-        // 预热头像（本地小图，串行足够；失败由占位圆兜底）
-        profiles.asSequence()
-            .mapNotNull { it.avatarUri }
-            .filter { it.isNotEmpty() }
-            .distinct()
-            .take(64)
-            .forEach { CastAvatarCache.load(it) }
+        val style = CastCapsuleStyleStore.current(CastCapsuleStyleStore.ROLE)
+        if (reading && style.showAvatar && activeChapter()?.let { kotlin.math.abs(chapterIndex.toLong() - it) <= 1 } == true) {
+            val height = CastCapsuleGeometry.heightPx(ReadBookConfig.textSize.toFloat().spToPx())
+            CastAvatarCache.preload(
+                bookUrl = bookUrl,
+                chapter = chapterIndex,
+                currentChapter = ::activeChapter,
+                visible = withContext(Dispatchers.IO) { visibleAvatars(bookUrl, profiles) },
+                assigned = assignments.asSequence().mapNotNull { profiles[it.characterName]?.avatarUri },
+                profiles = profiles.values.asSequence().map { it.avatarUri },
+                displayPx = style.avatarDiameter(height),
+            )
+        }
         // 胶囊底图同理：画的时候只同步取缓存，未命中就只铺底色
         CastCapsuleStyleStore.TYPES.forEach { type ->
             CastCapsuleStyleStore.preload(CastCapsuleStyleStore.current(type))
@@ -70,12 +87,9 @@ object CastRenderOptions {
         return withContext(Dispatchers.IO) {
             ReaderCastOptions(
                 enabled = true,
-                profiles = profiles.associate {
-                    it.name to ReaderCastProfile(it.id, it.avatarUri.orEmpty())
-                },
+                profiles = profiles,
                 // 胶囊右端的变声器标记：段级看本章的分配行，全局看 cast_characters
-                chapterEffects = appDb.chapterRoleAssignmentDao
-                    .getForChapter(bookUrl, chapterIndex)
+                chapterEffects = assignments
                     .filter { it.voiceEffect.isNotBlank() }
                     .associate { it.quoteOrdinal to it.voiceEffect },
                 characterEffects = appDb.castCharacterDao.getByBook(bookUrl)
@@ -94,6 +108,41 @@ object CastRenderOptions {
                     .toMap(),
             )
         }
+    }
+
+    internal fun avatarChapter(bookUrl: String, activeBookUrl: String?, current: Int): Int? =
+        current.takeIf { activeBookUrl == bookUrl }
+
+    /** 首次排版尚无页界。沿现有标记语法从阅读位置向后取候选，避免只预热章首的 64 个角色。 */
+    internal fun avatarsFromPosition(
+        text: String,
+        position: Int,
+        profiles: Map<String, ReaderCastProfile>,
+    ): List<String> {
+        if (position !in text.indices || profiles.size <= CastBitmapPolicy.AVATAR_COUNT) return emptyList()
+        return CastSyntaxHolder.current.markerRegex.findAll(text, position)
+            .mapNotNull { profiles[it.groupValues[1].trim()]?.avatarUri }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .take(CastBitmapPolicy.AVATAR_COUNT)
+            .toList()
+    }
+
+    /** 有分页快照时优先保留在读页的角色，包括首批 64 个分配之外的标记。 */
+    private fun visibleAvatars(bookUrl: String, profiles: Map<String, ReaderCastProfile>): Sequence<String> {
+        val chapter = ReadBook.durChapterIndex
+        val input = ReadBook.readerChapterInputFor(chapter) ?: return emptySequence()
+        if (input.book.bookUrl != bookUrl) return emptySequence()
+        val text = input.source.semanticContent
+        val position = ReadBook.durChapterPos
+        val pages = ReadBook.readerPagination(chapter)
+            ?: return avatarsFromPosition(text, position, profiles).asSequence()
+        val index = pages.pageIndex(position)
+        val start = pages.pageStart(index) ?: return emptySequence()
+        val end = pages.pageStart(index + 1) ?: pages.contentEnd
+        if (start < 0 || end <= start || end > text.length) return emptySequence()
+        return CastMarkers.findMarkers(text.substring(start, end)).asSequence()
+            .mapNotNull { profiles[it.name]?.avatarUri }
     }
 
     /** 这条规则有没有绑到当前正在用的排版上（`configName` 为空 = 全局，永远生效）。 */

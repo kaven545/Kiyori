@@ -2,13 +2,22 @@ package io.legado.app.help.readaloud.cast
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
 import android.net.Uri
 import androidx.collection.LruCache
 import io.legado.app.feature.reader.core.cast.CastCapsuleStyle
 import io.legado.app.help.config.ReadStyleResolver
 import io.legado.app.utils.GSON
 import io.legado.app.embedded.appCtx
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.max
 
@@ -119,14 +128,19 @@ object CastCapsuleStyleStore {
 /**
  * 胶囊底图的位图缓存：绘制侧同步取，未命中就只画底色。
  *
- * 上限按堆算，最少 8 MB：解码最长边夹在 1024，一张 1024×2048 的图就要 8 MB；
- * 上限小于一张图的尺寸时条目一进缓存就被挤出去，每帧都是未命中（翻页首帧底图为空）。
+ * 上限按堆算，最少 8 MiB。三类样式的昼夜图共享预算，最长边不超过 1024。
+ * 逐出只释放缓存引用，设置预览及正文绘制持有的图仍可使用。
  */
 object CastCapsuleImageCache {
 
-    private val cache = LruCache<String, Bitmap>(
-        maxOf(8 * 1024 * 1024, (Runtime.getRuntime().maxMemory() / 16).toInt()),
-    )
+    private val budget = CastBitmapPolicy.backgroundBytes(Runtime.getRuntime().maxMemory())
+    private val slots = CastCapsuleStyleStore.TYPES.size * 2
+    private val side = CastBitmapPolicy.side(budget, slots, 1024f)
+    private val decoding = Mutex()
+    private val cache = object : LruCache<String, Bitmap>(budget) {
+        override fun sizeOf(key: String, value: Bitmap): Int =
+            CastBitmapPolicy.weight(value.allocationByteCount)
+    }
 
     fun cached(uri: String): Bitmap? =
         if (uri.isEmpty()) null else cache.get(uri)?.takeIf { !it.isRecycled }
@@ -134,25 +148,35 @@ object CastCapsuleImageCache {
     suspend fun load(uri: String): Bitmap? {
         if (uri.isEmpty()) return null
         cached(uri)?.let { return it }
-        return runCatching {
-            decode(uri)?.also { cache.put(uri, it) }
-        }.getOrNull()
+        return withContext(Dispatchers.IO) {
+            decoding.withLock {
+                cached(uri)?.let { return@withLock it }
+                val image = try {
+                    decode(uri) ?: return@withLock null
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    return@withLock null
+                }
+                currentCoroutineContext().ensureActive()
+                if (image.allocationByteCount.toLong() * slots > budget) return@withLock null
+                cache.put(uri, image)
+                image
+            }
+        }
     }
 
     private fun decode(uri: String): Bitmap? {
         val path = if (uri.startsWith("file://")) Uri.parse(uri).path ?: uri else uri
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(path, bounds)
-        val side = maxOf(bounds.outWidth, bounds.outHeight)
-        if (side <= 0) return null
-        val sample = (side / 1024).coerceAtLeast(1)
-        return BitmapFactory.decodeFile(
-            path,
-            BitmapFactory.Options().apply {
-                inSampleSize = sample
-                inPreferredConfig = Bitmap.Config.ARGB_8888
-            },
-        )
+        val src = decodeCastImage(side, square = false) { File(path).inputStream() } ?: return null
+        val (width, height) = CastBitmapPolicy.fit(src.width, src.height, side)
+        if (width == src.width && height == src.height && src.allocationByteCount.toLong() * slots <= budget) {
+            return src
+        }
+        // inSampleSize 只能近似目标尺寸（如 2047 边除以 1024 仍是 1）。
+        val result = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        Canvas(result).drawBitmap(src, null, Rect(0, 0, width, height), Paint(Paint.FILTER_BITMAP_FLAG))
+        return result
     }
 
     /** 等比铺满目标框后居中裁掉多余部分（底图多半不是胶囊的宽高比）。 */
