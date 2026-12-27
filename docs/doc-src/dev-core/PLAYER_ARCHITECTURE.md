@@ -206,4 +206,9 @@ mpv AAR 是显式 Gradle 输入，构建前验证 classes.jar 与完整 native �
 
 每个 JNI 入口将 LinkageError 转为 MpvRuntimeException 并显示命令失败；native 信号退出由 Binder death 与 ApplicationExitInfo 诊断。主进程和 WebView 不在播放器进程内，不自动换内核或重连。
 
+每次显式连接独立持有绑定、死亡通知、命令和事件序号。断开时主线程先移除当前连接，再注销死亡通知、
+归还该次绑定。迟到的绑定结果只释放自己的注册，旧连接的就绪和断开通知不能影响下一次连接。
+服务在首次网络采样前登记观察者。同一网络复用一次能力查询，首次采样失败会注销回调并保留原始错误。
+销毁期间不再发布就绪，网络观察只记录脱敏诊断，不改变进程网络绑定。
+
 自然完成读取 eof-reached，loop-file 保持关闭，由 PlayerSession 决定队列下一项与末项动作。END_FILE 也可能因替换/停止产生，不能直接视为自然完成。

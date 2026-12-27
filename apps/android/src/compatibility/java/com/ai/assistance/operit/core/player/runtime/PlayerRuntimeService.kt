@@ -26,6 +26,7 @@ internal class PlayerRuntimeService : Service() {
     private lateinit var runtimeThread: HandlerThread
     private lateinit var runtimeHandler: Handler
     private lateinit var thumbnailExecutor: ExecutorService
+    @Volatile private var destroying = false
 
     private var callback: IPlayerRuntimeCallback? = null
     private var callbackGeneration: Long = 0L
@@ -295,6 +296,7 @@ internal class PlayerRuntimeService : Service() {
             ) {
                 if (runtimeGeneration <= 0L || callback == null) return
                 runtimeHandler.post {
+                    if (destroying) return@post
                     this@PlayerRuntimeService.callback = callback
                     callbackGeneration = runtimeGeneration
                     lastPlaybackSnapshot = null
@@ -308,14 +310,14 @@ internal class PlayerRuntimeService : Service() {
             ) {
                 if (!isValidCommand(runtimeGeneration, commandId) || config == null) return
                 runtimeHandler.post {
-                    if (callbackGeneration != runtimeGeneration) return@post
+                    if (destroying || callbackGeneration != runtimeGeneration) return@post
                     this@PlayerRuntimeService.runtimeGeneration = runtimeGeneration
                     eventSequence = 0L
                     execute(
                         commandId = commandId,
                         operation = "初始化播放器运行时",
                         onFailure = { closeRuntimeResources() },
-                        onSuccess = {
+                        onSuccess = initializeRuntime@{
                             closeRuntimeResources()
                             emitDiagnostic(
                                 PlayerDebugLogLevel.INFO,
@@ -332,17 +334,20 @@ internal class PlayerRuntimeService : Service() {
                             interpolationFallbackReason = null
                             created.initialize(config.toPlayerSettings())
                             mediaResolver = PlayerMediaResolver(applicationContext)
-                            networkSnapshotObserver =
-                                PlayerNetworkSnapshotObserver(
-                                    context = applicationContext,
-                                    handler = runtimeHandler,
-                                ) { reason, snapshot ->
-                                    emitDiagnostic(
-                                        PlayerDebugLogLevel.INFO,
-                                        NETWORK_TAG,
-                                        "播放器网络环境 reason=$reason ${snapshot.diagnosticSummary()}",
-                                    )
-                                }.also(PlayerNetworkSnapshotObserver::start)
+                            if (destroying) return@initializeRuntime
+                            // 先交给当前代的资源清理入口，首次采样过程中销毁也能撤销注册。
+                            PlayerNetworkSnapshotObserver(
+                                context = applicationContext,
+                                handler = runtimeHandler,
+                            ) { reason, snapshot ->
+                                if (!destroying) emitDiagnostic(
+                                    PlayerDebugLogLevel.INFO,
+                                    NETWORK_TAG,
+                                    "播放器网络环境 reason=$reason ${snapshot.diagnosticSummary()}",
+                                )
+                            }.also { networkSnapshotObserver = it }
+                                .also(PlayerNetworkSnapshotObserver::start)
+                            if (destroying) return@initializeRuntime
                             PlayerRuntimeProcessState.update(
                                 applicationContext,
                                 phase = "READY",
@@ -853,6 +858,7 @@ internal class PlayerRuntimeService : Service() {
     override fun onBind(intent: Intent?): IBinder = binder
 
     override fun onDestroy() {
+        destroying = true
         if (::runtimeHandler.isInitialized) {
             runtimeHandler.post {
                 closeRuntimeResources()
@@ -995,6 +1001,7 @@ internal class PlayerRuntimeService : Service() {
     private inline fun emit(
         callbackBlock: (IPlayerRuntimeCallback, Long, Long) -> Unit,
     ) {
+        if (destroying) return
         val currentCallback = callback ?: return
         val generation = runtimeGeneration
         if (generation <= 0L || callbackGeneration != generation) return

@@ -61,7 +61,12 @@ internal fun capturePlayerNetworkSnapshot(context: Context): PlayerNetworkSnapsh
     // network. Using the active network here would hide VPN bypass or an unexpected binding.
     val effectiveNetwork = boundNetwork ?: activeNetwork
     val activeCapabilities = activeNetwork?.let(connectivityManager::getNetworkCapabilities)
-    val capabilities = effectiveNetwork?.let(connectivityManager::getNetworkCapabilities)
+    // 同网复用一次采样（包括无能力信息的结果），避免同一条诊断混入两个时刻的能力。
+    val capabilities = if (effectiveNetwork == activeNetwork) {
+        activeCapabilities
+    } else {
+        effectiveNetwork?.let(connectivityManager::getNetworkCapabilities)
+    }
     val linkProperties = effectiveNetwork?.let(connectivityManager::getLinkProperties)
     val dnsServers = linkProperties?.dnsServers.orEmpty()
     val defaultRoutes = linkProperties?.routes.orEmpty().filter { route -> route.isDefaultRoute }
@@ -180,27 +185,39 @@ internal class PlayerNetworkSnapshotObserver(
         check(!registered) { "Player network observer is already registered" }
         connectivityManager.registerDefaultNetworkCallback(callback, handler)
         registered = true
-        publishSnapshot("initial")
+        try {
+            publishSnapshot("initial")
+        } catch (error: Throwable) {
+            try {
+                stop()
+            } catch (cleanup: Throwable) {
+                error.addSuppressed(cleanup)
+            }
+            throw error
+        }
     }
 
     fun stop() {
         if (!registered) return
+        // 系统可能已向同一 Handler 投递回调，先关闭入口再撤销注册。
+        registered = false
         handler.removeCallbacks(publishRunnable)
         pendingReasons.clear()
-        connectivityManager.unregisterNetworkCallback(callback)
-        registered = false
         lastSnapshot = null
+        connectivityManager.unregisterNetworkCallback(callback)
     }
 
     private fun scheduleSnapshot(reason: String) {
+        if (!registered) return
         pendingReasons += reason
         handler.removeCallbacks(publishRunnable)
         handler.postDelayed(publishRunnable, PLAYER_NETWORK_SNAPSHOT_COALESCE_MILLIS)
     }
 
     private fun publishSnapshot(reason: String) {
+        if (!registered) return
         val snapshot = capturePlayerNetworkSnapshot(appContext)
-        if (!shouldPublishPlayerNetworkSnapshot(lastSnapshot, snapshot)) return
+        if (!registered || !shouldPublishPlayerNetworkSnapshot(lastSnapshot, snapshot)) return
         lastSnapshot = snapshot
         onSnapshotChanged(reason, snapshot)
     }

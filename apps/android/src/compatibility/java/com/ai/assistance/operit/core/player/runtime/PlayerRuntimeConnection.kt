@@ -97,22 +97,24 @@ internal class PlayerRuntimeConnection(
 ) {
     private val appContext = context.applicationContext
     private val mainHandler = Handler(Looper.getMainLooper())
-    private var remote: IPlayerRuntime? = null
-    private var serviceBinder: IBinder? = null
-    private var isBound = false
-    private var disconnectExpected = false
-    private var runtimeGeneration: Long = 0L
-    private var pendingConfig: PlayerRuntimeConfig? = null
-    private var nextCommandId: Long = 0L
-    private var eventCursor: PlayerRuntimeEventCursor? = null
-    private val pendingCommands = LinkedHashMap<Long, PlayerRuntimeCommandType>()
-    private val deathRecipient =
-        IBinder.DeathRecipient {
-            mainHandler.post { handleDisconnected() }
+    private var current: Attempt? = null
+
+    // 系统断开、Binder 死亡与业务回调可能乱序到达。所有回调只认本次绑定的对象身份。
+    private inner class Attempt(
+        val generation: Long,
+        private val config: PlayerRuntimeConfig,
+    ) : ServiceConnection {
+        var registered = false
+        var remote: IPlayerRuntime? = null
+        private var binder: IBinder? = null
+        private var nextCommandId = 0L
+        private var eventCursor = PlayerRuntimeEventCursor(generation)
+        private val pendingCommands = LinkedHashMap<Long, PlayerRuntimeCommandType>()
+        private val deathRecipient = IBinder.DeathRecipient {
+            mainHandler.post { finish(this@Attempt) }
         }
 
-    private val callback =
-        object : IPlayerRuntimeCallback.Stub() {
+        private val callback = object : IPlayerRuntimeCallback.Stub() {
             override fun onRuntimeReady(
                 runtimeGeneration: Long,
                 eventSequence: Long,
@@ -316,86 +318,115 @@ internal class PlayerRuntimeConnection(
             }
         }
 
-    private val serviceConnection =
-        object : ServiceConnection {
-            override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
-                if (!isBound || runtimeGeneration <= 0L) return
-                if (service == null) {
-                    notifyConnectionError("播放器运行时返回空 Binder")
-                    return
-                }
-                serviceBinder = service
-                try {
-                    service.linkToDeath(deathRecipient, 0)
-                } catch (error: Exception) {
-                    Log.e(TAG, "Unable to register player runtime death recipient", error)
-                    handleDisconnected()
-                    return
-                }
-                remote = IPlayerRuntime.Stub.asInterface(service)
-                beginInitialization()
-            }
-
-            override fun onServiceDisconnected(name: ComponentName?) {
-                handleDisconnected()
-            }
-
-            override fun onBindingDied(name: ComponentName?) {
-                handleDisconnected()
-            }
-
-            override fun onNullBinding(name: ComponentName?) {
-                notifyConnectionError("播放器运行时不支持绑定")
-                disconnect()
+        private fun postEvent(runtimeGeneration: Long, eventSequence: Long, block: () -> Unit) {
+            mainHandler.post {
+                if (current !== this@Attempt) return@post
+                val acceptance = acceptPlayerRuntimeEvent(eventCursor, runtimeGeneration, eventSequence)
+                if (!acceptance.accepted) return@post
+                eventCursor = acceptance.cursor
+                block()
             }
         }
+
+        fun registerCommand(type: PlayerRuntimeCommandType): Long {
+            val id = ++nextCommandId
+            pendingCommands[id] = type
+            return id
+        }
+
+        private fun takeCommand(commandId: Long, expectedType: PlayerRuntimeCommandType): PlayerRuntimeCommandType? {
+            if (pendingCommands[commandId] != expectedType) return null
+            return pendingCommands.remove(commandId)
+        }
+
+        override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+            if (current !== this) return
+            if (!registered) {
+                // 允许同步回调，但 bindService 尚未返回前不能启动远端。
+                mainHandler.post { onServiceConnected(name, service) }
+                return
+            }
+            if (service == null) return finish(this, error = "播放器运行时返回空 Binder")
+            if (binder === service) return
+            if (binder != null) return finish(this)
+            try {
+                service.linkToDeath(deathRecipient, 0)
+                binder = service
+                if (current !== this) return release()
+                val runtime = IPlayerRuntime.Stub.asInterface(service)
+                // 本地 Binder 的 queryLocalInterface 可能同步触发断开或换代。
+                if (current !== this) return
+                remote = runtime
+                val commandId = registerCommand(PlayerRuntimeCommandType.INITIALIZE)
+                runtime.registerCallback(generation, callback)
+                if (current === this) runtime.initialize(generation, commandId, config)
+            } catch (error: Exception) {
+                Log.e(TAG, "Unable to initialize player runtime", error)
+                finish(this, error = "无法初始化播放器运行时：${error.message ?: error.javaClass.simpleName}")
+            }
+        }
+
+        override fun onServiceDisconnected(name: ComponentName?) = finish(this)
+
+        override fun onBindingDied(name: ComponentName?) = finish(this)
+
+        override fun onNullBinding(name: ComponentName?) = finish(this, error = "播放器运行时不支持绑定")
+
+        fun release() {
+            remote = null
+            pendingCommands.clear()
+            val linked = binder
+            binder = null
+            if (linked != null) {
+                runCatching { linked.unlinkToDeath(deathRecipient, 0) }
+                    .onFailure { Log.d(TAG, "Player runtime death recipient was already unlinked", it) }
+            }
+            if (!registered) return
+            registered = false
+            runCatching { appContext.unbindService(this) }
+                .onFailure { Log.e(TAG, "Unable to unbind player runtime", it) }
+        }
+    }
 
     fun connect(runtimeGeneration: Long, config: PlayerRuntimeConfig) {
         requireMainThread()
         require(runtimeGeneration > 0L) { "Player runtime generation must be positive" }
-        check(!isBound) { "Player runtime is already bound" }
-        this.runtimeGeneration = runtimeGeneration
-        pendingConfig = config
-        nextCommandId = 0L
-        pendingCommands.clear()
-        eventCursor = PlayerRuntimeEventCursor(runtimeGeneration)
-        disconnectExpected = false
-        val bound =
-            runCatching {
-                appContext.bindService(
-                    Intent(appContext, PlayerRuntimeService::class.java),
-                    serviceConnection,
-                    Context.BIND_AUTO_CREATE,
-                )
-            }.onFailure { error ->
-                Log.e(TAG, "Unable to bind player runtime", error)
-            }.getOrDefault(false)
-        isBound = bound
-        if (!bound) {
-            notifyConnectionError("无法绑定播放器运行时")
+        check(current == null) { "Player runtime is already bound" }
+        val attempt = Attempt(runtimeGeneration, config)
+        current = attempt
+        val bound = try {
+            appContext.bindService(
+                Intent(appContext, PlayerRuntimeService::class.java),
+                attempt,
+                Context.BIND_AUTO_CREATE,
+            )
+        } catch (error: Exception) {
+            Log.e(TAG, "Unable to bind player runtime", error)
+            // 权限拒绝也可能已在 Context 登记连接，沿用失败返回的归还路径。
+            if (error !is SecurityException) return finish(attempt, error = "无法绑定播放器运行时")
+            false
         }
+        // bindService 即使返回 false 也要求释放连接。重入断开时只归还迟到的本次注册。
+        attempt.registered = true
+        if (current !== attempt) return attempt.release()
+        if (!bound) finish(attempt, error = "无法绑定播放器运行时")
     }
 
     fun disconnect() {
         requireMainThread()
-        disconnectExpected = true
-        serviceBinder?.let { binder ->
-            runCatching { binder.unlinkToDeath(deathRecipient, 0) }
-                .onFailure { error ->
-                    Log.d(TAG, "Player runtime death recipient was already unlinked", error)
-                }
+        current?.let { finish(it, expected = true) }
+    }
+
+    private fun finish(attempt: Attempt, expected: Boolean = false, error: String? = null) {
+        requireMainThread()
+        if (current !== attempt) return
+        current = null
+        attempt.release()
+        if (error != null) {
+            listener.onRuntimeConnectionError(attempt.generation, error)
+        } else if (!expected) {
+            listener.onRuntimeDisconnected(attempt.generation, false)
         }
-        if (isBound) {
-            runCatching { appContext.unbindService(serviceConnection) }
-                .onFailure { error -> Log.e(TAG, "Unable to unbind player runtime", error) }
-        }
-        isBound = false
-        remote = null
-        serviceBinder = null
-        pendingConfig = null
-        pendingCommands.clear()
-        eventCursor = null
-        runtimeGeneration = 0L
     }
 
     fun load(request: PlayerRuntimeLoadRequest): Long? =
@@ -577,103 +608,23 @@ internal class PlayerRuntimeConnection(
             activeRemote.close(generation, commandId)
         }
 
-    private fun beginInitialization() {
-        val activeRemote = remote ?: return
-        val config = pendingConfig ?: return
-        val generation = runtimeGeneration
-        val commandId = nextCommandId()
-        pendingCommands[commandId] = PlayerRuntimeCommandType.INITIALIZE
-        try {
-            activeRemote.registerCallback(generation, callback)
-            activeRemote.initialize(generation, commandId, config)
-        } catch (error: Exception) {
-            pendingCommands.remove(commandId)
-            Log.e(TAG, "Unable to initialize player runtime", error)
-            notifyConnectionError(
-                "无法初始化播放器运行时：${error.message ?: error.javaClass.simpleName}",
-            )
-        }
-    }
-
     private inline fun sendCommand(
         commandType: PlayerRuntimeCommandType,
         dispatch: (IPlayerRuntime, Long, Long) -> Unit,
     ): Long? {
         requireMainThread()
-        val activeRemote = remote ?: return null
-        val generation = runtimeGeneration.takeIf { it > 0L } ?: return null
-        val commandId = nextCommandId()
-        pendingCommands[commandId] = commandType
+        val attempt = current ?: return null
+        val activeRemote = attempt.remote ?: return null
+        val commandId = attempt.registerCommand(commandType)
         return try {
-            dispatch(activeRemote, generation, commandId)
-            commandId
+            dispatch(activeRemote, attempt.generation, commandId)
+            // 发送期间连接已被替换时，调用方不能再记录旧代命令。
+            commandId.takeIf { current === attempt && attempt.remote === activeRemote }
         } catch (error: Exception) {
-            pendingCommands.remove(commandId)
             Log.e(TAG, "Unable to send player runtime command $commandType", error)
-            listener.onRuntimeConnectionError(
-                generation,
-                "播放器运行时命令发送失败：${error.message ?: error.javaClass.simpleName}",
-            )
+            finish(attempt, error = "播放器运行时命令发送失败：${error.message ?: error.javaClass.simpleName}")
             null
         }
-    }
-
-    private fun postEvent(
-        runtimeGeneration: Long,
-        eventSequence: Long,
-        block: () -> Unit,
-    ) {
-        mainHandler.post {
-            val currentCursor = eventCursor ?: return@post
-            val acceptance =
-                acceptPlayerRuntimeEvent(
-                    currentCursor,
-                    runtimeGeneration,
-                    eventSequence,
-                )
-            if (!acceptance.accepted) return@post
-            eventCursor = acceptance.cursor
-            block()
-        }
-    }
-
-    private fun takeCommand(
-        commandId: Long,
-        expectedType: PlayerRuntimeCommandType,
-    ): PlayerRuntimeCommandType? {
-        val commandType = pendingCommands[commandId]
-        if (commandType != expectedType) return null
-        pendingCommands.remove(commandId)
-        return commandType
-    }
-
-    private fun handleDisconnected() {
-        val generation = runtimeGeneration
-        val expected = disconnectExpected
-        serviceBinder?.let { binder ->
-            runCatching { binder.unlinkToDeath(deathRecipient, 0) }
-        }
-        runtimeGeneration = 0L
-        isBound = false
-        remote = null
-        serviceBinder = null
-        pendingCommands.clear()
-        eventCursor = null
-        if (generation > 0L) {
-            listener.onRuntimeDisconnected(generation, expected)
-        }
-    }
-
-    private fun notifyConnectionError(message: String) {
-        val generation = runtimeGeneration
-        if (generation > 0L) {
-            listener.onRuntimeConnectionError(generation, message)
-        }
-    }
-
-    private fun nextCommandId(): Long {
-        nextCommandId += 1L
-        return nextCommandId
     }
 
     private fun requireMainThread() {
