@@ -96,53 +96,76 @@ class MNNModule private constructor(
      * 变量（张量）包装类
      */
     class Variable internal constructor(private var varPtr: Long) {
+        private var forwardUses = 0
+        private var closing = false
         
         /**
          * 设置浮点数据
          */
+        @Synchronized
         fun setFloatData(data: FloatArray): Boolean {
             checkValid()
+            if (forwardUses != 0) return false
             return MNNModuleNative.nativeSetVarFloatData(varPtr, data)
         }
         
         /**
          * 设置整型数据
          */
+        @Synchronized
         fun setIntData(data: IntArray): Boolean {
             checkValid()
+            if (forwardUses != 0) return false
             return MNNModuleNative.nativeSetVarIntData(varPtr, data)
         }
         
         /**
          * 获取浮点数据
          */
+        @Synchronized
         fun getFloatData(): FloatArray? {
             checkValid()
+            if (forwardUses != 0) return null
             return MNNModuleNative.nativeGetVarFloatData(varPtr)
         }
         
         /**
          * 获取形状
          */
+        @Synchronized
         fun getShape(): IntArray? {
             checkValid()
+            if (forwardUses != 0) return null
             return MNNModuleNative.nativeGetVarShape(varPtr)
         }
         
         /**
          * 释放变量
          */
+        @Synchronized
         fun release() {
-            if (varPtr != 0L) {
+            closing = true
+            if (varPtr != 0L && forwardUses == 0) {
                 MNNModuleNative.nativeReleaseVar(varPtr)
                 varPtr = 0L
             }
         }
         
-        internal fun getPtr(): Long = varPtr
+        @Synchronized
+        internal fun retainInput(): Long {
+            checkValid()
+            forwardUses++
+            return varPtr
+        }
+
+        @Synchronized
+        internal fun releaseInput() {
+            forwardUses--
+            if (closing && forwardUses == 0) release()
+        }
         
         private fun checkValid() {
-            if (varPtr == 0L) {
+            if (varPtr == 0L || closing) {
                 throw RuntimeException("Variable has been released")
             }
         }
@@ -159,6 +182,7 @@ class MNNModule private constructor(
      * @param dataType 数据类型（默认 FLOAT32）
      * @return Variable 实例，失败返回 null
      */
+    @Synchronized
     fun createInputVariable(
         shape: IntArray,
         dataFormat: Int = DataFormat.NCHW,
@@ -180,19 +204,28 @@ class MNNModule private constructor(
      * @param inputs 输入变量列表
      * @return 输出变量列表，失败返回 null
      */
+    @Synchronized
     fun forward(inputs: List<Variable>): List<Variable>? {
         checkValid()
         
-        if (inputs.size != inputNames.size) {
-            Log.e(TAG, "Input count mismatch: expected ${inputNames.size}, got ${inputs.size}")
+        val variables = inputs.toList()
+        if (variables.size != inputNames.size) {
+            Log.e(TAG, "Input count mismatch: expected ${inputNames.size}, got ${variables.size}")
             return null
         }
         
-        // 获取输入指针数组
-        val inputPtrs = LongArray(inputs.size) { inputs[it].getPtr() }
-        
-        // 执行推理
-        val outputPtrs = MNNModuleNative.nativeForward(modulePtr, inputPtrs)
+        // Keep the exact inputs alive until nativeForward has finished using them.
+        val inputPtrs = LongArray(variables.size)
+        var retained = 0
+        val outputPtrs = try {
+            for (i in variables.indices) {
+                inputPtrs[i] = variables[i].retainInput()
+                retained++
+            }
+            MNNModuleNative.nativeForward(modulePtr, inputPtrs)
+        } finally {
+            for (i in 0 until retained) variables[i].releaseInput()
+        }
         if (outputPtrs == null) {
             Log.e(TAG, "Forward inference failed")
             return null
@@ -215,6 +248,7 @@ class MNNModule private constructor(
     /**
      * 释放模块
      */
+    @Synchronized
     fun release() {
         if (modulePtr != 0L) {
             MNNModuleNative.nativeReleaseModule(modulePtr)

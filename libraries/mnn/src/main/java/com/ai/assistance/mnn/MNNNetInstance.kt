@@ -84,144 +84,189 @@ class MNNNetInstance private constructor(private var netInstance: Long) {
      * Session 会话
      */
     inner class Session internal constructor(private var sessionInstance: Long) {
+        private var reshapePending = false
+
+        private inline fun <T> withSession(block: () -> T): T = synchronized(this@MNNNetInstance) {
+            checkValid()
+            check(sessionInstance != 0L) { "Session has been released" }
+            block()
+        }
+
+        private fun checkReady() {
+            check(!reshapePending) { "Call Session.reshape() before accessing tensor data" }
+        }
 
         /**
          * Tensor 张量
          */
-        inner class Tensor internal constructor(private val tensorInstance: Long) {
+        inner class Tensor internal constructor(
+            private val tensorInstance: Long,
+            private val isInput: Boolean
+        ) {
+            internal constructor(tensorInstance: Long) : this(tensorInstance, false)
+
             private var data: FloatArray? = null
             private var intData: IntArray? = null
             private var uint8Data: ByteArray? = null
 
-            internal fun instance(): Long = tensorInstance
+            private fun checkTensor() {
+                check(tensorInstance != 0L) { "Tensor is unavailable" }
+            }
+
+            private fun <T> withInstance(block: (Long) -> T): T = withSession {
+                checkTensor()
+                checkReady()
+                block(tensorInstance)
+            }
+
+            internal fun convertImage(block: (Long) -> Boolean): Boolean =
+                isInput && withInstance(block)
+
+            private fun invalidate() {
+                data = null
+                intData = null
+                uint8Data = null
+            }
 
             /**
              * 重塑张量形状
              */
-            fun reshape(dims: IntArray) {
+            fun reshape(dims: IntArray) = withSession {
+                checkTensor()
+                check(isInput) { "Only session inputs can be reshaped" }
+                // resizeTensor changes metadata before resizeSession replaces the backing storage.
+                reshapePending = true
+                invalidate()
                 MNNNetNative.nativeReshapeTensor(netInstance, tensorInstance, dims)
-                data = null
             }
 
             /**
              * 设置整型输入数据
              */
-            fun setInputIntData(data: IntArray) {
-                MNNNetNative.nativeSetInputIntData(netInstance, tensorInstance, data)
-                this.data = null
+            fun setInputIntData(data: IntArray) = withInstance {
+                check(isInput) { "Only session inputs can be written" }
+                MNNNetNative.nativeSetInputIntData(netInstance, it, data)
+                invalidate()
             }
 
             /**
              * 设置浮点输入数据
              */
-            fun setInputFloatData(data: FloatArray) {
-                MNNNetNative.nativeSetInputFloatData(netInstance, tensorInstance, data)
-                this.data = null
+            fun setInputFloatData(data: FloatArray) = withInstance {
+                check(isInput) { "Only session inputs can be written" }
+                MNNNetNative.nativeSetInputFloatData(netInstance, it, data)
+                invalidate()
             }
 
             /**
              * 获取张量维度
              */
-            fun getDimensions(): IntArray {
-                return MNNNetNative.nativeTensorGetDimensions(tensorInstance)
+            fun getDimensions(): IntArray = withSession {
+                checkTensor()
+                MNNNetNative.nativeTensorGetDimensions(tensorInstance)
             }
 
             /**
              * 获取浮点数据
              */
-            fun getFloatData(): FloatArray {
-                getData()
-                return data!!
+            fun getFloatData(): FloatArray = withInstance {
+                val size = MNNNetNative.nativeTensorGetData(it, null)
+                check(size > 0) { "Invalid float tensor" }
+                val result = data?.takeIf { array -> array.size == size } ?: FloatArray(size)
+                check(MNNNetNative.nativeTensorGetData(it, result) == 1) { "Float tensor copy failed" }
+                data = result
+                result
             }
 
             /**
              * 获取整型数据
              */
-            fun getIntData(): IntArray {
-                if (intData == null) {
-                    val size = MNNNetNative.nativeTensorGetIntData(tensorInstance, null)
-                    intData = IntArray(size)
-                }
-                MNNNetNative.nativeTensorGetIntData(tensorInstance, intData)
-                return intData!!
+            fun getIntData(): IntArray = withInstance {
+                val size = MNNNetNative.nativeTensorGetIntData(it, null)
+                check(size > 0) { "Invalid int tensor" }
+                val result = intData?.takeIf { array -> array.size == size } ?: IntArray(size)
+                check(MNNNetNative.nativeTensorGetIntData(it, result) == 1) { "Int tensor copy failed" }
+                intData = result
+                result
             }
 
             /**
              * 获取数据
              */
             fun getData() {
-                if (data == null) {
-                    val size = MNNNetNative.nativeTensorGetData(tensorInstance, null)
-                    data = FloatArray(size)
-                }
-                MNNNetNative.nativeTensorGetData(tensorInstance, data)
+                getFloatData()
             }
 
             /**
              * 获取 UINT8 数据
              */
-            fun getUINT8Data(): ByteArray {
-                if (uint8Data == null) {
-                    val size = MNNNetNative.nativeTensorGetUINT8Data(tensorInstance, null)
-                    uint8Data = ByteArray(size)
-                }
-                MNNNetNative.nativeTensorGetUINT8Data(tensorInstance, uint8Data)
-                return uint8Data!!
+            fun getUINT8Data(): ByteArray = withInstance {
+                val size = MNNNetNative.nativeTensorGetUINT8Data(it, null)
+                check(size > 0) { "Invalid UINT8 tensor" }
+                val result = uint8Data?.takeIf { array -> array.size == size } ?: ByteArray(size)
+                check(MNNNetNative.nativeTensorGetUINT8Data(it, result) == 1) { "UINT8 tensor copy failed" }
+                uint8Data = result
+                result
             }
         }
 
         /**
          * 在所有输入张量 reshape 后调用此方法
          */
-        fun reshape() {
-            MNNNetNative.nativeReshapeSession(netInstance, sessionInstance)
+        fun reshape() = withSession {
+            reshapePending = true
+            check(MNNNetNative.nativeReshapeSession(netInstance, sessionInstance) == 0) { "Session resize failed" }
+            reshapePending = false
         }
 
         /**
          * 运行推理
          */
-        fun run() {
-            MNNNetNative.nativeRunSession(netInstance, sessionInstance)
+        fun run() = withSession {
+            checkReady()
+            check(MNNNetNative.nativeRunSession(netInstance, sessionInstance) == 0) { "Session run failed" }
         }
 
         /**
          * 使用回调运行推理
          */
-        fun runWithCallback(names: Array<String>): Array<Tensor> {
+        fun runWithCallback(names: Array<String>): Array<Tensor> = withSession {
+            checkReady()
             val tensorPtr = LongArray(names.size)
-            MNNNetNative.nativeRunSessionWithCallback(netInstance, sessionInstance, names, tensorPtr)
-            return Array(names.size) { i -> Tensor(tensorPtr[i]) }
+            check(MNNNetNative.nativeRunSessionWithCallback(netInstance, sessionInstance, names, tensorPtr) == 0) {
+                "Session callback failed"
+            }
+            Array(names.size) { i -> Tensor(tensorPtr[i]) }
         }
 
         /**
          * 获取输入张量
          */
-        fun getInput(name: String?): Tensor? {
+        fun getInput(name: String?): Tensor? = withSession {
             val tensorPtr = MNNNetNative.nativeGetSessionInput(netInstance, sessionInstance, name)
             if (tensorPtr == 0L) {
                 Log.e(TAG, "Can't find session input: $name")
-                return null
+                return@withSession null
             }
-            return Tensor(tensorPtr)
+            Tensor(tensorPtr, isInput = true)
         }
 
         /**
          * 获取输出张量
          */
-        fun getOutput(name: String?): Tensor? {
+        fun getOutput(name: String?): Tensor? = withSession {
             val tensorPtr = MNNNetNative.nativeGetSessionOutput(netInstance, sessionInstance, name)
             if (tensorPtr == 0L) {
                 Log.e(TAG, "Can't find session output: $name")
-                return null
+                return@withSession null
             }
-            return Tensor(tensorPtr)
+            Tensor(tensorPtr)
         }
 
         /**
          * 从网络实例中释放会话，如果调用了 net.release() 则不需要调用此方法
          */
-        fun release() {
-            checkValid()
+        fun release() = withSession {
             MNNNetNative.nativeReleaseSession(netInstance, sessionInstance)
             sessionInstance = 0
         }
@@ -230,6 +275,7 @@ class MNNNetInstance private constructor(private var netInstance: Long) {
     /**
      * 创建会话
      */
+    @Synchronized
     fun createSession(config: Config? = null): Session? {
         checkValid()
 
@@ -258,6 +304,7 @@ class MNNNetInstance private constructor(private var netInstance: Long) {
     /**
      * 释放网络实例
      */
+    @Synchronized
     fun release() {
         checkValid()
         MNNNetNative.nativeReleaseNet(netInstance)

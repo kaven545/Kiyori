@@ -114,11 +114,13 @@ object MNNImageProcess {
         val value = FloatArray(9)
         actualMatrix.getValues(value)
 
-        return MNNNetNative.nativeConvertBufferToTensor(
-            buffer, width, height, tensor.instance(),
-            config.source.type, config.dest.type, config.filter.type, config.wrap.type,
-            value, config.mean, config.normal
-        )
+        return tensor.convertImage { pointer ->
+            MNNNetNative.nativeConvertBufferToTensor(
+                buffer, width, height, pointer,
+                config.source.type, config.dest.type, config.filter.type, config.wrap.type,
+                value, config.mean, config.normal
+            )
+        }
     }
 
     /**
@@ -140,11 +142,13 @@ object MNNImageProcess {
         val value = FloatArray(9)
         actualMatrix.getValues(value)
 
-        return MNNNetNative.nativeConvertBitmapToTensor(
-            sourceBitmap, tensor.instance(),
-            config.dest.type, config.filter.type, config.wrap.type,
-            value, config.mean, config.normal
-        )
+        return tensor.convertImage { pointer ->
+            MNNNetNative.nativeConvertBitmapToTensor(
+                sourceBitmap, pointer,
+                config.dest.type, config.filter.type, config.wrap.type,
+                value, config.mean, config.normal
+            )
+        }
     }
 }
 

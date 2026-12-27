@@ -11,6 +11,7 @@
 #include <MNN/expr/Module.hpp>
 #include <MNN/expr/Executor.hpp>
 #include <MNN/expr/ExprCreator.hpp>
+#include <climits>
 #include <memory>
 #include <vector>
 
@@ -189,6 +190,58 @@ Java_com_ai_assistance_mnn_MNNModuleNative_nativeForward(
     }
 }
 
+namespace {
+// MNN stores at most eight dimensions. NC4HW4 maps include padded channels.
+int checkedElements(const std::vector<int>& shape, int order, int bytes) {
+    if (shape.size() > 8 || (order != NCHW && order != NHWC && order != NC4HW4) ||
+        (order == NC4HW4 && shape.size() < 2) || bytes <= 0) return 0;
+
+    int count = 1;
+    for (size_t i = 0; i < shape.size(); ++i) {
+        int extent = shape[i];
+        if (extent <= 0) return 0;
+        if (i == 1 && order == NC4HW4) {
+            if (extent > INT_MAX - 3) return 0;
+            extent = (extent + 3) & ~3;
+        }
+        if (count > INT_MAX / bytes / extent) return 0;
+        count *= extent;
+    }
+    return count;
+}
+
+template <typename T>
+int mappedElements(VARP* var) {
+    const auto info = var && var->get() ? (*var)->getInfo() : nullptr;
+    const auto expected = halide_type_of<T>();
+    if (!info || info->type.code != expected.code || info->type.bits != expected.bits ||
+        info->type.lanes != 1) return 0;
+    const int count = checkedElements(info->dim, info->order, sizeof(T));
+    return info->size == count ? count : 0;
+}
+
+template <typename T, typename Array, typename ReadRegion>
+jboolean writeVariable(JNIEnv* env, jlong handle, Array data, ReadRegion read) {
+    try {
+        auto* var = reinterpret_cast<VARP*>(handle);
+        const int count = mappedElements<T>(var);
+        if (!data || count == 0 || env->GetArrayLength(data) != count || env->ExceptionCheck()) {
+            return JNI_FALSE;
+        }
+        // A failed Java copy must not invalidate the previous mapping.
+        std::vector<T> input(count);
+        (env->*read)(data, 0, count, input.data());
+        if (env->ExceptionCheck()) return JNI_FALSE;
+        auto* output = (*var)->writeMap<T>();
+        if (!output) return JNI_FALSE;
+        memcpy(output, input.data(), input.size() * sizeof(T));
+        return JNI_TRUE;
+    } catch (...) {
+        return JNI_FALSE;
+    }
+}
+} // namespace
+
 // 创建输入VARP
 extern "C" JNIEXPORT jlong JNICALL
 Java_com_ai_assistance_mnn_MNNModuleNative_nativeCreateInputVar(
@@ -198,13 +251,17 @@ Java_com_ai_assistance_mnn_MNNModuleNative_nativeCreateInputVar(
     jint dataType) {
     
     try {
-        // 获取shape
-        jsize shapeSize = env->GetArrayLength(jshape);
-        jint* shapeData = env->GetIntArrayElements(jshape, nullptr);
-        
-        std::vector<int> shape(shapeData, shapeData + shapeSize);
-        env->ReleaseIntArrayElements(jshape, shapeData, JNI_ABORT);
-        
+        if (!jshape || (dataType != 544 && dataType != 32 && dataType != 264 && dataType != 8)) {
+            return 0; // MNNModule.DataType: FLOAT32, INT32, UINT8, INT8.
+        }
+        const jsize rank = env->GetArrayLength(jshape);
+        if (env->ExceptionCheck() || rank > 8) return 0;
+        std::vector<int> shape(rank);
+        if (rank) env->GetIntArrayRegion(jshape, 0, rank, shape.data());
+        if (env->ExceptionCheck() || !checkedElements(shape, dataFormat, (dataType & 0xff) / 8)) {
+            return 0;
+        }
+
         // 创建halide_type_t
         halide_type_t dtype;
         dtype.code = (halide_type_code_t)(dataType >> 8);
@@ -213,9 +270,8 @@ Java_com_ai_assistance_mnn_MNNModuleNative_nativeCreateInputVar(
         
         // 创建VARP
         VARP var = _Input(shape, (Dimensionformat)dataFormat, dtype);
-        VARP* varPtr = new VARP(var);
-        
-        return reinterpret_cast<jlong>(varPtr);
+        if (!var.get() || !var->getInfo()) return 0;
+        return reinterpret_cast<jlong>(new VARP(var));
         
     } catch (const std::exception& e) {
         LOGE("Exception in nativeCreateInputVar: %s", e.what());
@@ -229,30 +285,7 @@ Java_com_ai_assistance_mnn_MNNModuleNative_nativeSetVarFloatData(
     JNIEnv* env, jclass clazz,
     jlong varPtr,
     jfloatArray jdata) {
-    
-    if (varPtr == 0) {
-        return JNI_FALSE;
-    }
-    
-    try {
-        VARP* var = reinterpret_cast<VARP*>(varPtr);
-        
-        jsize dataSize = env->GetArrayLength(jdata);
-        jfloat* data = env->GetFloatArrayElements(jdata, nullptr);
-        
-        // 写入数据
-        auto ptr = (*var)->writeMap<float>();
-        if (ptr) {
-            memcpy(ptr, data, dataSize * sizeof(float));
-        }
-        
-        env->ReleaseFloatArrayElements(jdata, data, JNI_ABORT);
-        return JNI_TRUE;
-        
-    } catch (const std::exception& e) {
-        LOGE("Exception in nativeSetVarFloatData: %s", e.what());
-        return JNI_FALSE;
-    }
+    return writeVariable<float>(env, varPtr, jdata, &JNIEnv::GetFloatArrayRegion);
 }
 
 // 设置VARP数据（int）
@@ -261,30 +294,7 @@ Java_com_ai_assistance_mnn_MNNModuleNative_nativeSetVarIntData(
     JNIEnv* env, jclass clazz,
     jlong varPtr,
     jintArray jdata) {
-    
-    if (varPtr == 0) {
-        return JNI_FALSE;
-    }
-    
-    try {
-        VARP* var = reinterpret_cast<VARP*>(varPtr);
-        
-        jsize dataSize = env->GetArrayLength(jdata);
-        jint* data = env->GetIntArrayElements(jdata, nullptr);
-        
-        // 写入数据
-        auto ptr = (*var)->writeMap<int>();
-        if (ptr) {
-            memcpy(ptr, data, dataSize * sizeof(int));
-        }
-        
-        env->ReleaseIntArrayElements(jdata, data, JNI_ABORT);
-        return JNI_TRUE;
-        
-    } catch (const std::exception& e) {
-        LOGE("Exception in nativeSetVarIntData: %s", e.what());
-        return JNI_FALSE;
-    }
+    return writeVariable<int>(env, varPtr, jdata, &JNIEnv::GetIntArrayRegion);
 }
 
 // 获取VARP数据（float）
@@ -298,14 +308,8 @@ Java_com_ai_assistance_mnn_MNNModuleNative_nativeGetVarFloatData(
     
     try {
         VARP* var = reinterpret_cast<VARP*>(varPtr);
-        auto info = (*var)->getInfo();
-        
-        if (!info) {
-            LOGE("Failed to get var info");
-            return nullptr;
-        }
-        
-        int size = info->size;
+        const int size = mappedElements<float>(var);
+        if (size == 0) return nullptr;
         auto ptr = (*var)->readMap<float>();
         
         if (!ptr) {
@@ -318,7 +322,7 @@ Java_com_ai_assistance_mnn_MNNModuleNative_nativeGetVarFloatData(
             env->SetFloatArrayRegion(jdata, 0, size, ptr);
         }
         
-        return jdata;
+        return env->ExceptionCheck() ? nullptr : jdata;
         
     } catch (const std::exception& e) {
         LOGE("Exception in nativeGetVarFloatData: %s", e.what());
@@ -337,18 +341,16 @@ Java_com_ai_assistance_mnn_MNNModuleNative_nativeGetVarShape(
     
     try {
         VARP* var = reinterpret_cast<VARP*>(varPtr);
-        auto info = (*var)->getInfo();
-        
-        if (!info) {
+        const auto info = var->get() ? (*var)->getInfo() : nullptr;
+        if (!info || info->dim.size() > 8) {
             return nullptr;
         }
         
         jintArray jshape = env->NewIntArray(info->dim.size());
-        if (jshape) {
+        if (jshape && !info->dim.empty()) {
             env->SetIntArrayRegion(jshape, 0, info->dim.size(), info->dim.data());
         }
-        
-        return jshape;
+        return env->ExceptionCheck() ? nullptr : jshape;
         
     } catch (const std::exception& e) {
         LOGE("Exception in nativeGetVarShape: %s", e.what());
