@@ -4,6 +4,17 @@ status: verification_pending
 
 # 全页面运行性能优化
 
+## 2026-12-27 普通本地文件的补丁原文校验
+
+- 接续 R2 文件写入。W132 提供严格读取和暂存前后复核，W012 在普通本地补丁路径接入。
+  G694 / F91-01、G699 / F91-06 的边界见[平台存储契约](../../doc-src/contracts/platform_storage.md#路径与备份)。
+  保留文件管理器大小限制、展示读取、显式写入和其他后端原有路径。
+- V91-01、V91-06、V91-10 与 W003 联验保持 `verification_pending`。本轮只做静态审阅，
+  未运行测试、构建或文档检查。主机待运行 `TextOriginGuardTest`、`LocalStagedTextWriteTest`、
+  `LocalTextDocumentTest`、`LocalConfirmedReplaceTest`、`ApplyFileOverwriteTest` 和
+  `FileToolResponsePolicyTest`，核对坏编码、特殊格式、同长外改、取消与正常提交。
+- 如发现误写，先停用受影响的条件写入，再撤回本轮接线。保留现场文件，不从过期原文自动恢复。
+
 ## 2026-12-21 工具密集型长回答与审计导出
 
 起点 `57c0c2c24`，与[记忆专项](../memory_knowledge_refinement/index.md)同步。

@@ -83,6 +83,9 @@ import org.json.JSONObject
 open class StandardFileSystemTools(protected val context: Context) {
     companion object {
         protected const val TAG = "FileSystemTools"
+        // 仅本次内部调用持有该实例。保留 readFileFull 的后端分派，不增加外部读模式。
+        private val patchOriginal = ToolParameter("patch_original", "true")
+
         // 特殊文件类型扩展名列表（需要特殊处理提取文本的文件类型）
         protected val SPECIAL_FILE_EXTENSIONS = listOf(
             "doc", "docx",      // Word documents
@@ -800,6 +803,16 @@ open class StandardFileSystemTools(protected val context: Context) {
             }
 
             val fileExt = file.extension.lowercase()
+
+            if (tool.parameters.any { it === patchOriginal }) {
+                // 提取、转录或宽松展示都不能作为补丁原件。通过原有文本探测后仍需严格读完。
+                require(!isSpecialFileType(fileExt) && FileUtils.isTextLike(file)) {
+                    "Only plain text files can be edited"
+                }
+                val job = kotlinx.coroutines.currentCoroutineContext()
+                val content = readLocalPatchOriginal(file) { job.ensureActive() }
+                return ToolResult(tool.name, true, FileContentData(path, content, file.length()))
+            }
 
             FileMediaReadPolicy.resolve(tool, path)?.let { format ->
                 return FileMediaReader.fromFile(tool, path, format)
@@ -3391,7 +3404,8 @@ open class StandardFileSystemTools(protected val context: Context) {
                     AITool(
                         name = "read_file_full", parameters = listOf(
                             ToolParameter("path", path),
-                            ToolParameter("environment", environment ?: "")
+                            ToolParameter("environment", environment ?: ""),
+                            patchOriginal,
                         )
                     )
                 )
