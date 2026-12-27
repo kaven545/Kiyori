@@ -68,6 +68,14 @@ W003 前置和 V43-04 均为 `verification_pending`。主机待运行 `node apps
 - 批次 3（出站代理、下载 Cookie、前端守卫、分享、上传租约与虚拟 GET，R3-07 / R3-09 / R3-12–R3-15）：`WorkspaceServerSecurity.buildPinnedHopClient` 校验有效代理路由，对会绕过目标 IP pinning 的 HTTP/SOCKS 代理显式 `403` 拒放；`BrowserDownloadTransport` 逐跳更新 `currentOrigin` 消除 `A→B→A` 返跳 Cookie 错配，`BrowserDownloadSupport` 为 `NORMAL` profile 接入作用域限定 `targetCookieProvider`（`INCOGNITO`/无归属返回 `null`）；`ChatViewModel.ts` 为 `revealMessageForCurrentChat` 接入统一消息窗口代际守卫并为全部 `handleApiFailure` 传入 `activeToken`；`AttachmentViewerDialog.openFile` 接入 `FileProviderShareGuard`；`WebChatUploadQuotaStore` 新增 `UploadConsumerLease` 与持久交接 `promoteLeaseToDurableDir`，保护已提交附件不受缓存 TTL 误删；`read_file_binary` 在 Standard/Linux/SAF 后端支持底层 `max_bytes` 流式上限并由 `LocalWebServer` 强制透传。
 - 批次 4（配置安全恢复、崩溃写前脱敏与图片 GC 保护，R3-10 / R3-11 / R3-16–R3-18）：`ModelConfigManager.backupAndResetCorruptedConfig` 写入 `noBackupFilesDir/kiyori_corrupted_configs` 并做 `fsync` 与回读校验，备份失败中止重置并保留原文，DataStore 重置执行记录级 CAS；`KiyoriDiagnosticRedactor` 直接委托 `KiyoriLogRedactor` 统一转义感知密钥脱敏，`CrashReportStore` 在写盘边界对全部诊断字段脱敏，`backup_rules.xml`、`data_extraction_rules.xml` 与 `FileProviderShareGuard` 同步排除 `crash-reports/`、`Kiyori/errors/` 与 `kiyori_corrupted_configs/`；`ImageDraftStore` 区分 `Complete / Incomplete / UnsupportedSchema` 引用扫描结果，草稿/水印预设/批量队列任一清单损坏时停止破坏性素材 GC 并报告阻塞项。
 
+**2026-12-27 网页守卫复核。** W021 / G334 / F43-01 按[网页受理契约](../../doc-src/contracts/ai_execution.md#请求终态与重放)
+区分派发前取消、明确拒绝和派发后待确认，复核 G335 的会话归属与 G336 的实交附件。
+V43-01、V43-02、V43-03、V47-05 保持 `verification_pending`。本轮仅静态审阅，主机待联验
+W017、W020，执行 `npm --prefix apps/web-chat run typecheck` 和
+`node apps/web-chat/scripts/check-turn.mjs`，再核实网页构建、资产同步和实际断流。
+源码夹具已补跨块 UTF-8 与 CRLF、混合上传、重试、移除、建聊迁移及定位与翻页后返回最新，仍待实跑。
+撤回时保留未决状态，禁止自动补发。
+
 | 本地验证项（2026-12-11 第三轮整改后） | 实际结果 |
 | --- | --- |
 | WebChat `typecheck` + `build` + `sync:android-assets` | PASS（Vite 192ms，资产已同步） |

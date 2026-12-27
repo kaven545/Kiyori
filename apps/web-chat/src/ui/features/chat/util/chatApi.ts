@@ -15,6 +15,7 @@ import type {
   WebThemeSnapshot,
   WebUploadedAttachment
 } from './chatTypes';
+import { decodeEvent, decodeUpload } from './turnState';
 
 type JsonRequestBody = object;
 
@@ -42,6 +43,7 @@ export class StreamInterruptedError extends ApiError {
 const MAX_SSE_SINGLE_EVENT_CHARS = 8 * 1024 * 1024;
 
 export interface StreamCallbacks {
+  onDispatch: () => void;
   onEvent: (event: WebChatStreamEvent) => void;
 }
 
@@ -103,7 +105,7 @@ async function requestJson<T>(
   return parseJsonResponse<T>(response);
 }
 
-function parseSseBlock(block: string): WebChatStreamEvent | null {
+function parseSseBlock(block: string, chatId: string): WebChatStreamEvent | null {
   const lines = block.split(/\r?\n/);
   let eventName = '';
   const dataLines: string[] = [];
@@ -120,11 +122,7 @@ function parseSseBlock(block: string): WebChatStreamEvent | null {
     return null;
   }
 
-  const payload = JSON.parse(dataLines.join('\n')) as WebChatStreamEvent;
-  return {
-    ...payload,
-    event: eventName as WebChatStreamEvent['event']
-  };
+  return decodeEvent(eventName, JSON.parse(dataLines.join('\n')), chatId);
 }
 
 export async function bootstrap(
@@ -426,16 +424,18 @@ export async function getTheme(
 
 export async function uploadAttachment(
   token: string,
-  file: File
+  file: File,
+  signal?: AbortSignal
 ): Promise<WebUploadedAttachment> {
   const form = new FormData();
   form.append('file', file, file.name);
   const response = await fetch('/api/web/uploads', {
     method: 'POST',
     headers: authHeaders(token),
+    signal,
     body: form
   });
-  return parseJsonResponse<WebUploadedAttachment>(response);
+  return decodeUpload(await parseJsonResponse<unknown>(response));
 }
 
 export async function streamMessage(
@@ -449,7 +449,8 @@ export async function streamMessage(
   callbacks: StreamCallbacks,
   signal: AbortSignal
 ): Promise<void> {
-  const response = await fetch(`/api/web/chats/${encodeURIComponent(chatId)}/messages/stream`, {
+  const path = `/api/web/chats/${encodeURIComponent(chatId)}/messages/stream`;
+  const request: RequestInit = {
     method: 'POST',
     headers: authHeaders(token, {
       Accept: 'text/event-stream',
@@ -457,7 +458,11 @@ export async function streamMessage(
     }),
     body: JSON.stringify(payload),
     signal
-  });
+  };
+  if (signal.aborted) throw new DOMException('发送已取消', 'AbortError');
+  // 先完成本地序列化，再标记唯一的派发点。fetch 抛错时不能假定服务器未收到请求。
+  callbacks.onDispatch();
+  const response = await fetch(path, request);
 
   if (!response.ok || !response.body) {
     const fallback = await parseJsonResponse<{ error?: string }>(response);
@@ -505,7 +510,7 @@ export async function streamMessage(
     if (!trimmed) {
       return;
     }
-    const event = parseSseBlock(trimmed);
+    const event = parseSseBlock(trimmed, chatId);
     if (!event) {
       return;
     }
@@ -533,8 +538,6 @@ export async function streamMessage(
       let rawBlock: string;
       if (scanPos === 0 && pendingChunks.length > 0) {
         // 先前分片已经包含 carryTail，剥离末尾 carryLen 个重复字符后再拼接本段前缀。
-        const lastIdx = pendingChunks.length - 1;
-        const lastChunk = pendingChunks[lastIdx] ?? '';
         let toStrip = carryLen;
         while (toStrip > 0 && pendingChunks.length > 0) {
           const tailIdx = pendingChunks.length - 1;
@@ -547,9 +550,7 @@ export async function streamMessage(
             toStrip = 0;
           }
         }
-        if (lastChunk.length >= 0) {
-          pendingChunks.push(prefixBeforeDelim);
-        }
+        pendingChunks.push(prefixBeforeDelim);
         rawBlock = pendingChunks.join('');
         pendingChunks = [];
         pendingTotalChars = 0;
@@ -581,7 +582,8 @@ export async function streamMessage(
       throw new StreamInterruptedError('SSE 未闭合事件缓冲超出上限，连接已中止');
     }
 
-    carryTail = windowText.length >= 3 ? windowText.slice(windowText.length - 3) : windowText;
+    // 只回看未闭合的尾帧，不把已经消费的换行符带到下一帧。
+    carryTail = windowText.slice(windowText.length - Math.min(3, pendingTotalChars));
   };
 
   try {
