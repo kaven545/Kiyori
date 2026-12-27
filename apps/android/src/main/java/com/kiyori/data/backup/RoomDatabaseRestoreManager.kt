@@ -91,12 +91,6 @@ internal object RoomDatabaseFileSwapTransaction {
         }
         val journalEntries = plannedEntries.toMutableList()
 
-        var movedOldDb = false
-        var movedOldWal = false
-        var movedOldShm = false
-        var placedNewDb = false
-        var placedNewWal = false
-
         fun persistJournal(phase: String, lastError: String? = null) {
             RestoreTransactionRecovery.writeJournalDurably(
                 journalFile,
@@ -113,98 +107,49 @@ internal object RoomDatabaseFileSwapTransaction {
             )
         }
 
+        fun moveOriginal(index: Int, target: File, backup: File) {
+            val entry = journalEntries[index]
+            if (!entry.existedBefore) return
+            RestoreCommitProtocol.requireOriginal(entry, target)
+            replaceFile(target, backup)
+            RestoreCommitProtocol.requireOriginal(entry, backup)
+            journalEntries[index] = entry.copy(backupVerified = true)
+        }
+
+        fun placeDatabasePart(index: Int, source: File) {
+            journalEntries[index] = RestoreCommitProtocol.placeDatabasePart(journalEntries[index], source, replaceFile)
+            persistJournal(RestoreTransactionJournal.PHASE_SWAPPING)
+        }
+
         // Write-ahead invariant (R3-02): persist the durable journal BEFORE moving or modifying
         // ANY live database file so abrupt termination after the first move is still recoverable.
         persistJournal(RestoreTransactionJournal.PHASE_PREPARING)
         DataMaintenanceCoordinator.markReplacing()
 
         try {
-            if (plannedEntries[0].existedBefore && targetDb.exists()) {
-                replaceFile(targetDb, backupDb)
-                movedOldDb = true
-                journalEntries[0] = journalEntries[0].copy(backupVerified = true)
-            }
-            if (plannedEntries[1].existedBefore && targetWal.exists()) {
-                replaceFile(targetWal, backupWal)
-                movedOldWal = true
-                journalEntries[1] = journalEntries[1].copy(backupVerified = true)
-            }
-            if (plannedEntries[2].existedBefore && targetShm.exists()) {
-                replaceFile(targetShm, backupShm)
-                movedOldShm = true
-                journalEntries[2] = journalEntries[2].copy(backupVerified = true)
-            }
+            moveOriginal(0, targetDb, backupDb)
+            moveOriginal(1, targetWal, backupWal)
+            moveOriginal(2, targetShm, backupShm)
 
             // Record that previous-generation backups are in place before placing new files.
             persistJournal(RestoreTransactionJournal.PHASE_SWAPPING)
 
-            replaceFile(stagedDb, targetDb)
-            placedNewDb = true
+            placeDatabasePart(0, stagedDb)
 
             if (stagedWal != null && stagedWal.isFile) {
-                replaceFile(stagedWal, targetWal)
-                placedNewWal = true
+                placeDatabasePart(1, stagedWal)
+            } else {
+                RestoreCommitProtocol.requireAbsent(targetWal)
             }
-            // SQLite 会在下次打开时按新 DB/WAL 重建 -shm 共享内存索引，不迁移旧 -shm。
-            if (targetShm.exists() && !targetShm.delete()) {
-                throw IOException("Failed to remove stale -shm sidecar after database replacement: ${targetShm.absolutePath}")
-            }
+            // 原有 SHM 已移入回滚目录。SQLite 下次打开时会重建，迟到的同名文件不属于本次投放。
+            RestoreCommitProtocol.requireAbsent(targetShm)
         } catch (failure: Exception) {
-            var rollbackComplete = true
-
-            if (placedNewWal && targetWal.exists()) {
-                if (!targetWal.delete()) {
-                    rollbackComplete = false
-                    failure.addSuppressed(IOException("Failed to remove partial new WAL during rollback"))
-                }
-            }
-            if (placedNewDb && targetDb.exists()) {
-                if (!targetDb.delete()) {
-                    rollbackComplete = false
-                    failure.addSuppressed(IOException("Failed to remove partial new DB during rollback"))
-                }
-            }
-            if (movedOldDb && backupDb.exists()) {
-                runCatching { replaceFile(backupDb, targetDb) }.onFailure { err ->
-                    rollbackComplete = false
-                    failure.addSuppressed(err)
-                }
-            }
-            if (movedOldWal && backupWal.exists()) {
-                runCatching { replaceFile(backupWal, targetWal) }.onFailure { err ->
-                    rollbackComplete = false
-                    failure.addSuppressed(err)
-                }
-            }
-            if (movedOldShm && backupShm.exists()) {
-                runCatching { replaceFile(backupShm, targetShm) }.onFailure { err ->
-                    rollbackComplete = false
-                    failure.addSuppressed(err)
-                }
-            }
-
-            // Verify every pre-existing live file was restored with matching digest.
-            if (rollbackComplete) {
-                for (entry in journalEntries) {
-                    val target = File(entry.targetPath)
-                    if (entry.existedBefore) {
-                        val hashOk = target.isFile && (
-                            entry.originalSha256 == null ||
-                                RestoreTransactionRecovery.sha256Hex(target) == entry.originalSha256
-                        )
-                        if (!hashOk) {
-                            rollbackComplete = false
-                            failure.addSuppressed(
-                                IOException("Rollback verification failed for ${target.absolutePath}")
-                            )
-                        }
-                    } else if (target.isFile) {
-                        rollbackComplete = false
-                        failure.addSuppressed(
-                            IOException("Rollback left unexpected file ${target.absolutePath}")
-                        )
-                    }
-                }
+            val rollbackComplete = try {
+                RestoreCommitProtocol.rollback(journalEntries, rollbackDir, replaceFile = replaceFile)
+                true
+            } catch (restoreErr: Exception) {
+                failure.addSuppressed(restoreErr)
+                false
             }
 
             if (rollbackComplete) {

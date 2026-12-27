@@ -358,7 +358,10 @@ data class RestoreJournalEntry(
     val existedBefore: Boolean,
     val originalSha256: String? = null,
     val originalSizeBytes: Long? = null,
-    val backupVerified: Boolean = false
+    val backupVerified: Boolean = false,
+    // Optional for old journals. Record additions and replacements only after source verification.
+    val placedSha256: String? = null,
+    val placedSizeBytes: Long? = null
 )
 
 @Serializable
@@ -473,8 +476,18 @@ object RestoreTransactionRecovery {
             )
             if (parsed.txId.isBlank() || parsed.rollbackDirPath.isBlank() || parsed.phase.isBlank()) {
                 JournalReadResult.Corrupted("Recovery journal is missing required metadata fields")
+            } else if (parsed.phase == RestoreTransactionJournal.PHASE_PREPARING &&
+                parsed.entries.any { it.placedSha256 != null || it.placedSizeBytes != null }
+            ) {
+                JournalReadResult.Corrupted("Preparing journal cannot confirm file placements")
             } else {
-                JournalReadResult.Valid(parsed)
+                when (parsed.phase) {
+                    RestoreTransactionJournal.PHASE_PREPARING,
+                    RestoreTransactionJournal.PHASE_SWAPPING,
+                    RestoreTransactionJournal.PHASE_NEEDS_RECOVERY,
+                    RestoreTransactionJournal.PHASE_COMMITTED -> JournalReadResult.Valid(parsed)
+                    else -> JournalReadResult.Corrupted("Unrecognized restore phase")
+                }
             }
         } catch (err: Exception) {
             KiyoriLogger.e(TAG, "Failed to parse restore recovery journal: ${journalFile.absolutePath}", err)
@@ -525,11 +538,9 @@ object RestoreTransactionRecovery {
      *   [MaintenanceState.RECOVERY_REQUIRED], returns [StartupRecoveryResult.CorruptedJournal].
      * - [RestoreTransactionJournal.PHASE_COMMITTED] -> new generation already confirmed; only
      *   retries cleanup of rollback dir and journal without rolling back committed data.
-     * - Other phases -> restores every entry in reverse order. When [RestoreJournalEntry.existedBefore]
-     *   is true and backup is missing, target is accepted ONLY if [RestoreJournalEntry.originalSha256]
-     *   is recorded AND matches the live target's actual SHA-256 (proving target is untouched or
-     *   already verified as the original generation). Otherwise recovery FAILS and locks the
-     *   coordinator into [MaintenanceState.RECOVERY_REQUIRED].
+     * - Interrupted swaps -> verify the entire rollback set first. Preserve matching originals.
+     *   [restoreAction] copies to scratch files only. Any missing evidence or failure to verify
+     *   the resulting generation locks the coordinator into [MaintenanceState.RECOVERY_REQUIRED].
      */
     internal fun recoverPendingJournalStrict(
         journalFile: File,
@@ -557,47 +568,15 @@ object RestoreTransactionRecovery {
             return StartupRecoveryResult.Recovered(journal.txId, journal.kind, cleanupOk)
         }
 
-        var allRestored = true
-        var lastErr: Throwable? = null
-
-        for (entry in journal.entries.asReversed()) {
-            val target = File(entry.targetPath)
-            val backup = entry.backupPath?.let { File(it) }
-            try {
-                if (entry.existedBefore) {
-                    if (backup != null && backup.isFile) {
-                        target.parentFile?.mkdirs()
-                        restoreAction(backup, target)
-                        if (!target.isFile) {
-                            allRestored = false
-                            lastErr = IOException("Restored target missing after copy: ${target.absolutePath}")
-                        } else if (entry.originalSha256 != null && sha256Hex(target) != entry.originalSha256) {
-                            allRestored = false
-                            lastErr = IOException("Restored target hash mismatch for ${target.absolutePath}")
-                        }
-                    } else if (target.isFile && entry.originalSha256 != null && sha256Hex(target) == entry.originalSha256) {
-                        // Target is provably identical to the recorded pre-swap original generation
-                        // (e.g. crash occurred during PHASE_PREPARING before target was moved).
-                    } else {
-                        allRestored = false
-                        lastErr = IOException(
-                            "Missing rollback backup and target identity cannot be verified for ${target.absolutePath}"
-                        )
-                    }
-                } else if (target.isFile) {
-                    if (!target.delete()) {
-                        allRestored = false
-                        lastErr = IOException("Unable to delete partially placed file ${target.absolutePath}")
-                    }
-                }
-            } catch (err: Exception) {
-                allRestored = false
-                lastErr = err
-                KiyoriLogger.e(TAG, "Startup recovery failed for ${target.absolutePath}", err)
-            }
+        val rollbackError = try {
+            RestoreCommitProtocol.rollback(journal.entries, rollbackDir, copyToStage = restoreAction)
+            null
+        } catch (err: Exception) {
+            KiyoriLogger.e(TAG, "Startup recovery failed for ${journal.txId}", err)
+            err
         }
 
-        if (allRestored) {
+        if (rollbackError == null) {
             // DB-03: 必须先将恢复日志持久化为 PHASE_COMMITTED 再清理 rollbackDir；
             // 若日志更新失败，绝不能删除 rollbackDir 或放行正常访问，否则下次启动会看到未提交日志与缺失副本。
             try {
@@ -631,7 +610,7 @@ object RestoreTransactionRecovery {
             return StartupRecoveryResult.Recovered(journal.txId, journal.kind, cleanupOk)
         }
 
-        val failureReason = lastErr?.message ?: "Recovery incomplete for transaction ${journal.txId}"
+        val failureReason = rollbackError.message ?: "Recovery incomplete for transaction ${journal.txId}"
         runCatching {
             writeJournalDurably(
                 journalFile,
