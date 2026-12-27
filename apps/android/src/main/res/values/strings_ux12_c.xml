@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="package_directory_busy">正在处理，请稍候。</string>
+    <string name="package_import_not_started">未开始安装。请检查文件及读取权限。</string>
+    <string name="package_import_rejected">安装前检查未通过。请核对包信息和已安装的版本。</string>
+    <string name="package_import_verify">暂时无法确认安装结果。请先核对列表，避免重复导入。</string>
+    <string name="package_import_post_install">已安装，但后续处理未完成。请核对列表和配置。</string>
+    <string name="package_import_refresh_failed">已安装，但列表刷新失败。请核对列表，无需再次导入。</string>
+    <string name="package_directory_stale">刷新失败，显示的列表可能已过期。</string>
+    <string name="package_directory_unavailable">无法读取列表，请重新加载。</string>
+    <string name="package_import_result">导入结果</string>
+    <string name="package_directory_check">核对列表</string>
+</resources>

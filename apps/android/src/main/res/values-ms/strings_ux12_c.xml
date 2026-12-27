@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="package_directory_busy">Operasi sedang berjalan. Sila tunggu.</string>
+    <string name="package_import_not_started">Pemasangan belum bermula. Semak fail dan kebenaran membaca.</string>
+    <string name="package_import_rejected">Semakan prapemasangan gagal. Semak butiran pakej dan versi yang dipasang.</string>
+    <string name="package_import_verify">Pemasangan tidak dapat disahkan. Semak senarai sebelum mengimport semula.</string>
+    <string name="package_import_post_install">Pakej sudah dipasang tetapi langkah seterusnya belum selesai. Semak senarai dan tetapan.</string>
+    <string name="package_import_refresh_failed">Pakej sudah dipasang tetapi senarai gagal dimuat semula. Semak senarai tanpa mengimport semula.</string>
+    <string name="package_directory_stale">Senarai gagal dimuat semula. Maklumat yang dipaparkan mungkin sudah lapuk.</string>
+    <string name="package_directory_unavailable">Senarai tidak dapat dibaca. Muatkan semula senarai.</string>
+    <string name="package_import_result">Hasil import</string>
+    <string name="package_directory_check">Semak senarai</string>
+</resources>

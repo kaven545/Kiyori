@@ -74,30 +74,258 @@ import com.kiyori.platform.network.KiyoriNetworkOverrideMode
 import com.kiyori.platform.network.KiyoriNetworkProxyManager
 import com.kiyori.platform.network.KiyoriNetworkProxyStoreState
 import com.kiyori.platform.util.AppLogger
+import com.kiyori.runtime.extensions.toolpkg.PackageImportOutcome
 import com.kiyori.runtime.extensions.toolpkg.PackageManager
+import com.kiyori.runtime.extensions.toolpkg.isStandalonePackageFileName
 import com.kiyori.runtime.tools.AIToolHandler
+import com.kiyori.ui.common.copyPlainTextToClipboard
 import com.kiyori.ui.components.CustomScaffold
-import com.kiyori.ui.components.ErrorDialog
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriDialogConfirmButton
+import com.kiyori.ui.components.KiyoriDialogDismissButton
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.LocalIsCurrentScreen
 import java.io.File
+import java.io.InputStream
+import java.nio.file.Files
+import java.util.UUID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-private data class ExternalPackageImportResult(
-    val message: String,
-    val availablePackages: Map<String, ToolPackage>,
-    val allAvailablePackages: Map<String, ToolPackage>,
-    val pluginContainers: Map<String, PackageManager.ToolPkgContainerDetails>,
-    val importedPackages: List<String>,
-    val packageLoadErrors: Map<String, String>,
-    val packageLoadErrorInfos: List<PackageManager.PackageLoadErrorInfo>,
-    val newPackageLoadErrors: Map<String, String>
-)
+internal enum class PackageImportFeedback(val messageId: Int, val reload: Boolean = false) {
+    BUSY(R.string.package_directory_busy),
+    NO_NAME(R.string.no_filename),
+    PLUGIN_ONLY(R.string.plugin_toolpkg_only),
+    SCRIPT_ONLY(R.string.package_script_only),
+    UNSUPPORTED_TAB(R.string.current_tab_not_support_import),
+    NOT_STARTED(R.string.package_import_not_started),
+    REJECTED(R.string.package_import_rejected),
+    VERIFY(R.string.package_import_verify, true),
+    POST_INSTALL(R.string.package_import_post_install, true),
+    REFRESH_FAILED(R.string.package_import_refresh_failed, true),
+    PLUGIN_IMPORTED(R.string.external_plugin_imported, true),
+    SCRIPT_IMPORTED(R.string.external_package_imported, true);
+
+    val success get() = this == PLUGIN_IMPORTED || this == SCRIPT_IMPORTED
+    val diagnostic get() = "PACKAGE_IMPORT/$name"
+}
+
+internal class PackageFileSelection {
+    val hostKey = UUID.randomUUID().toString()
+    private var pending: PackageTab? = null
+
+    fun launch(tab: PackageTab, openPicker: () -> Unit) {
+        if (pending != null) return
+        pending = tab
+        try {
+            openPicker()
+        } catch (failure: Exception) {
+            pending = null
+            throw failure
+        }
+    }
+
+    fun consume(): PackageTab? = pending.also { pending = null }
+}
+
+internal fun importSelectedPackage(
+    tab: PackageTab,
+    cacheDir: File,
+    displayName: () -> String?,
+    open: () -> InputStream?,
+    checkCancelled: () -> Unit,
+    install: (String) -> PackageImportOutcome,
+): PackageImportFeedback {
+    var handedOff = false
+    try {
+        checkCancelled()
+        val name = displayName()?.takeIf { it.isNotBlank() && File(it).name == it && '\\' !in it }
+            ?: return PackageImportFeedback.NO_NAME
+        when (tab) {
+            PackageTab.PLUGINS -> if (!name.endsWith(".toolpkg", true)) return PackageImportFeedback.PLUGIN_ONLY
+            PackageTab.PACKAGES -> if (!isStandalonePackageFileName(name)) {
+                return PackageImportFeedback.SCRIPT_ONLY
+            }
+            else -> return PackageImportFeedback.UNSUPPORTED_TAB
+        }
+
+        // 保留脚本原文件名。每次独占临时目录，空流不得命中之前的同名文件。
+        val dir = Files.createTempDirectory(cacheDir.toPath(), "package-import-").toFile()
+        val source = File(dir, name)
+        try {
+            val input = open() ?: return PackageImportFeedback.NOT_STARTED
+            input.use { stream ->
+                source.outputStream().use { output ->
+                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                    while (true) {
+                        checkCancelled()
+                        val count = stream.read(buffer)
+                        if (count < 0) break
+                        output.write(buffer, 0, count)
+                    }
+                }
+            }
+            checkCancelled()
+            if (source.length() == 0L) return PackageImportFeedback.NOT_STARTED
+            handedOff = true
+            return when (install(source.absolutePath)) {
+                PackageImportOutcome.NOT_STARTED -> PackageImportFeedback.NOT_STARTED
+                PackageImportOutcome.REJECTED -> PackageImportFeedback.REJECTED
+                PackageImportOutcome.VERIFY -> PackageImportFeedback.VERIFY
+                PackageImportOutcome.PUBLISHED_WITH_ISSUES -> PackageImportFeedback.POST_INSTALL
+                PackageImportOutcome.PUBLISHED -> if (tab == PackageTab.PLUGINS) {
+                    PackageImportFeedback.PLUGIN_IMPORTED
+                } else PackageImportFeedback.SCRIPT_IMPORTED
+            }
+        } finally {
+            try {
+                if ((source.exists() && !source.delete()) || !dir.delete()) {
+                    AppLogger.w("PackageManagerScreen", "PACKAGE_IMPORT/TEMP_CLEANUP")
+                }
+            } catch (_: SecurityException) {
+                AppLogger.w("PackageManagerScreen", "PACKAGE_IMPORT/TEMP_CLEANUP")
+            }
+        }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        return if (handedOff) PackageImportFeedback.VERIFY else PackageImportFeedback.NOT_STARTED
+    }
+}
+
+internal enum class PackageDirectoryState(val loading: Boolean, val hasSnapshot: Boolean) {
+    UNREAD(true, false), READING(true, false), READY(false, true),
+    REFRESHING(true, true), UNAVAILABLE(false, false), STALE(false, true);
+
+    fun reading() = if (hasSnapshot) REFRESHING else READING
+    fun failed() = if (hasSnapshot) STALE else UNAVAILABLE
+}
+
+/** 同页只接受一次用户操作。后台目录变更通知仍须在当前操作后取得新快照。 */
+internal class PackageDirectoryOperations {
+    private val mutex = Mutex()
+    var state by mutableStateOf(PackageDirectoryState.UNREAD)
+        private set
+
+    private suspend fun readLocked(read: suspend () -> Unit): Boolean {
+        state = state.reading()
+        return try {
+            read()
+            state = PackageDirectoryState.READY
+            true
+        } catch (cancelled: CancellationException) {
+            state = state.failed()
+            throw cancelled
+        } catch (_: Exception) {
+            state = state.failed()
+            false
+        }
+    }
+
+    suspend fun refresh(waitForTurn: Boolean = false, read: suspend () -> Unit): Boolean? {
+        if (waitForTurn) mutex.lock() else if (!mutex.tryLock()) return null
+        return try {
+            readLocked(read)
+        } finally {
+            mutex.unlock()
+        }
+    }
+
+    suspend fun importAndRefresh(
+        importFile: suspend () -> PackageImportFeedback,
+        read: suspend () -> Unit,
+    ): PackageImportFeedback {
+        if (!mutex.tryLock()) return PackageImportFeedback.BUSY
+        val previous = state
+        return try {
+            state = previous.reading()
+            val result = try {
+                importFile()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // 无法证明异常发生在交接前，不能引导用户重新安装。
+                PackageImportFeedback.VERIFY
+            }
+            if (!result.reload) {
+                state = previous
+                result
+            } else if (!readLocked(read) && result.success) {
+                PackageImportFeedback.REFRESH_FAILED
+            } else result
+        } catch (cancelled: CancellationException) {
+            state = previous.failed()
+            throw cancelled
+        } finally {
+            mutex.unlock()
+        }
+    }
+}
+
+@Composable
+private fun PackageDirectoryStatus(state: PackageDirectoryState, onCheck: () -> Unit) {
+    if (!state.hasSnapshot && state.loading) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+    } else if (state == PackageDirectoryState.UNAVAILABLE || state == PackageDirectoryState.STALE) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                stringResource(
+                    if (state.hasSnapshot) R.string.package_directory_stale
+                    else R.string.package_directory_unavailable
+                ),
+                modifier = Modifier.weight(1f),
+            )
+            KiyoriDialogDismissButton(stringResource(R.string.pkg_details_retry), onCheck)
+        }
+    }
+}
+
+@Composable
+private fun PackageImportDialog(
+    feedback: PackageImportFeedback,
+    onDismiss: () -> Unit,
+    onCheck: () -> Unit,
+) {
+    val context = LocalContext.current
+    var copied by remember(feedback) { mutableStateOf(false) }
+    KiyoriAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.package_import_result)) },
+        text = {
+            Column {
+                Text(stringResource(feedback.messageId))
+                TextButton(onClick = {
+                    context.copyPlainTextToClipboard("Kiyori", feedback.diagnostic)
+                    copied = true
+                }) {
+                    val label = stringResource(if (copied) R.string.kiyori_dialog_copied else android.R.string.copy)
+                    Text("$label · ${feedback.diagnostic}")
+                }
+            }
+        },
+        dismissButton = {
+            if (feedback.reload) KiyoriDialogDismissButton(stringResource(R.string.close), onDismiss)
+        },
+        confirmButton = {
+            if (feedback.reload) {
+                KiyoriDialogConfirmButton(stringResource(R.string.package_directory_check), onCheck)
+            } else {
+                KiyoriDialogConfirmButton(stringResource(R.string.confirm), onDismiss)
+            }
+        },
+    )
+}
 
 private data class PackageManagerSnapshot(
     val availablePackages: Map<String, ToolPackage>,
@@ -124,12 +352,12 @@ private suspend fun loadPackageManagerSnapshot(
         PackageManagerSnapshot(
             availablePackages =
                 packageManager.getExecutableAvailablePackages(forceRefresh = true),
-            allAvailablePackages = packageManager.getAvailablePackages(),
+            allAvailablePackages = packageManager.getAvailablePackages().toMap(),
             pluginContainers =
                 packageManager
                     .getToolPkgPluginContainerDetails(context)
                     .associateBy { it.packageName },
-            importedPackages = packageManager.getEnabledPackageNames(),
+            importedPackages = packageManager.getEnabledPackageNames().toList(),
             packageLoadErrors = packageManager.getPackageLoadErrors(),
             packageLoadErrorInfos = packageManager.getPackageLoadErrorInfos(),
         )
@@ -171,7 +399,9 @@ fun PackageManagerScreen(
     val importedPackages = remember { mutableStateOf<List<String>>(emptyList()) }
     // UI展示用的导入状态列表，与后端状态分离
     val visibleImportedPackages = remember { mutableStateOf<List<String>>(emptyList()) }
-    var isLoading by remember { mutableStateOf(true) }
+    val directory = remember(packageManager) { PackageDirectoryOperations() }
+    val directoryState = directory.state
+    val isLoading = directoryState.loading
 
     // State for selected package and showing details
     var selectedPackage by remember { mutableStateOf<String?>(null) }
@@ -198,9 +428,9 @@ fun PackageManagerScreen(
     val effectiveScriptCategoryKey = selectedScriptCategoryKey?.takeIf { key ->
         scriptCategories.any { it.key == key }
     }
-    LaunchedEffect(scriptCategories, isLoading) {
+    LaunchedEffect(scriptCategories, directoryState) {
         // 首次异步加载期间保留 rememberSaveable 恢复的分类。
-        if (!isLoading) selectedScriptCategoryKey = effectiveScriptCategoryKey
+        if (directoryState == PackageDirectoryState.READY) selectedScriptCategoryKey = effectiveScriptCategoryKey
     }
     var pluginSearchInput by rememberSaveable { mutableStateOf("") }
     var selectedPluginCategoryKey by rememberSaveable { mutableStateOf<String?>(null) }
@@ -230,8 +460,8 @@ fun PackageManagerScreen(
     }
     val pluginCategories = remember(pluginDirectory) { buildPluginCategories(pluginDirectory) }
     val effectivePluginCategoryKey = selectedPluginCategoryKey?.takeIf { key -> pluginCategories.any { it.key == key } }
-    LaunchedEffect(pluginCategories, isLoading) {
-        if (!isLoading) selectedPluginCategoryKey = effectivePluginCategoryKey
+    LaunchedEffect(pluginCategories, directoryState) {
+        if (directoryState == PackageDirectoryState.READY) selectedPluginCategoryKey = effectivePluginCategoryKey
     }
     var pluginSearchQuery by rememberSaveable { mutableStateOf("") }
     var filteredPluginContainers by remember(pluginDirectory) {
@@ -268,12 +498,11 @@ fun PackageManagerScreen(
     val packageLoadErrorInfos =
         remember { mutableStateOf<List<PackageManager.PackageLoadErrorInfo>>(emptyList()) }
     var showPackageLoadErrorsDialog by remember { mutableStateOf(false) }
-    var importErrorMessage by remember { mutableStateOf<String?>(null) }
+    var importFeedback by remember { mutableStateOf<PackageImportFeedback?>(null) }
     var pluginOrder by remember { mutableStateOf<List<String>>(emptyList()) }
     val pluginOrderSaveMutex = remember { Mutex() }
     var skillOrder by remember { mutableStateOf<List<String>>(emptyList()) }
     var pendingScriptProxyPackageName by remember { mutableStateOf<String?>(null) }
-    val packageSnapshotMutex = remember { Mutex() }
     val artifactCatalogRevision by MarketInstallStateStore.artifactCatalogRevision.collectAsState()
     var observedArtifactCatalogRevision by remember {
         mutableLongStateOf(artifactCatalogRevision)
@@ -289,40 +518,33 @@ fun PackageManagerScreen(
         visibleImportedPackages.value = snapshot.importedPackages.toList()
     }
 
+    suspend fun readPackageDirectory() {
+        applyPackageManagerSnapshot(loadPackageManagerSnapshot(context, packageManager))
+    }
+
     suspend fun refreshPackageManagerSnapshot(
         showSuccessMessage: Boolean,
         showFailureMessage: Boolean,
-    ): Boolean =
-        packageSnapshotMutex.withLock {
-            isLoading = true
-            try {
-                applyPackageManagerSnapshot(
-                    loadPackageManagerSnapshot(
-                        context = context,
-                        packageManager = packageManager,
-                    )
-                )
-                if (showSuccessMessage) {
-                    snackbarHostState.showSnackbar(
-                        resources.getString(R.string.package_manager_refresh_success)
-                    )
-                }
-                true
-            } catch (e: Exception) {
-                AppLogger.e("PackageManagerScreen", "Failed to refresh package snapshot", e)
-                if (showFailureMessage) {
-                    snackbarHostState.showSnackbar(
-                        resources.getString(
-                            R.string.package_manager_refresh_failed,
-                            e.message ?: resources.getString(R.string.unknown_error),
-                        )
-                    )
-                }
-                false
-            } finally {
-                isLoading = false
-            }
+        waitForTurn: Boolean = true,
+    ): Boolean {
+        val loaded = directory.refresh(waitForTurn) { readPackageDirectory() } ?: return false
+        if (loaded && showSuccessMessage) {
+            snackbarHostState.showSnackbar(resources.getString(R.string.package_manager_refresh_success))
+        } else if (!loaded && showFailureMessage) {
+            snackbarHostState.showSnackbar(resources.getString(R.string.package_directory_unavailable))
         }
+        return loaded
+    }
+
+    fun recheckDirectory() {
+        scope.launch {
+            refreshPackageManagerSnapshot(
+                showSuccessMessage = true,
+                showFailureMessage = true,
+                waitForTurn = false,
+            )
+        }
+    }
 
     val environmentPackages by remember {
         derivedStateOf {
@@ -445,171 +667,51 @@ fun PackageManagerScreen(
         isPackageSearchFiltering = false
     }
 
-    // File picker launcher for importing external packages
-    val packageFilePicker =
+    val selection = remember { PackageFileSelection() }
+    // 新宿主使用新注册键，不能把重建前的迟到 URI 当成本次选择。
+    val packageFilePicker = key(selection.hostKey) {
         rememberLauncherForActivityResult(contract = ActivityResultContracts.GetContent()) { uri ->
-            uri?.let {
-                scope.launch {
-                    try {
-                        val fileName: String? =
-                            withContext(Dispatchers.IO) {
-                                var name: String? = null
-                                context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-                                    val nameIndex = cursor.getColumnIndex("_display_name")
-                                    if (cursor.moveToFirst() && nameIndex >= 0) {
-                                        name = cursor.getString(nameIndex)
+            val tab = selection.consume() ?: return@rememberLauncherForActivityResult
+            if (uri == null) return@rememberLauncherForActivityResult
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                ensureActive()
+                val feedback = directory.importAndRefresh(
+                    importFile = {
+                        withContext(Dispatchers.IO) {
+                            importSelectedPackage(
+                                tab = tab,
+                                cacheDir = context.cacheDir,
+                                displayName = {
+                                    context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                                        val index = cursor.getColumnIndex("_display_name")
+                                        if (index >= 0 && cursor.moveToFirst()) cursor.getString(index) else null
                                     }
-                                }
-                                name
-                            }
-
-                        if (fileName == null) {
-                            snackbarHostState.showSnackbar(resources.getString(R.string.no_filename))
-                            return@launch
+                                },
+                                open = { context.contentResolver.openInputStream(uri) },
+                                checkCancelled = { ensureActive() },
+                                install = { path -> packageManager.importWithOutcome(path) { ensureActive() } },
+                            )
                         }
-
-                        // 根据当前选中的标签页处理不同类型的文件
-                        when (selectedTab) {
-                            PackageTab.PLUGINS,
-                            PackageTab.PACKAGES -> {
-                                val fileNameNonNull = fileName
-                                val lowerFileName = fileNameNonNull.lowercase()
-                                val supported =
-                                    when (selectedTab) {
-                                        PackageTab.PLUGINS ->
-                                            lowerFileName.endsWith(".toolpkg")
-                                        PackageTab.PACKAGES ->
-                                            lowerFileName.endsWith(".js") ||
-                                                lowerFileName.endsWith(".ts") ||
-                                                lowerFileName.endsWith(".hjson")
-                                        else -> false
-                                    }
-                                if (!supported) {
-                                    snackbarHostState.showSnackbar(
-                                        message =
-                                            resources.getString(
-                                                if (selectedTab == PackageTab.PLUGINS) {
-                                                    R.string.plugin_toolpkg_only
-                                                } else {
-                                                    R.string.package_script_only
-                                                }
-                                            )
-                                    )
-                                    return@launch
-                                }
-
-                                isLoading = true
-                                val loadResult =
-                                    withContext(Dispatchers.IO) {
-                                        val inputStream = context.contentResolver.openInputStream(uri)
-                                        val tempFile = File(context.cacheDir, fileNameNonNull)
-                                        try {
-                                            inputStream?.use { input ->
-                                                tempFile.outputStream().use { output -> input.copyTo(output) }
-                                            }
-
-                                            val errorsBeforeImport = packageManager.getPackageLoadErrors()
-                                            val importMessage = packageManager.addPackageFileFromExternalStorage(tempFile.absolutePath)
-
-                                            val available = packageManager.getExecutableAvailablePackages(forceRefresh = true)
-                                            val allAvailable = packageManager.getAvailablePackages()
-                                            val plugins =
-                                                packageManager
-                                                    .getToolPkgPluginContainerDetails(context)
-                                                    .associateBy { it.packageName }
-                                            val imported = packageManager.getEnabledPackageNames()
-                                            val errors = packageManager.getPackageLoadErrors()
-                                            val errorInfos = packageManager.getPackageLoadErrorInfos()
-                                            val newErrors =
-                                                errors.filter { (key, value) -> errorsBeforeImport[key] != value }
-
-                                            ExternalPackageImportResult(
-                                                message = importMessage,
-                                                availablePackages = available,
-                                                allAvailablePackages = allAvailable,
-                                                pluginContainers = plugins,
-                                                importedPackages = imported,
-                                                packageLoadErrors = errors,
-                                                packageLoadErrorInfos = errorInfos,
-                                                newPackageLoadErrors = newErrors
-                                            )
-                                        } finally {
-                                            if (tempFile.exists()) {
-                                                tempFile.delete()
-                                            }
-                                        }
-                                    }
-
-                                availablePackages.value = loadResult.availablePackages
-                                allAvailablePackages.value = loadResult.allAvailablePackages
-                                pluginContainers.value = loadResult.pluginContainers
-                                importedPackages.value = loadResult.importedPackages
-                                packageLoadErrors.value = loadResult.packageLoadErrors
-                                packageLoadErrorInfos.value = loadResult.packageLoadErrorInfos
-                                visibleImportedPackages.value = importedPackages.value.toList()
-                                isLoading = false
-
-                                val importSucceeded =
-                                    loadResult.message.startsWith(
-                                        prefix = "Successfully imported",
-                                        ignoreCase = true
-                                    )
-
-                                if (importSucceeded) {
-                                    snackbarHostState.showSnackbar(
-                                        message =
-                                            resources.getString(
-                                                if (selectedTab == PackageTab.PLUGINS) {
-                                                    R.string.external_plugin_imported
-                                                } else {
-                                                    R.string.external_package_imported
-                                                }
-                                            )
-                                    )
-                                } else {
-                                    importErrorMessage =
-                                        buildString {
-                                            append(loadResult.message)
-                                            if (loadResult.newPackageLoadErrors.isNotEmpty()) {
-                                                append("\n\n")
-                                                append(
-                                                    loadResult.newPackageLoadErrors
-                                                        .toSortedMap()
-                                                        .entries
-                                                        .joinToString(separator = "\n\n") { (packageName, errorText) ->
-                                                            "$packageName:\n$errorText"
-                                                        }
-                                                )
-                                            }
-                                        }
-                                }
-                            }
-                            else -> {
-                                snackbarHostState.showSnackbar(resources.getString(R.string.current_tab_not_support_import))
-                            }
-                        }
-                    } catch (e: Exception) {
-                        isLoading = false
-                        AppLogger.e("PackageManagerScreen", "Failed to import file", e)
-                        importErrorMessage =
-                            resources.getString(
-                                R.string.import_failed,
-                                e.message ?: resources.getString(R.string.unknown_error)
-                            ) + "\n\n" + e.stackTraceToString()
-                    }
+                    },
+                    read = { readPackageDirectory() },
+                )
+                if (feedback.success || feedback == PackageImportFeedback.BUSY) {
+                    snackbarHostState.showSnackbar(resources.getString(feedback.messageId))
+                } else {
+                    importFeedback = feedback
                 }
             }
-
         }
+    }
 
     // Load packages
     LaunchedEffect(Unit) {
-        if (
-            refreshPackageManagerSnapshot(
-                showSuccessMessage = false,
-                showFailureMessage = false,
-            )
-        ) {
+        refreshPackageManagerSnapshot(showSuccessMessage = false, showFailureMessage = false)
+    }
+
+    // 首次读取失败后，手动核对成功也要恢复排序并处理待打开的配置。
+    LaunchedEffect(directoryState.hasSnapshot) {
+        if (directoryState.hasSnapshot) {
             pluginOrder = apiPreferences.getPluginOrder()
             skillOrder = apiPreferences.getSkillOrder()
             val requestedPackageName = ToolPkgHostEnvironmentEditRequestStore.consume()
@@ -733,16 +835,19 @@ fun PackageManagerScreen(
                 }
             )
         },
-        onImportClick = { packageFilePicker.launch("*/*") },
-        onCreateScriptClick = {},
-        onRefreshClick = {
-            scope.launch {
-                refreshPackageManagerSnapshot(
-                    showSuccessMessage = true,
-                    showFailureMessage = true,
-                )
+        onImportClick = {
+            if (!directory.state.loading) {
+                try {
+                    selection.launch(selectedTab) { packageFilePicker.launch("*/*") }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    importFeedback = PackageImportFeedback.NOT_STARTED
+                }
             }
         },
+        onCreateScriptClick = {},
+        onRefreshClick = { recheckDirectory() },
     )
     val selectedTabColors = packageManagerTabTone(selectedTab).resolveColors()
     val tabOrder = remember { aiExtensionsTabOrder() }
@@ -892,6 +997,8 @@ fun PackageManagerScreen(
                     when (pageTab) {
                         PackageTab.PLUGINS -> {
                             Column(modifier = Modifier.fillMaxSize()) {
+                                PackageDirectoryStatus(directoryState) { recheckDirectory() }
+                                if (!directoryState.hasSnapshot) return@Column
                                 PluginEngineFilterRow(
                                     selected = pluginEngine,
                                     counts = pluginEngineCounts,
@@ -1101,6 +1208,8 @@ fun PackageManagerScreen(
 
                         PackageTab.PACKAGES -> {
                             Column(modifier = Modifier.fillMaxSize()) {
+                                PackageDirectoryStatus(directoryState) { recheckDirectory() }
+                                if (!directoryState.hasSnapshot) return@Column
                                 val enabledScriptCount = remember(availablePackages.value, visibleImportedPackages.value) {
                                     val enabledSet = visibleImportedPackages.value.toSet()
                                     availablePackages.value.keys.count { it in enabledSet }
@@ -1517,10 +1626,14 @@ fun PackageManagerScreen(
                 )
             }
 
-            importErrorMessage?.let { errorMessage ->
-                ErrorDialog(
-                    errorMessage = errorMessage,
-                    onDismiss = { importErrorMessage = null }
+            importFeedback?.let { feedback ->
+                PackageImportDialog(
+                    feedback = feedback,
+                    onDismiss = { importFeedback = null },
+                    onCheck = {
+                        importFeedback = null
+                        recheckDirectory()
+                    },
                 )
             }
 

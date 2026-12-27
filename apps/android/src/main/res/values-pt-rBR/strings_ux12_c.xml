@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="package_directory_busy">Há uma operação em andamento. Aguarde.</string>
+    <string name="package_import_not_started">A instalação não foi iniciada. Confira o arquivo e as permissões de leitura.</string>
+    <string name="package_import_rejected">A verificação prévia falhou. Confira os dados do pacote e a versão instalada.</string>
+    <string name="package_import_verify">Não foi possível confirmar a instalação. Confira a lista antes de importar novamente.</string>
+    <string name="package_import_post_install">Pacote instalado, mas há etapas pendentes. Confira a lista e as configurações.</string>
+    <string name="package_import_refresh_failed">Pacote instalado, mas a atualização da lista falhou. Confira a lista sem importar novamente.</string>
+    <string name="package_directory_stale">Falha ao atualizar. A lista exibida pode estar desatualizada.</string>
+    <string name="package_directory_unavailable">Não foi possível ler a lista. Recarregue a lista.</string>
+    <string name="package_import_result">Resultado da importação</string>
+    <string name="package_directory_check">Conferir lista</string>
+</resources>

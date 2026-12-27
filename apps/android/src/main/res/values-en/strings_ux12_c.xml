@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="package_directory_busy">An operation is in progress. Please wait.</string>
+    <string name="package_import_not_started">Installation did not start. Check the file and read permissions.</string>
+    <string name="package_import_rejected">Pre-installation checks failed. Check the package details and installed version.</string>
+    <string name="package_import_verify">Installation could not be confirmed. Check the list before importing again.</string>
+    <string name="package_import_post_install">Installed, but follow-up steps are incomplete. Check the list and settings.</string>
+    <string name="package_import_refresh_failed">Installed, but the list could not be refreshed. Check the list without importing again.</string>
+    <string name="package_directory_stale">Refresh failed. The displayed list may be out of date.</string>
+    <string name="package_directory_unavailable">Unable to read the list. Reload it to try again.</string>
+    <string name="package_import_result">Import result</string>
+    <string name="package_directory_check">Check list</string>
+</resources>

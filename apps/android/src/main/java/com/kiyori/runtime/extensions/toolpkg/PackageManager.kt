@@ -69,6 +69,64 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.hjson.JsonValue
 
+internal enum class PackageImportOutcome {
+    NOT_STARTED, REJECTED, VERIFY, PUBLISHED, PUBLISHED_WITH_ISSUES,
+}
+
+/** 仅跟踪一次导入。进入发布后，回滚也可能失败，不能据异常文本推断未写入。 */
+internal class PackageImportPublication {
+    private var outcome = PackageImportOutcome.NOT_STARTED
+
+    fun begin() { outcome = PackageImportOutcome.VERIFY }
+    fun published() { outcome = PackageImportOutcome.PUBLISHED }
+
+    fun track(install: () -> Unit): PackageImportOutcome {
+        return try {
+            install()
+            outcome
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            when {
+                error is StandalonePackageInstalledException || outcome == PackageImportOutcome.PUBLISHED ->
+                    PackageImportOutcome.PUBLISHED_WITH_ISSUES
+                outcome == PackageImportOutcome.VERIFY -> PackageImportOutcome.VERIFY
+                error is IllegalArgumentException || error is IllegalStateException -> PackageImportOutcome.REJECTED
+                else -> PackageImportOutcome.NOT_STARTED
+            }
+        }
+    }
+}
+
+/** 恢复失败保留隔离目录和首错。开始清扫旧件后已无法承诺可回滚。 */
+internal fun publishToolPkgImport(
+    publication: PackageImportPublication?,
+    activate: () -> Unit,
+    restore: () -> Unit,
+    cleanup: () -> Unit,
+) {
+    publication?.begin()
+    try {
+        activate()
+    } catch (original: Exception) {
+        try {
+            restore()
+        } catch (secondary: Exception) {
+            if (original !== secondary) original.addSuppressed(secondary)
+        }
+        throw original
+    }
+    publication?.published()
+    try {
+        cleanup()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (cleanupError: Exception) {
+        // 兼容市场对“已安装、后处理异常”的既有识别，不能重走安装。
+        throw StandalonePackageInstalledException("ToolPkg installed, but cleanup is incomplete", cleanupError)
+    }
+}
+
 /**
  * Manages the loading, registration, and handling of tool packages
  *
@@ -2575,24 +2633,31 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
      * Supports legacy JS/TS/HJSON files and .toolpkg containers.
      */
     fun addPackageFileFromExternalStorage(filePath: String): String {
-        return importPackageFileFromExternalStorage(filePath)
-    }
-
-    private fun importPackageFileFromExternalStorage(filePath: String): String {
         return try {
-            if (filePath.endsWith(TOOLPKG_EXTENSION, ignoreCase = true)) {
-                installOrUpdateToolPkgArtifact(filePath)
-            } else {
-                installOrUpdateStandaloneArtifact(filePath)
-            }
+            importArtifact(filePath, null) {}
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            if (error is CancellationException) throw error
             AppLogger.e(TAG, "External package import failed (${error.javaClass.simpleName})")
             "Error importing package: ${error.message}"
         }
     }
+
+    internal fun importWithOutcome(filePath: String, checkCancelled: () -> Unit = {}): PackageImportOutcome {
+        val publication = PackageImportPublication()
+        return publication.track { importArtifact(filePath, publication, checkCancelled) }
+    }
+
+    private fun importArtifact(
+        filePath: String,
+        publication: PackageImportPublication?,
+        checkCancelled: () -> Unit,
+    ): String =
+        if (filePath.endsWith(TOOLPKG_EXTENSION, ignoreCase = true)) {
+            installToolPkg(filePath, null, null, publication, checkCancelled)
+        } else {
+            installStandalone(filePath, null, null, null, publication, checkCancelled)
+        }
 
     fun installOrUpdateStandaloneArtifact(
         filePath: String,
@@ -2600,6 +2665,17 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
         expectedSha256: String? = null,
         expectedPreviousSha256: String? = null,
         checkCancelled: () -> Unit = {}
+    ): String = installStandalone(
+        filePath, expectedPackageId, expectedSha256, expectedPreviousSha256, null, checkCancelled,
+    )
+
+    private fun installStandalone(
+        filePath: String,
+        expectedPackageId: String?,
+        expectedSha256: String?,
+        expectedPreviousSha256: String?,
+        publication: PackageImportPublication?,
+        checkCancelled: () -> Unit,
     ): String {
         ensureInitialized()
         val source = File(filePath)
@@ -2659,6 +2735,7 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
                     enabledPackageNamesCache = enabled
                     enabledPackageNameSetCache = enabled.toSet()
                 }
+                publication?.begin()
                 publishStandalonePackageFile(staging, target, previousFile,
                     publishState = {
                         previousPackage?.let { previous ->
@@ -2688,6 +2765,7 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
                         if (wasActive) registerPackageTools(selectToolPackageState(previousPackage))
                     }
                 )
+                publication?.published()
                 destination = target
             }
             if (preferencesChanged) notifyToolPkgRuntimeChangeListeners()
@@ -2741,6 +2819,14 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
         filePath: String,
         expectedPackageId: String? = null,
         expectedSha256: String? = null,
+    ): String = installToolPkg(filePath, expectedPackageId, expectedSha256, null) {}
+
+    private fun installToolPkg(
+        filePath: String,
+        expectedPackageId: String?,
+        expectedSha256: String?,
+        publication: PackageImportPublication?,
+        checkCancelled: () -> Unit,
     ): String {
         ensureInitialized()
         val sourceFile = File(filePath)
@@ -2776,6 +2862,7 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
             throw IllegalStateException("A non-ToolPkg package with name '$packageId' already exists")
         }
 
+        checkCancelled()
         val storedArtifact = toolPkgArtifactStore.storeArtifact(sourceFile, report)
         val parsed =
             loadToolPkgFromExternalFile(storedArtifact)
@@ -2802,6 +2889,7 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
             "ToolPkg subpackage name conflict: ${conflicts.joinToString()}"
         }
 
+        checkCancelled()
         val previousActive = toolPkgArtifactStore.readActive(packageId)
         val transactionDir =
             KiyoriPaths.toolPkgBuildTransactionDir(
@@ -2809,7 +2897,7 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
                 "install-${UUID.randomUUID()}",
             )
         val quarantinedFiles = mutableListOf<Pair<File, File>>()
-        try {
+        fun activate() {
             findDuplicateExternalToolPkgFiles(
                 containerPackageName = packageId,
                 preferredFilePath = storedArtifact.absolutePath,
@@ -2850,15 +2938,8 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
             }
 
             destroyToolPkgExecutionEngines(packageId)
-            quarantinedFiles.forEach { (_, stagedFile) ->
-                check(!stagedFile.exists() || stagedFile.delete()) {
-                    "Unable to remove the replaced external ToolPkg artifact"
-                }
-            }
-            transactionDir.deleteRecursively()
-            toolPkgArtifactStore.cleanupUnreferencedArtifacts()
-            return "Successfully imported toolpkg: $packageId\nArtifact SHA-256: ${report.artifactSha256}"
-        } catch (error: Exception) {
+        }
+        fun restore() {
             toolPkgArtifactStore.restoreActive(packageId, previousActive)
             quarantinedFiles.asReversed().forEach { (originalFile, stagedFile) ->
                 if (stagedFile.exists()) {
@@ -2868,24 +2949,20 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
                 }
             }
             invalidateExternalPackageScanCache()
-            runCatching {
-                loadAvailablePackages(refreshExternalOnly = true)
-            }.onFailure { if (it is CancellationException) throw it }.onFailure { restoreError ->
-                logToolPkgError(
-                    "Failed to restore ToolPkg package snapshot after install error: ${restoreError.message}",
-                    restoreError,
-                )
-            }
-            transactionDir.deleteRecursively()
-            runCatching { toolPkgArtifactStore.cleanupUnreferencedArtifacts() }.onFailure { if (it is CancellationException) throw it }
-                .onFailure { cleanupError ->
-                    logToolPkgError(
-                        "Failed to clean unreferenced ToolPkg artifacts after install error: ${cleanupError.message}",
-                        cleanupError,
-                    )
-                }
-            throw error
+            loadAvailablePackages(refreshExternalOnly = true)
+            check(transactionDir.deleteRecursively()) { "Unable to clean ToolPkg rollback directory" }
+            toolPkgArtifactStore.cleanupUnreferencedArtifacts()
         }
+        publishToolPkgImport(publication, ::activate, ::restore) {
+            quarantinedFiles.forEach { (_, stagedFile) ->
+                check(!stagedFile.exists() || stagedFile.delete()) {
+                    "Unable to remove the replaced external ToolPkg artifact"
+                }
+            }
+            check(transactionDir.deleteRecursively()) { "Unable to clean ToolPkg transaction directory" }
+            toolPkgArtifactStore.cleanupUnreferencedArtifacts()
+        }
+        return "Successfully imported toolpkg: $packageId\nArtifact SHA-256: ${report.artifactSha256}"
     }
 
     private fun collectRelatedToolPkgLoadErrors(

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="package_directory_busy">Proses sedang berlangsung. Mohon tunggu.</string>
+    <string name="package_import_not_started">Instalasi belum dimulai. Periksa berkas dan izin baca.</string>
+    <string name="package_import_rejected">Pemeriksaan awal gagal. Periksa informasi paket dan versi yang terinstal.</string>
+    <string name="package_import_verify">Instalasi belum dapat dikonfirmasi. Periksa daftar sebelum mengimpor lagi.</string>
+    <string name="package_import_post_install">Paket sudah terinstal, tetapi langkah berikutnya belum selesai. Periksa daftar dan pengaturan.</string>
+    <string name="package_import_refresh_failed">Paket sudah terinstal, tetapi daftar gagal diperbarui. Periksa daftar tanpa mengimpor ulang.</string>
+    <string name="package_directory_stale">Pembaruan gagal. Daftar yang ditampilkan mungkin sudah kedaluwarsa.</string>
+    <string name="package_directory_unavailable">Daftar tidak dapat dibaca. Muat ulang daftar.</string>
+    <string name="package_import_result">Hasil impor</string>
+    <string name="package_directory_check">Periksa daftar</string>
+</resources>
