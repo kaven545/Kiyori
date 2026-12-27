@@ -49,6 +49,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -256,13 +257,7 @@ fun ReadAloudPlayerScreenContent(
                         .padding(vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    PlayerProgressSlider(
-                        modifier = Modifier
-                            .padding(horizontal = 24.dp),
-                        value = state.chapterPosition.coerceIn(0, state.chapterLength).toFloat(),
-                        onValueChange = { onIntent(ReadAloudPlayerIntent.SeekTo(it.toInt())) },
-                        valueRange = 0f..state.chapterLength.coerceAtLeast(1).toFloat(),
-                    )
+                    ReadAloudProgressSlider(state, onIntent, Modifier.padding(horizontal = 24.dp))
 
                     Row(
                         modifier = Modifier
@@ -276,8 +271,10 @@ fun ReadAloudPlayerScreenContent(
                             style = LegadoTheme.typography.labelSmall,
                             color = LegadoTheme.colorScheme.onSurfaceVariant,
                         )
+                        val length = state.chapterLength.coerceAtLeast(0)
+                        val position = state.chapterPosition.coerceIn(0, length)
                         AppText(
-                            "${(state.chapterPosition * 100 / state.chapterLength.coerceAtLeast(1))}%",
+                            "${position * 100L / length.coerceAtLeast(1)}%",
                             style = LegadoTheme.typography.labelSmall,
                             color = LegadoTheme.colorScheme.onSurfaceVariant,
                         )
@@ -735,6 +732,34 @@ private fun ReadAloudSpeedSheet(
             },
             valueRange = READ_ALOUD_SPEED_MIN.toFloat()..READ_ALOUD_SPEED_MAX.toFloat(),
             steps = READ_ALOUD_SPEED_MAX - READ_ALOUD_SPEED_MIN - 1,
+        )
+    }
+}
+
+@Composable
+internal fun ReadAloudProgressSlider(
+    state: ReadAloudPlayerUiState,
+    onIntent: (ReadAloudPlayerIntent) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    key(state.bookUrl, state.chapterIndex) {
+        // 协调器把未知长度也抬到 1。只有正文确为单字符时才承认这个上界。
+        val length = state.chapterLength.takeIf {
+            it > 1 || (it == 1 && state.chapterText.length == 1)
+        } ?: 0
+        PlayerProgressSlider(
+            value = state.chapterPosition.toFloat(),
+            onValueChange = {
+                onIntent(ReadAloudPlayerIntent.SeekTo(it.toInt().coerceAtMost(length)))
+                true
+            },
+            valueRange = 0f..length.toFloat(),
+            label = stringResource(R.string.progress),
+            valueText = { "${formatPosition(it.toInt())} / ${formatPosition(length)}" },
+            canSeek = state.readAloudRunning && state.chapterIndex >= 0 &&
+                length in 1..state.chapterText.length && state.chapterText.isNotBlank(),
+            integerValues = true,
+            modifier = modifier,
         )
     }
 }

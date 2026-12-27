@@ -23,6 +23,8 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -57,6 +59,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,6 +75,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -89,6 +93,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.ui.PlayerView
@@ -134,6 +139,16 @@ private const val VIDEO_FULLSCREEN_SIZE_ANIM_MILLIS = 300
 
 /** 控制浮层显隐的淡入淡出时长。 */
 private const val VIDEO_CONTROLS_FADE_MILLIS = 180
+
+private data class SeekableVideo(val item: MediaItem, val durationMs: Long)
+
+private fun Player.seekableVideo(): SeekableVideo? {
+    if (!isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM) ||
+        !isCurrentMediaItemSeekable || isPlayingAd || duration <= 0L ||
+        (playbackState != Player.STATE_READY && playbackState != Player.STATE_ENDED)
+    ) return null
+    return currentMediaItem?.let { SeekableVideo(it, duration) }
+}
 
 /** 默认 16:9 高度最多占屏幕高的比例：横屏窗口下 16:9 会比屏幕还高，压一层留信息区。 */
 private const val PLAYER_DEFAULT_MAX_RATIO = 0.58f
@@ -249,6 +264,7 @@ fun VideoPlayerScreen(
 
     // 画面方向：书源里既有横屏番剧也有竖屏短剧，一律按横屏窗口开全屏，竖屏片源就会
     // 挂在两条大黑边中间。全屏时按画面自身的比例选窗口方向，片源没解析出尺寸时维持横屏。
+    var seekableVideo by remember { mutableStateOf<SeekableVideo?>(null) }
     val videoSize by produceState(
         initialValue = runCatching { VideoPlay.player.videoSize }.getOrDefault(VideoSize.UNKNOWN),
     ) {
@@ -257,9 +273,14 @@ fun VideoPlayerScreen(
             override fun onVideoSizeChanged(size: VideoSize) {
                 value = size
             }
+
+            override fun onEvents(player: Player, events: Player.Events) {
+                seekableVideo = player.seekableVideo()
+            }
         }
         player.addListener(listener)
         value = player.videoSize
+        seekableVideo = player.seekableVideo()
         awaitDispose { player.removeListener(listener) }
     }
 
@@ -318,10 +339,16 @@ fun VideoPlayerScreen(
         }
     }
 
-    // 控制条自动收起：播放中 3.5 秒无操作就藏起来；暂停或菜单展开时保持常驻
-    LaunchedEffect(controlsVisible, state.isPlaying, menuExpanded) {
+    // 播放时沿用 3.5 秒，并尊重系统为辅助操作延长的等待时间。
+    val controlsTimeout = LocalAccessibilityManager.current?.calculateRecommendedTimeoutMillis(
+        originalTimeoutMillis = 3_500L,
+        containsIcons = true,
+        containsText = true,
+        containsControls = true,
+    ) ?: 3_500L
+    LaunchedEffect(controlsVisible, state.isPlaying, menuExpanded, controlsTimeout) {
         if (controlsVisible && state.isPlaying && !menuExpanded) {
-            delay(3_500)
+            delay(controlsTimeout)
             controlsVisible = false
         }
     }
@@ -451,6 +478,9 @@ fun VideoPlayerScreen(
                             topInset = fullscreen,
                             isPlaying = state.isPlaying,
                             isLoading = state.isLoading,
+                            seekableVideo = seekableVideo.takeIf {
+                                controlsVisible && !state.isLoading && state.error == null
+                            },
                             progress = progressState,
                             menuExpanded = menuExpanded,
                             // 书源相关菜单项按会话能力出现：RSS/直链没有书源，
@@ -1031,6 +1061,29 @@ private fun EpisodeSection(
     }
 }
 
+@Composable
+internal fun VideoControlsFrame(
+    modifier: Modifier,
+    topInset: Boolean,
+    content: @Composable BoxScope.(compact: Boolean) -> Unit,
+) {
+    BoxWithConstraints(modifier) {
+        val screenDensity = LocalDensity.current
+        val safeTop = if (topInset) {
+            val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+            with(screenDensity) { insets.getTop(screenDensity).toDp() }
+        } else 0.dp
+        // 顶栏及触控外扩 52dp，进度和操作行含内距 104dp。极矮窗口只做纵向滚动，
+        // 保留滑杆独立的横向手势；普通高度不在视频手势层之上增加滚动拦截。
+        val required = safeTop + 156.dp
+        val compact = maxHeight < 272.dp || maxHeight < required
+        val frame = if (maxHeight < required) {
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).heightIn(min = required)
+        } else Modifier.fillMaxSize()
+        Box(frame) { content(compact) }
+    }
+}
+
 /**
  * 播放器浮层：顶栏、中央播放键、左右侧快捷操作、进度条与操作行。
  *
@@ -1043,6 +1096,7 @@ private fun VideoPlayerOverlay(
     topInset: Boolean,
     isPlaying: Boolean,
     isLoading: Boolean,
+    seekableVideo: SeekableVideo?,
     progress: State<VideoPlaybackProgress>,
     menuExpanded: Boolean,
     hasSource: Boolean,
@@ -1059,7 +1113,7 @@ private fun VideoPlayerOverlay(
     onToggleFullscreen: () -> Unit,
     onIntent: (VideoPlayerIntent) -> Unit,
 ) {
-    Box(modifier = modifier) {
+    VideoControlsFrame(modifier, topInset) { compact ->
         // 顶部渐隐遮罩 + 顶栏
         Box(modifier = Modifier.fillMaxWidth()) {
             Box(
@@ -1087,7 +1141,7 @@ private fun VideoPlayerOverlay(
         }
 
         // 中央：项目统一播放键，自带加载态。压在画面上，不要容器色块挡视线
-        AnimatedPlayPauseButton(
+        if (!compact) AnimatedPlayPauseButton(
             isPlaying = isPlaying,
             contentDescription = stringResource(R.string.play_video),
             onClick = onTogglePlay,
@@ -1115,9 +1169,11 @@ private fun VideoPlayerOverlay(
                 )
                 .padding(horizontal = 12.dp, vertical = 4.dp),
         ) {
-            ProgressBarRow(progress = progress, onSeek = onSeek)
+            key(seekableVideo) {
+                ProgressBarRow(progress, seekableVideo?.durationMs, onSeek)
+            }
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().height(48.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // 全屏时页面上没有选集入口，才在控制条补上；竖屏有「选集」页，不重复
@@ -1136,6 +1192,17 @@ private fun VideoPlayerOverlay(
                     enabled = canPrevious,
                 ) {
                     onIntent(VideoPlayerIntent.PreviousEpisode)
+                }
+                if (compact) {
+                    AnimatedPlayPauseButton(
+                        isPlaying = isPlaying,
+                        contentDescription = stringResource(R.string.play_video),
+                        onClick = onTogglePlay,
+                        modifier = Modifier.size(48.dp),
+                        isLoading = isLoading,
+                        showContainer = false,
+                        tint = Color.White,
+                    )
                 }
                 OverlayIconButton(
                     icon = AppIcons.Next,
@@ -1171,30 +1238,70 @@ private fun VideoPlayerOverlay(
 @Composable
 private fun ProgressBarRow(
     progress: State<VideoPlaybackProgress>,
+    seekableDurationMs: Long?,
     onSeek: (Long) -> Unit,
 ) {
     val value = progress.value
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        AppText(
-            text = formatTime(value.positionMs),
-            color = Color.White,
-            style = LegadoTheme.typography.labelSmall,
-        )
-        // 复用听书的进度条：2dp 细轨道 + 拖动放大，比 M3 Slider 轻
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // 两端时间在大字号下也要给滑杆留出 48dp 热区与两侧间距。
+        val timeWidth = ((maxWidth - 68.dp) / 2).coerceAtLeast(0.dp)
+        val timeModifier = Modifier.widthIn(min = minOf(32.dp, timeWidth), max = timeWidth)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AppText(
+                text = formatTime(value.positionMs),
+                modifier = timeModifier,
+                overflow = TextOverflow.Ellipsis,
+                maxLines = 1,
+                color = Color.White,
+                style = LegadoTheme.typography.labelSmall,
+            )
+            VideoProgressSlider(
+                value,
+                seekableDurationMs,
+                onSeek,
+                Modifier.weight(1f).padding(horizontal = 10.dp),
+            )
+            AppText(
+                text = formatTime(value.durationMs),
+                modifier = timeModifier,
+                overflow = TextOverflow.Ellipsis,
+                maxLines = 1,
+                color = Color.White,
+                style = LegadoTheme.typography.labelSmall,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun VideoProgressSlider(
+    value: VideoPlaybackProgress,
+    seekableDurationMs: Long?,
+    onSeek: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // 进度心跳和播放器事件独立到达。换集时不能把旧时长折算到新媒体上。
+    key(value.durationMs) {
+        fun position(fraction: Float) = (fraction.toDouble() * value.durationMs).toLong()
         PlayerProgressSlider(
             value = value.fraction,
-            onValueChange = { onSeek((it * value.durationMs).toLong()) },
+            onValueChange = {
+                val target = position(it)
+                if (target == value.positionMs) false else {
+                    onSeek(target)
+                    true
+                }
+            },
             valueRange = 0f..1f,
-            modifier = Modifier
-                .weight(1f)
-                .padding(horizontal = 10.dp),
+            label = stringResource(R.string.progress),
+            valueText = {
+                val displayed = if (it == value.fraction) value.positionMs else position(it)
+                "${formatTime(displayed)} / ${formatTime(value.durationMs)}"
+            },
+            canSeek = value.durationMs > 0L && value.durationMs == seekableDurationMs,
+            modifier = modifier,
             activeColor = Color.White,
             inactiveColor = Color.White.copy(alpha = 0.38f),
-        )
-        AppText(
-            text = formatTime(value.durationMs),
-            color = Color.White,
-            style = LegadoTheme.typography.labelSmall,
         )
     }
 }

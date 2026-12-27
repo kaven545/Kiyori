@@ -52,6 +52,7 @@ import androidx.compose.material.icons.filled.WbTwilight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -321,13 +322,7 @@ fun AudioPlayScreenContent(
                     .padding(vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                PlayerProgressSlider(
-                    modifier = Modifier
-                        .padding(horizontal = 24.dp),
-                    value = state.position.coerceIn(0, state.duration).toFloat(),
-                    onValueChange = { onIntent(AudioPlayIntent.SeekTo(it.toInt())) },
-                    valueRange = 0f..state.duration.coerceAtLeast(1).toFloat(),
-                )
+                AudioProgressSlider(state, onIntent, Modifier.padding(horizontal = 24.dp))
 
                 Row(
                     modifier = Modifier
@@ -841,6 +836,32 @@ private fun AudioCoverPage(
     }
 }
 
+
+@Composable
+internal fun AudioProgressSlider(
+    state: AudioPlayUiState,
+    onIntent: (AudioPlayIntent) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // 章节切换即使总时长相同也须取消上一章尚未松手的拖动。
+    key(state.bookUrl, state.chapterIndex) {
+        val duration = state.duration.coerceAtLeast(0)
+        PlayerProgressSlider(
+            value = state.position.toFloat(),
+            onValueChange = {
+                onIntent(AudioPlayIntent.SeekTo(it.toInt().coerceAtMost(duration)))
+                true
+            },
+            valueRange = 0f..duration.toFloat(),
+            label = stringResource(R.string.progress),
+            valueText = { "${formatAudioTime(it.toInt())} / ${formatAudioTime(duration)}" },
+            canSeek = duration > 0 && !state.isLoading &&
+                (state.status == Status.PLAY || state.status == Status.PAUSE),
+            integerValues = true,
+            modifier = modifier,
+        )
+    }
+}
 
 private fun formatAudioTime(valueMs: Int): String {
     val totalSeconds = (valueMs / 1000).coerceAtLeast(0)
