@@ -58,6 +58,11 @@ APK 构建由进程级 `WebToAppBuildSessionManager` 持有可取消、可重入
 R8、权限和 native 接线。模板通过生成资产进入宿主构建目录，源 assets 不保存生成 APK。
 上游导出器只能选择此模板，禁止把 Kiyori APK 作为导出输入；模板缺失明确失败。
 
+独立壳在配置 `generateShellStrings` 时从仓库根目录选择 `.venv` 的 Python 路径并声明为任务输入。
+生成动作只通过 Gradle 注入的 `ExecOperations` 调用指定解释器，读取已同步的运行时源码、壳覆盖目录
+及上游翻译，写入壳构建目录下的 `generated/shellStrings`。解释器不可用或脚本非零退出时构建失败。
+适配规则由 `tools/webtoapp/configure_build.py` 维护，须与壳脚本和 `GenerateShellStringsTask` 同步。
+
 模板是独立 APK，保持原版 API23 兼容 Compose；内置宿主库使用 Kiyori 已有 Compose ABI。
 内置库的版本常量保留上游 `2.9.9 / 93`，供备份与诊断解释来源；Kiyori 实际安装身份
 仍为 `com.kiyori / 0.1.0 / 1`，模板辅助 APK 的安装版本也固定为 `0.1.0 / 1`。

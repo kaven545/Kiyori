@@ -324,6 +324,9 @@ val generateShellStrings = tasks.register<GenerateShellStringsTask>("generateShe
     group = "build"
     dependsOn(syncShellRuntimeSources)
 
+    val windows = providers.systemProperty("os.name").get().lowercase().contains("windows")
+    val interpreter = if (windows) ".venv/Scripts/python.exe" else ".venv/bin/python"
+    pythonExecutable.set(rootProject.layout.projectDirectory.file(interpreter).asFile.absolutePath)
     script.set(rootProject.layout.projectDirectory.file("libraries/webtoapp/upstream/scripts/generate_shell_strings.py"))
     i18nDir.set(rootProject.layout.projectDirectory.dir("libraries/webtoapp/upstream/app/src/main/java/com/webtoapp/core/i18n"))
     syncedSrcDir.set(layout.buildDirectory.dir("generated/shellRuntimeSrc"))

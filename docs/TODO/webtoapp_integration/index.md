@@ -4,6 +4,18 @@ status: verification_pending
 
 # WebToApp 网页打包内置
 
+## 独立模板的字符串生成（2026-12-27）
+
+W008 / G001 / F01-01 按[独立模板与依赖](../../doc-src/contracts/webtoapp_packaging.md#独立模板与依赖)
+同步适配器、壳任务注册和任务类。保留运行时源同步、覆盖目录扫描、裁剪输出与非零退出失败。
+只对齐三处已有注册写法，不调整模板发布、原生 ABI、资源同步或上游锁。
+
+- 主机待在隔离副本执行 `ci/test/test_webtoapp_build_adapter.py`，对照两个构建脚本和三个任务类，
+  再运行 `:buildSrc:test` 核对参数、空格路径、解释器缺失与脚本错误。
+- 连续两次运行 `:webtoapp:shell:generateShellStrings --configuration-cache --configuration-cache-problems=fail --rerun-tasks`，
+  另验宿主配置、模板依赖和实际产物。W003、W014 与 V01-01 至 V01-04 均为 `verification_pending`。
+  回退须同步撤回适配器及对应生成文件，保持独立模板和上游锁不变。
+
 ## 应用工坊数据保全、AI 一致性与企业级 UI 完善（2026-12-11）
 
 本轮依据 AI 测试报告及源码复核深度完善应用工坊，保持 `libraries/webtoapp/upstream/` 零修改（通过 `REPLACED_UPSTREAM_SOURCES` 扩展至 19 份，含 `BrowserIdentity.kt`）并保留既有应用身份与用户交付物：
