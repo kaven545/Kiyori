@@ -1,8 +1,5 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample data extraction rules file; uncomment and customize as necessary.
-   See https://developer.android.com/about/versions/12/backup-restore#xml-changes
-   for details.
--->
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 云备份和设备迁移都须与 backup_rules.xml 保持相同排除项。 -->
 <data-extraction-rules>
     <cloud-backup>
         <!-- WebView 管理的网页账号和普通浏览器站点数据只留在本机。 -->
@@ -49,16 +46,21 @@
         <exclude domain="root" path="datastore/external_http_api_preferences.preferences_pb"/>
         <exclude domain="root" path="datastore/external_http_api_preferences.preferences_pb.tmp"/>
         <exclude domain="root" path="datastore/external_http_api_preferences.preferences_pb.bak"/>
+        <!-- SharedPreferences 及 AtomicFile 的恢复副本可能同样包含凭据。 -->
+        <exclude domain="sharedpref" path="env_preferences.xml"/>
+        <exclude domain="sharedpref" path="env_preferences.xml.bak"/>
+        <exclude domain="file" path="anime/sync-secrets.bin"/>
+        <exclude domain="file" path="anime/sync-secrets.bin.new"/>
+        <exclude domain="file" path="anime/sync-secrets.bin.bak"/>
         <exclude domain="file" path="browser_download_tasks.json"/>
+        <exclude domain="file" path="browser_download_tasks.json.new"/>
+        <exclude domain="file" path="browser_download_tasks.json.bak"/>
         <!-- 崩溃诊断、错误原文备份与损坏模型配置副本不可进入云备份（R3-11 / R3-16）。 -->
         <exclude domain="file" path="crash-reports/"/>
         <exclude domain="file" path="Kiyori/errors/"/>
         <exclude domain="file" path="kiyori_corrupted_configs/"/>
         <exclude domain="file" path="kiyori_restore_recovery/"/>
-        <!-- TODO: Use <include> and <exclude> to control what is backed up.
-        <include .../>
-        <exclude .../>
-        -->
+        <exclude domain="database" path=".restore_pending_recovery.json"/>
     </cloud-backup>
     <device-transfer>
         <!-- WebView 管理的网页账号和普通浏览器站点数据只留在本机。 -->
@@ -105,11 +107,20 @@
         <exclude domain="root" path="datastore/external_http_api_preferences.preferences_pb"/>
         <exclude domain="root" path="datastore/external_http_api_preferences.preferences_pb.tmp"/>
         <exclude domain="root" path="datastore/external_http_api_preferences.preferences_pb.bak"/>
+        <!-- SharedPreferences 及 AtomicFile 的恢复副本可能同样包含凭据。 -->
+        <exclude domain="sharedpref" path="env_preferences.xml"/>
+        <exclude domain="sharedpref" path="env_preferences.xml.bak"/>
+        <exclude domain="file" path="anime/sync-secrets.bin"/>
+        <exclude domain="file" path="anime/sync-secrets.bin.new"/>
+        <exclude domain="file" path="anime/sync-secrets.bin.bak"/>
         <exclude domain="file" path="browser_download_tasks.json"/>
+        <exclude domain="file" path="browser_download_tasks.json.new"/>
+        <exclude domain="file" path="browser_download_tasks.json.bak"/>
         <!-- 崩溃诊断、错误原文备份与损坏模型配置副本不可进入设备间迁移备份（R3-11 / R3-16）。 -->
         <exclude domain="file" path="crash-reports/"/>
         <exclude domain="file" path="Kiyori/errors/"/>
         <exclude domain="file" path="kiyori_corrupted_configs/"/>
         <exclude domain="file" path="kiyori_restore_recovery/"/>
+        <exclude domain="database" path=".restore_pending_recovery.json"/>
     </device-transfer>
 </data-extraction-rules>

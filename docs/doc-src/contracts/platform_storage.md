@@ -129,6 +129,18 @@ Android 标准文件工具的递归复制统一调用 `copyLocalDirectory`：枚
 - `KiyoriBackupPaths` 是无状态投影，`OperitPaths / OperitBackupDirs` 保持 JVM 兼容门面，不重复计算路径。
 - 不自动读取、合并或删除 `Download/Operit`；旧公共 ToolPkg 数据只在用户选择 SAF 输入并通过包专属验证后导入。
 
+### Android 系统备份排除
+
+旧版自动备份、云备份及设备迁移使用相同的排除清单。`EnvPreferences` 在一个共享偏好文件中保存应用
+环境变量和用户配置的天气密钥，因此整份 `env_preferences.xml` 与其备份副本留在本机。
+番剧同步凭据 `anime/sync-secrets.bin` 及其 `.new`、`.bak` 伴随件同样排除，普通番剧资料保留。
+浏览器下载任务文件 `browser_download_tasks.json` 及其 `.new`、`.bak` 副本也仅留在本机。
+旧 GitHub、外部 HTTP 及模型凭据继续按两个 DataStore 根排除。Room 的固定恢复日志不随系统迁移，
+主数据库和备份偏好不在此次排除范围内。
+
+这些规则只覆盖系统备份。Room 按事务生成的暂存目录、回滚目录和带随机后缀的临时日志无法用固定路径逐一匹配，
+需待事务文件集中到固定私有目录后再同步规则。应用原始快照及旧凭据迁移另行核验。
+
 ### Linux 文件适配与路径设置
 
 `ManagedLocalFileBridge` 将严格工具的来源与目标分别解析后委派原引擎；唯一 Linux 挂载事实来自
