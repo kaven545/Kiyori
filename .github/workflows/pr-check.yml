@@ -57,6 +57,17 @@ jobs:
             --github-output "$GITHUB_OUTPUT" \
             --step-summary "$GITHUB_STEP_SUMMARY"
 
+      - name: Prepare pinned terminal for readiness
+        id: terminal
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Compare against the event base before resolving any candidate submodule URL.
+          git diff --exit-code --quiet --ignore-submodules=none "$BASE_SHA" "$GITHUB_SHA" -- .gitmodules libraries/terminal
+          python3 -B ci/script/prepare_terminal.py --candidate "$GITHUB_SHA"
+
       - name: Check formal development readiness
         id: readiness
         continue-on-error: true
@@ -123,8 +134,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git submodule sync -- libraries/terminal
-          git submodule update --init --depth 1 libraries/terminal
           git -C libraries/terminal fetch --no-tags --depth 1 origin \
             "$(git ls-tree -r "$BASE_SHA" -- terminal libraries/terminal | awk '$1 == "160000" {print $3}')" \
             "$(git rev-parse "$CANDIDATE_SHA:libraries/terminal")"
@@ -196,6 +205,7 @@ jobs:
         if: always()
         env:
           PLAN_OUTCOME: ${{ steps.plan.outcome }}
+          TERMINAL_OUTCOME: ${{ steps.terminal.outcome }}
           READINESS_OUTCOME: ${{ steps.readiness.outcome }}
           ARCHITECTURE_OUTCOME: ${{ steps.architecture.outcome }}
           FRESH_CLONE_OUTCOME: ${{ steps.fresh_clone.outcome }}
@@ -232,6 +242,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
           check_stage candidate true "$PLAN_OUTCOME"
+          check_stage terminal true "$TERMINAL_OUTCOME"
           check_stage readiness true "$READINESS_OUTCOME"
           check_stage architecture true "$ARCHITECTURE_OUTCOME"
           check_stage fresh-clone true "$FRESH_CLONE_OUTCOME"

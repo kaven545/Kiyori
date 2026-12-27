@@ -69,6 +69,10 @@ PR 的 Markdown 步骤使用同一个 base 执行结构及说明检查，规则�
 依赖的 fresh clone 中运行。被 `.gitignore` 排除的 player AAR 由
 `prepare_android_dependencies.py` 生成，并由 Gradle `verifyPlayerNativeInputs`
 在 Android JVM/full lane 中严格核对哈希、成员、ABI、native 所有权、TLS 和 C++ 符号。
+两条工作流在原检出目录先用 `prepare_terminal.py` 核对事件提交、子模块声明及 gitlink，
+非递归检出固定的 `libraries/terminal` 并确认来源、HEAD 和干净状态，再执行完整 readiness。
+PR 还要求候选的声明和 gitlink 与事件基准一致。缺少访问权限、对象或必需源码时阻断后续交付。
+独立的新鲜克隆检查和 Android 构建阶段的递归初始化仍各自保留。
 正式 readiness 还锁定 llama.cpp 与 MNN 的精确 commit；`test_cmake_git_source.py`
 使用 CMake 自身验证 40 位十六进制 SHA 的识别边界，避免固定 commit 被错误地当作移动
 远端 ref 解析。
@@ -98,7 +102,7 @@ ctest --test-dir work/quickjs-host --output-on-failure
   M-01 额外核对精确文件集、49 次符号映射和规范化纯改名
 - 所有改动：比较 base/candidate 两棵 Git tree，只阻断 candidate 新增的本地断链；删除被文档引用的非 Markdown 文件也会检查
 - 跨子模块的本地链接按对应父树记录的 gitlink 提交验证，可递归读取嵌套 gitlink；子模块当前 HEAD 不参与判断。只检查父仓库自身的 Markdown，且仅在链接实际跨入子模块时要求其对象可读。缺少所需子模块或提交会明确报出 `markdown-submodule`，不会按目录前缀放行，也不会由检查器联网初始化。
-- PR 的 Markdown 步骤会先准备 libraries/terminal，并获取 base/candidate 各自记录的 libraries/terminal 提交；即使 shallow checkout 或本次更新了 gitlink，也能验证两棵确定的树。其他可选子模块不在该准备步骤内。
+- PR 的 Markdown 步骤复用准备好的 libraries/terminal，补取 base/candidate 各自记录的提交，再验证两棵确定的树。其他可选子模块不在该准备步骤内。
 - 本地化：按 locale、资源类型和 key 比较，只阻断 candidate 引入或实际触碰的错误
 - 翻译资源：运行 AAPT2 resource compile 检查资源语法，不执行 resource link 或完整 Android 构建
 - Kotlin/Java 和普通 Android 资源：运行 JVM unit tests 与 Android lint
