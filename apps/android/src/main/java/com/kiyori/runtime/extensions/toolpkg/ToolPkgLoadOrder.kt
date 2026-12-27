@@ -8,11 +8,42 @@ import java.util.PriorityQueue
 
 internal data class ToolPkgLoadOrderResult(
     val orderedContainers: List<ToolPkgContainerRuntime>,
-    val failures: Map<String, String>
-)
+    val failures: Map<String, String>,
+    private val requirements: Map<String, Map<String, ToolPkgManifestRequirement>>,
+    val dependentsByPackage: Map<String, Set<String>>,
+) {
+    /**
+     * 启用规划使用扫描时全目录的 resolve 结果，传入根容器的原名（子包取其所属容器）。
+     * 运行时仅选取已启用项的结果不推断未选根。失败根不能作为“无依赖”放行。
+     */
+    fun requiredPackagesFor(containerName: String): List<String> {
+        failures[containerName]?.let { throw IllegalArgumentException(it) }
+        require(containerName in requirements) { "ToolPkg '$containerName' is not in the resolved selection." }
+        // 逆拓扑收集可达项，再按加载顺序展开原名。只求当前根，避免为每个包缓存传递闭包。
+        val reachable = mutableSetOf(containerName)
+        for (container in orderedContainers.asReversed()) {
+            if (container.packageName in reachable) {
+                reachable.addAll(requirements.getValue(container.packageName).keys)
+            }
+        }
+        val required = linkedSetOf<String>()
+        for (container in orderedContainers) {
+            val name = container.packageName
+            if (name !in reachable) continue
+            // 容器按拓扑和用户顺序加入。独立包、子包在首个消费者之前加入，子包所属容器已经排在前面。
+            requirements.getValue(name).keys.filterNotTo(required) { it in requirements }
+            if (name != containerName) required.add(name)
+        }
+        return required.toList()
+    }
+}
 
 internal object ToolPkgLoadOrderResolver {
-    private sealed interface PackageReference {
+    private sealed interface Resolution
+    private object Missing : Resolution
+    private object Ambiguous : Resolution
+
+    private sealed interface PackageReference : Resolution {
         val packageName: String
         val containerPackageName: String?
         val version: String
@@ -47,33 +78,73 @@ internal object ToolPkgLoadOrderResolver {
             "com.operit.memory" to PackageReference.VirtualHostProvider("com.operit.memory", "1.0.0"),
         )
 
+    private class ReferenceIndex(
+        containers: Collection<ToolPkgContainerRuntime>,
+        availablePackages: Map<String, ToolPackage>,
+    ) {
+        private val availableByKey = linkedMapOf<String, ToolPackage>()
+        private val containerByReference = linkedMapOf<String, ToolPkgContainerRuntime>()
+        private val subpackageByReference = linkedMapOf<String, ToolPkgSubpackageRuntime>()
+        private val subpackageAliases = linkedMapOf<String, MutableList<ToolPkgSubpackageRuntime>>()
+
+        init {
+            availablePackages.forEach { (name, value) ->
+                availableByKey.putIfAbsent(name.lowercase(), value)
+            }
+            containers.forEach { container ->
+                containerByReference.putIfAbsent(container.packageName.lowercase(), container)
+                container.subpackages.forEach { subpackage ->
+                    subpackageByReference.putIfAbsent(subpackage.packageName.lowercase(), subpackage)
+                    subpackageAliases.getOrPut(subpackage.subpackageId.lowercase()) { mutableListOf() }.add(subpackage)
+                }
+            }
+        }
+
+        fun resolveReference(requirement: ToolPkgManifestRequirement): Resolution {
+            val key = requirement.id.trim().lowercase()
+            if (key.isEmpty()) return Missing
+            containerByReference[key]?.let { container ->
+                return PackageReference.Container(
+                    packageName = container.packageName,
+                    version = container.version
+                )
+            }
+            val subpackage = subpackageByReference[key] ?: subpackageAliases[key]?.let {
+                it.singleOrNull() ?: return Ambiguous
+            }
+            subpackage?.let {
+                // 子包版本由其 manifest 容器定义，不能因 JS 元数据缺键而误判依赖缺版本。
+                val owner = containerByReference[subpackage.containerPackageName.lowercase()] ?: return Missing
+                return PackageReference.Package(
+                    packageName = subpackage.packageName,
+                    version = owner.version,
+                    containerPackageName = owner.packageName
+                )
+            }
+            availableByKey[key]?.let { packageValue ->
+                return PackageReference.Package(
+                    packageName = packageValue.name,
+                    version = packageValue.version
+                )
+            }
+            // 只有完全没有实体匹配时才考虑宿主。版本不足、禁用和歧义都不能换提供方。
+            return virtualHostProviders[key] ?: Missing
+        }
+    }
+
     fun resolve(
         containers: Collection<ToolPkgContainerRuntime>,
         availablePackages: Map<String, ToolPackage>,
         enabledPackageNames: Collection<String>,
         preferredOrder: List<String>
     ): ToolPkgLoadOrderResult {
-        val availableByKey = linkedMapOf<String, ToolPackage>()
-        availablePackages.forEach { (packageName, packageValue) ->
-            availableByKey.putIfAbsent(packageName.lowercase(), packageValue)
-        }
-
-        val containerByReference = linkedMapOf<String, ToolPkgContainerRuntime>()
-        val subpackageByReference = linkedMapOf<String, ToolPkgSubpackageRuntime>()
-        val subpackageAliases = linkedMapOf<String, MutableList<ToolPkgSubpackageRuntime>>()
-        containers.forEach { container ->
-            containerByReference.putIfAbsent(container.packageName.lowercase(), container)
-            container.subpackages.forEach { subpackage ->
-                subpackageByReference.putIfAbsent(subpackage.packageName.lowercase(), subpackage)
-                subpackageAliases.getOrPut(subpackage.subpackageId.lowercase()) { mutableListOf() }.add(subpackage)
-            }
-        }
-
+        val snapshot = containers.toList()
+        val references = ReferenceIndex(snapshot, availablePackages)
         val enabledKeys = enabledPackageNames.map(String::trim)
             .filter(String::isNotBlank)
             .map(String::lowercase)
             .toSet()
-        val selectedContainers = containers.filter { container ->
+        val selectedContainers = snapshot.filter { container ->
             enabledKeys.contains(container.packageName.lowercase()) ||
                 container.subpackages.any { subpackage ->
                     enabledKeys.contains(subpackage.packageName.lowercase())
@@ -81,45 +152,14 @@ internal object ToolPkgLoadOrderResolver {
         }
         val selectedByKey = selectedContainers.associateBy { it.packageName.lowercase() }
         val failures = linkedMapOf<String, String>()
-
-        fun resolveReference(requirement: ToolPkgManifestRequirement): PackageReference? {
-            val normalized = requirement.id.trim()
-            if (normalized.isBlank()) {
-                return null
-            }
-            containerByReference[normalized.lowercase()]?.let { container ->
-                return PackageReference.Container(
-                    packageName = container.packageName,
-                    version = container.version
-                )
-            }
-            val subpackage = subpackageByReference[normalized.lowercase()]
-                ?: subpackageAliases[normalized.lowercase()]?.singleOrNull()
-            subpackage?.let {
-                // 子包版本由其 manifest 容器定义，不能因 JS 元数据缺键而误判依赖缺版本。
-                val packageVersion = containerByReference[subpackage.containerPackageName.lowercase()]?.version.orEmpty()
-                return PackageReference.Package(
-                    packageName = subpackage.packageName,
-                    version = packageVersion,
-                    containerPackageName = subpackage.containerPackageName
-                )
-            }
-            availableByKey[normalized.lowercase()]?.let { packageValue ->
-                return PackageReference.Package(
-                    packageName = packageValue.name,
-                    version = packageValue.version
-                )
-            }
-            virtualHostProviders[normalized.lowercase()]?.let { provider ->
-                return provider
-            }
-            return null
+        val requirements = selectedContainers.associate {
+            it.packageName to linkedMapOf<String, ToolPkgManifestRequirement>()
         }
+        val edges = linkedMapOf<String, MutableSet<String>>()
 
-        val edges = selectedContainers.associate { it.packageName to linkedSetOf<String>() }.toMutableMap()
-
-        fun addEdge(before: String, after: String) {
-            edges.getValue(before).add(after)
+        fun addEdge(before: String, after: String, requirement: ToolPkgManifestRequirement) {
+            requirements.getValue(after).putIfAbsent(before, requirement)
+            edges.getOrPut(before) { linkedSetOf() }.add(after)
         }
 
         fun requirementLabel(requirement: ToolPkgManifestRequirement): String {
@@ -143,17 +183,18 @@ internal object ToolPkgLoadOrderResolver {
 
         selectedContainers.forEach { container ->
             container.requires.forEach requirementLoop@ { requirement ->
-                val key = requirement.id.trim().lowercase()
-                if (key !in containerByReference && key !in subpackageByReference && subpackageAliases[key].orEmpty().size > 1) {
-                    failures[container.packageName] =
-                        "ToolPkg '${container.packageName}' requires ambiguous subpackage '${requirement.id}'; use its qualified package name."
-                    return@requirementLoop
-                }
-                val target = resolveReference(requirement)
-                if (target == null) {
-                    failures[container.packageName] =
-                        "ToolPkg '${container.packageName}' requires ${requirementLabel(requirement)}, but that package is not available."
-                    return@requirementLoop
+                val target = when (val resolved = references.resolveReference(requirement)) {
+                    Ambiguous -> {
+                        failures[container.packageName] =
+                            "ToolPkg '${container.packageName}' requires ambiguous subpackage '${requirement.id}'; use its qualified package name."
+                        return@requirementLoop
+                    }
+                    Missing -> {
+                        failures[container.packageName] =
+                            "ToolPkg '${container.packageName}' requires ${requirementLabel(requirement)}, but that package is not available."
+                        return@requirementLoop
+                    }
+                    is PackageReference -> resolved
                 }
 
                 val versionFailure = requirement.targetVersionFailure(target.version)
@@ -178,17 +219,19 @@ internal object ToolPkgLoadOrderResolver {
                             failures[container.packageName] =
                                 "ToolPkg '${container.packageName}' requires ${requirementLabel(requirement)} to be enabled."
                         } else {
-                            addEdge(target.packageName, container.packageName)
+                            addEdge(target.packageName, container.packageName, requirement)
                         }
                     }
                     is PackageReference.Package -> {
-                        if (!enabledKeys.contains(target.packageName.lowercase())) {
+                        val owner = target.containerPackageName
+                        if (target.packageName.lowercase() !in enabledKeys ||
+                            (owner != null && owner.lowercase() !in selectedByKey)
+                        ) {
                             failures[container.packageName] =
                                 "ToolPkg '${container.packageName}' requires ${requirementLabel(requirement)} to be enabled."
                         } else {
-                            target.containerPackageName
-                                ?.takeIf { selectedByKey.containsKey(it.lowercase()) }
-                                ?.let { addEdge(it, container.packageName) }
+                            if (owner != null) addEdge(owner, container.packageName, requirement)
+                            addEdge(target.packageName, container.packageName, requirement)
                         }
                     }
                     is PackageReference.VirtualHostProvider -> Unit
@@ -196,26 +239,18 @@ internal object ToolPkgLoadOrderResolver {
             }
         }
 
-        var changed: Boolean
-        do {
-            changed = false
-            selectedContainers.forEach { container ->
-                if (failures.containsKey(container.packageName)) {
-                    return@forEach
-                }
-                val invalidRequiredContainer = container.requires.firstOrNull { requirement ->
-                    val target = resolveReference(requirement)
-                    target?.containerPackageName?.let { containerName ->
-                        failures.containsKey(containerName)
-                    } == true
-                }
-                if (invalidRequiredContainer != null) {
-                    failures[container.packageName] =
-                        "ToolPkg '${container.packageName}' requires ${requirementLabel(invalidRequiredContainer)}, which cannot be loaded."
-                    changed = true
-                }
+        // 复用同一次解析的反向边传播失败，不再逐轮查找名称或重复遍历无关容器。
+        val rejected = ArrayDeque(failures.keys)
+        while (rejected.isNotEmpty()) {
+            val failed = rejected.removeFirst()
+            for (consumer in edges[failed].orEmpty()) {
+                if (consumer in failures) continue
+                val requirement = requirements.getValue(consumer).getValue(failed)
+                failures[consumer] =
+                    "ToolPkg '$consumer' requires ${requirementLabel(requirement)}, which cannot be loaded."
+                rejected.addLast(consumer)
             }
-        } while (changed)
+        }
 
         val preferredOrderIndex = preferredOrder.map(String::trim)
             .filter(String::isNotBlank)
@@ -264,7 +299,9 @@ internal object ToolPkgLoadOrderResolver {
         val containersByName = selectedContainers.associateBy { it.packageName }
         return ToolPkgLoadOrderResult(
             orderedContainers = orderedNames.mapNotNull(containersByName::get),
-            failures = failures
+            failures = failures,
+            requirements = requirements,
+            dependentsByPackage = edges,
         )
     }
 }
