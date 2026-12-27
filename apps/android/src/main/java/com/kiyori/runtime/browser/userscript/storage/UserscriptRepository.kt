@@ -43,6 +43,8 @@ import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
@@ -77,6 +79,87 @@ internal class UserscriptRepository private constructor(
             return instance ?: synchronized(this) {
                 instance ?: UserscriptRepository(context.applicationContext).also { instance = it }
             }
+        }
+
+        internal suspend fun checkedUpdate(
+            installed: UserscriptEntity,
+            fetch: suspend (String, UserscriptInstallSourceType) -> UserscriptInstallPreview,
+            current: suspend () -> UserscriptEntity?,
+        ): UserscriptInstallPreview? {
+            // 版本检查只使用原来的单次响应，不能把另一个地址的脚本当成已确认的内容。
+            val target = installed.updateUrl ?: installed.downloadUrl ?: installed.sourceUrl ?: return null
+            val preview = fetch(target, UserscriptInstallSourceType.UPDATE)
+            currentCoroutineContext().ensureActive()
+            if (compareVersions(preview.metadata.version, installed.version) <= 0) return null
+            val candidate = preview.copy(
+                isUpdate = true,
+                existingScriptId = installed.id,
+                expectedRevisionId = installed.activeRevisionId,
+            )
+            requireInstallSource(candidate, current())
+            currentCoroutineContext().ensureActive()
+            return candidate
+        }
+
+        internal fun requireInstallSource(preview: UserscriptInstallPreview, existing: UserscriptEntity?) {
+            // 检查与确认是两个用户动作。提交时必须在安装锁内按当下的修订重新裁决。
+            preview.expectedRevisionId?.let { expected ->
+                require(existing?.activeRevisionId == expected) {
+                    "Userscript changed after this update was checked"
+                }
+            }
+            if (preview.sourceType != UserscriptInstallSourceType.UPDATE) return
+            require(existing != null && existing.id == preview.existingScriptId && preview.expectedRevisionId != null) {
+                "Userscript update has no matching installed revision"
+            }
+            if (UserscriptMetadataParser.hasBody(preview.rawSource)) return
+
+            // 历史脚本可完全依靠 @require。只读待装原文判断，不能凭预览字段豁免仅有头部的响应。
+            val dependencies = UserscriptMetadataParser.parse(preview.rawSource).requires
+            require(dependencies == preview.metadata.requires) { "Userscript update dependencies changed" }
+            if (dependencies.isNotEmpty()) return
+
+            // 仅在需要区分原本无正文与正文退化时读取已安装的不可变修订。
+            val source = File(existing.scriptFilePath)
+            require(source.isFile) { "Userscript active source is missing" }
+            val bytes = source.inputStream().use { it.readUserscriptLimitedBytes(MAX_SOURCE_BYTES) }
+            require(sha256(bytes).equals(existing.sourceHash, ignoreCase = true)) {
+                "Userscript active source differs from its revision"
+            }
+            require(!UserscriptMetadataParser.hasBody(bytes.toString(Charsets.UTF_8))) {
+                "Userscript update contains metadata only. The installed script was not replaced."
+            }
+        }
+
+        private fun sha256(raw: String): String = sha256(raw.toByteArray(Charsets.UTF_8))
+
+        private fun sha256(bytes: ByteArray): String {
+            val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+            return digest.joinToString("") { "%02x".format(it) }
+        }
+
+        private fun compareVersions(candidate: String, current: String): Int {
+            if (candidate == current) {
+                return 0
+            }
+            val candidateParts = candidate.split(Regex("""[^A-Za-z0-9]+""")).filter { it.isNotBlank() }
+            val currentParts = current.split(Regex("""[^A-Za-z0-9]+""")).filter { it.isNotBlank() }
+            val max = maxOf(candidateParts.size, currentParts.size)
+            for (index in 0 until max) {
+                val left = candidateParts.getOrNull(index).orEmpty()
+                val right = currentParts.getOrNull(index).orEmpty()
+                val leftNumber = left.toLongOrNull()
+                val rightNumber = right.toLongOrNull()
+                val comparison =
+                    when {
+                        leftNumber != null && rightNumber != null -> leftNumber.compareTo(rightNumber)
+                        else -> left.compareTo(right, ignoreCase = true)
+                    }
+                if (comparison != 0) {
+                    return comparison
+                }
+            }
+            return candidate.compareTo(current, ignoreCase = true)
         }
     }
 
@@ -204,12 +287,8 @@ internal class UserscriptRepository private constructor(
             installMutex.withLock {
                 val existing = resolveExistingScript(preview)
                 require(!preview.requireNew || existing == null) { "SCRIPT_ALREADY_EXISTS: specify script ID and revision to update" }
-                // 更新检查和提交是两个用户动作；基准 revision 变化后必须重新检查，不能覆盖较新的本地编辑。
-                preview.expectedRevisionId?.let { expectedRevisionId ->
-                    require(existing?.activeRevisionId == expectedRevisionId) {
-                        "Userscript changed after this update was checked"
-                    }
-                }
+                requireInstallSource(preview, existing)
+                currentCoroutineContext().ensureActive()
                 if (
                     existing != null &&
                         compareVersions(preview.metadata.version, existing.version) < 0
@@ -373,21 +452,7 @@ internal class UserscriptRepository private constructor(
 
     suspend fun checkForUpdate(scriptId: Long): UserscriptInstallPreview? {
         val entity = store.getUserscriptById(scriptId) ?: return null
-        val updateTarget = entity.updateUrl ?: entity.downloadUrl ?: entity.sourceUrl ?: return null
-        val preview =
-            fetchRemotePreview(
-                rawUrl = updateTarget,
-                sourceType = UserscriptInstallSourceType.UPDATE
-            ).copy(
-                isUpdate = true,
-                existingScriptId = scriptId,
-                expectedRevisionId = entity.activeRevisionId,
-            )
-        return if (compareVersions(preview.metadata.version, entity.version) > 0) {
-            preview
-        } else {
-            null
-        }
+        return checkedUpdate(entity, ::fetchRemotePreview) { store.getUserscriptById(scriptId) }
     }
 
     suspend fun setEnabled(scriptId: Long, enabled: Boolean, expectedRevisionId: String? = null) {
@@ -1000,15 +1065,6 @@ internal class UserscriptRepository private constructor(
         return json.decodeFromString(entity.metadataJson)
     }
 
-    private fun sha256(raw: String): String {
-        return sha256(raw.toByteArray(Charsets.UTF_8))
-    }
-
-    private fun sha256(bytes: ByteArray): String {
-        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
-        return digest.joinToString("") { "%02x".format(it) }
-    }
-
     private fun buildRevisionId(
         now: Long,
         sourceHash: String,
@@ -1108,30 +1164,6 @@ internal class UserscriptRepository private constructor(
         } else {
             MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: "application/octet-stream"
         }
-    }
-
-    private fun compareVersions(candidate: String, current: String): Int {
-        if (candidate == current) {
-            return 0
-        }
-        val candidateParts = candidate.split(Regex("""[^A-Za-z0-9]+""")).filter { it.isNotBlank() }
-        val currentParts = current.split(Regex("""[^A-Za-z0-9]+""")).filter { it.isNotBlank() }
-        val max = maxOf(candidateParts.size, currentParts.size)
-        for (index in 0 until max) {
-            val left = candidateParts.getOrNull(index).orEmpty()
-            val right = currentParts.getOrNull(index).orEmpty()
-            val leftNumber = left.toLongOrNull()
-            val rightNumber = right.toLongOrNull()
-            val comparison =
-                when {
-                    leftNumber != null && rightNumber != null -> leftNumber.compareTo(rightNumber)
-                    else -> left.compareTo(right, ignoreCase = true)
-                }
-            if (comparison != 0) {
-                return comparison
-            }
-        }
-        return candidate.compareTo(current, ignoreCase = true)
     }
 
     private data class FetchedAsset(

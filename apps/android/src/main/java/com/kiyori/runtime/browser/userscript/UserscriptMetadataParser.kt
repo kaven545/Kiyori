@@ -13,9 +13,21 @@ internal object UserscriptMetadataParser {
         Regex("""(?m)^[ \t]*//[ \t]*==UserScript==\s*$([\s\S]*?)(?m)^[ \t]*//[ \t]*==/UserScript==\s*$""")
     private val metadataLineRegex = Regex("""^[ \t]*//[ \t]*@([A-Za-z0-9:_-]+)(?:[ \t]+(.*))?$""")
 
-    fun parse(rawSource: String): ParsedUserscriptMetadata {
-        val match = metadataBlockRegex.find(rawSource)
+    private fun metadataBlock(rawSource: String): MatchResult =
+        metadataBlockRegex.find(rawSource)
             ?: throw IllegalArgumentException("Missing userscript metadata block")
+
+    // 与编辑器 splitSource 一致，只看元数据块结束后的非空内容，不把头部前的说明算作正文。
+    fun hasBody(rawSource: String): Boolean {
+        val start = metadataBlock(rawSource).range.last + 1
+        return (start until rawSource.length).any { index ->
+            val ch = rawSource[index]
+            !ch.isWhitespace() && ch != '\uFEFF'
+        }
+    }
+
+    fun parse(rawSource: String): ParsedUserscriptMetadata {
+        val match = metadataBlock(rawSource)
         val block = match.groupValues[1]
         val fields = linkedMapOf<String, MutableList<String>>()
         val rawHeaders = mutableListOf<UserscriptHeaderEntry>()
