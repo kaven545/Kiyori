@@ -19,6 +19,61 @@ import java.io.File
 class GenerationLogStoreTest {
     @get:Rule val temporary = TemporaryFolder()
 
+    @Test fun failedSnapshotAndCancellationStayWithTheNewTask() = runBlocking {
+        val root = temporary.newFolder()
+        val store = GenerationLogStore(root)
+        val first = checkNotNull(store.openRecord("first"))
+        store.attachSnapshot(first) { GenerationLogStore.Snapshot("graph-A", "model-A", "device-A") }
+        store.finishRecord(first, "完成", null)
+        assertFalse(store.sessions().single().running)
+        assertEquals(first, store.activeId)
+        val original = File(root, "$first.jsonl").readBytes()
+
+        val second = checkNotNull(store.openRecord("second"))
+        store.attachSnapshot(second) { throw IllegalStateException("unavailable synthetic detail") }
+        store.append("资源", "sample-B")
+        store.attachSnapshot(first) { GenerationLogStore.Snapshot("late-A", "old", "old") }
+        store.attachSnapshot(first) { throw IllegalArgumentException("late failure") }
+        store.finishRecord(first, "失败", "late-A")
+        assertTrue(store.sessions().single { it.id == second }.running)
+        try {
+            store.delete(second)
+            fail("snapshot failure allowed deletion of a live task")
+        } catch (expected: IllegalStateException) {
+            assertTrue(expected.message.orEmpty().contains("正在运行"))
+        }
+        store.finishRecord(second, "已取消", null)
+        store.finishRecord(second, "完成", "duplicate")
+        store.append("应用", "health")
+        val sessions = store.sessions()
+        assertFalse(sessions.any { it.running })
+        val environment = sessions.single { it.id != first && it.id != second }
+        assertEquals("health", store.page(environment.id, "", 1, false, 10).entries.single().message)
+        assertArrayEquals(original, File(root, "$first.jsonl").readBytes())
+        val events = GenerationLogStore(root).page(second, "", 1, false, 10).entries
+        assertEquals(listOf("任务", "记录错误", "资源", "终态"), events.map { it.source })
+        assertEquals(listOf(1L, 2L, 3L, 4L), events.map { it.sequence })
+        assertTrue(events[1].error)
+        assertTrue(events[1].message.contains("IllegalStateException"))
+        assertFalse(events[1].message.contains("synthetic detail"))
+        assertEquals("sample-B", events[2].message)
+        assertEquals("已取消", events.last().message)
+        store.delete(second)
+        assertTrue(GenerationLogStore(root).sessions().none { it.id == second })
+    }
+
+    @Test fun firstSnapshotFailureStillCreatesAProtectedRecord() = runBlocking {
+        val store = GenerationLogStore(temporary.newFolder())
+        val id = checkNotNull(store.openRecord("first"))
+        store.attachSnapshot(id) { throw IllegalArgumentException("synthetic") }
+        assertEquals(0, store.clearArchived())
+        assertEquals(id, store.sessions().single { it.running }.id)
+        store.finishRecord(id, "完成", null)
+        assertEquals(listOf("任务", "记录错误", "终态"), store.page(id, "", 1, false, 10).entries.map { it.source })
+        assertEquals(1, store.clearArchived())
+        assertTrue(store.sessions().isEmpty())
+    }
+
     @Test fun deletionProtectsLiveTasksAndDoesNotRecreateDeletedArchives() = runBlocking {
         val store = GenerationLogStore(temporary.newFolder())
         store.begin("first", "{}", "model", "device")

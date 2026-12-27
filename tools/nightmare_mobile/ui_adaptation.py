@@ -1071,17 +1071,18 @@ def adapt_diagnostics(path: Path, text: str) -> str:
                     '        generationLogs.append("应用", text, error = bad)\n        android.util.Log.i("Harness", text)')
         text = once(text, "        var cancelled = false\n        runJob = viewModelScope.launch {", """        var cancelled = false
         var diagnosticFailure: String? = null
-        try {
-            if (label != "health") generationLogs.begin(label, canvas.workflow.toJson(nodeTypes),
-                quickModelRows.filter { it.selected }.joinToString("\\n") {
+        val diagnosticId = if (label == "health") null else generationLogs.openRecord(label)
+        if (diagnosticId != null) generationLogs.attachSnapshot(diagnosticId) {
+            com.abrah.nightmare.embedded.GenerationLogStore.Snapshot(
+                workflow = canvas.workflow.toJson(nodeTypes),
+                modelSummary = quickModelRows.filter { it.selected }.joinToString("\\n") {
                     "${it.spec.id} · ${it.spec.label} · " + com.abrah.nightmare.embedded.installedModelDetails(it)
-                }, com.abrah.nightmare.embedded.GenerationLogStore.environment(getApplication()))
-        } catch (error: Exception) {
-            // 诊断旁车失败必须可见，但不能留下 busy/RunLock 而阻止实际任务启动。
-            generationLogs.reportFailure(error)
+                },
+                environment = com.abrah.nightmare.embedded.GenerationLogStore.environment(getApplication()),
+            )
         }
         runJob = viewModelScope.launch {
-            val resourceSampling = if (label != "health") launch(Dispatchers.IO) {
+            val resourceSampling = if (diagnosticId != null) launch(Dispatchers.IO) {
                 com.abrah.nightmare.embedded.sampleGenerationResources(getApplication(), generationLogs)
             } else null""")
         text = once(text, '                say("$label threw ${e.javaClass.simpleName}: ${e.message}", bad = true)',
@@ -1090,7 +1091,7 @@ def adapt_diagnostics(path: Path, text: str) -> str:
                     resourceSampling?.cancel()
                     resourceSampling?.join()
                 }
-                if (label != "health") generationLogs.end(
+                if (diagnosticId != null) generationLogs.finishRecord(diagnosticId,
                     if (cancelled || (label == "batch" && cancelBatch)) "已取消"
                     else if (diagnosticFailure != null || runError != null) "失败" else "完成",
                     diagnosticFailure ?: runError)

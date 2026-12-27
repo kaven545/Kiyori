@@ -57,22 +57,32 @@ class GenerationLogStore internal constructor(private val directory: File) {
     private var sequence = 0L
     private var eventTime = 0L
     private var previous = RunLogState()
-    @Volatile private var running = false
+    private enum class Phase { ENVIRONMENT, RUNNING, SEALED }
+    private var phase = Phase.ENVIRONMENT
+    private val running get() = phase == Phase.RUNNING
     @Volatile var activeId: String = active
         private set
+    private var legacyId: String? = null
 
     private fun file(id: String): File {
         require(id.matches(Regex("[a-f0-9-]{36}"))) { "日志标识无效" }
         return File(directory, "$id.jsonl")
     }
 
-    private fun submit(action: () -> Unit) {
+    private fun submit(action: () -> Unit): Boolean {
         val receivedAt = System.currentTimeMillis()
-        writer.execute {
-            try { eventTime = receivedAt; action() }
-            catch (error: Exception) {
-                reportFailure(error)
-            } finally { revision.value++ }
+        try {
+            writer.execute {
+                try { eventTime = receivedAt; action() }
+                catch (error: Exception) {
+                    reportFailure(error)
+                } finally { revision.value++ }
+            }
+            return true
+        } catch (error: RuntimeException) {
+            // 队列拒绝或创建工作线程失败时也不能阻断原任务启动及其 finally 中的清理。
+            reportFailure(error)
+            return false
         }
     }
 
@@ -80,6 +90,7 @@ class GenerationLogStore internal constructor(private val directory: File) {
         check(directory.isDirectory || directory.mkdirs() || directory.isDirectory) { "无法创建日志目录" }
         val text = GenerationLogText.clean(message)
         if (text.isBlank()) return
+        if (phase == Phase.SEALED) switchFile(UUID.randomUUID().toString())
         val entry = JSONObject().put("sequence", ++sequence)
             .put("time", SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS Z", Locale.ROOT).format(Date(eventTime)))
             .put("source", source).put("node", GenerationLogRedactor.redact(node))
@@ -100,20 +111,61 @@ class GenerationLogStore internal constructor(private val directory: File) {
         android.util.Log.e("GenerationLog", "Unable to persist generation diagnostics: $detail")
     }
 
-    fun begin(title: String, workflow: String, modelSummary: String, environment: String) = submit {
-        active = UUID.randomUUID().toString()
-        activeId = active
+    internal class Snapshot(val workflow: String, val modelSummary: String, val environment: String)
+
+    private fun switchFile(id: String, next: Phase = Phase.ENVIRONMENT) {
+        active = id
+        activeId = id
         sequence = 0
-        previous = RunLogState()
-        running = true
-        write("任务", "开始 · $title")
-        write("环境", environment)
-        write("模型", modelSummary)
-        write("参数", workflow)
+        phase = next
+    }
+
+    /** 返回本轮身份，不从异步更新的 activeId 反查。快照求值前先排入任务头。 */
+    internal fun openRecord(title: String): String? {
+        val id = try {
+            UUID.randomUUID().toString()
+        } catch (error: RuntimeException) {
+            reportFailure(error)
+            return null
+        }
+        val accepted = submit {
+            switchFile(id, Phase.RUNNING)
+            previous = RunLogState()
+            write("任务", "开始 · $title")
+        }
+        return id.takeIf { accepted }
+    }
+
+    internal fun attachSnapshot(id: String, capture: () -> Snapshot) {
+        // 在调用方冻结画布，不能把可变的 ViewModel 留给异步 writer 读取。
+        val frozen = try {
+            capture()
+        } catch (error: Exception) {
+            // 异常正文可能带有工作流参数。只在对应任务中记录失败类别。
+            val message = "任务快照读取失败：${error.javaClass.simpleName}"
+            submit { if (running && active == id) write("记录错误", message, error = true) }
+            return
+        }
+        submit {
+            if (!running || active != id) return@submit
+            write("环境", frozen.environment)
+            write("模型", frozen.modelSummary)
+            write("参数", frozen.workflow)
+        }
+    }
+
+    @Synchronized
+    fun begin(title: String, workflow: String, modelSummary: String, environment: String) {
+        legacyId = openRecord(title)
+        legacyId?.let { id -> attachSnapshot(id) { Snapshot(workflow, modelSummary, environment) } }
     }
 
     /** 直接观察每次赋值，避免异步 UI 订阅漏掉同一帧内的进度/节点事件。 */
-    fun recordState(state: RunLogState) = submit {
+    fun recordState(state: RunLogState) {
+        submit { writeState(state) }
+    }
+
+    private fun writeState(state: RunLogState) {
         val old = previous
         // clearRunLog/批次重置只影响画布，不删除已落盘的历史。
         val prefix = if (state.lines === old.lines ||
@@ -128,10 +180,22 @@ class GenerationLogStore internal constructor(private val directory: File) {
         previous = state
     }
 
-    fun end(status: String, detail: String?) = submit {
-        // 磁盘写满也不能把已结束的任务永远标成“正在运行”而阻止用户清理。
-        try { write("终态", "$status${detail?.let { " · $it" }.orEmpty()}", error = status == "失败") }
-        finally { running = false }
+    internal fun finishRecord(id: String, status: String, detail: String?) {
+        submit {
+            if (!running || active != id) return@submit
+            try {
+                write("终态", "$status${detail?.let { " · $it" }.orEmpty()}", error = status == "失败")
+            } finally {
+                // 磁盘写满也要解除本档删除保护。后续探测或应用事件只写独立的环境记录。
+                phase = Phase.SEALED
+            }
+        }
+    }
+
+    @Synchronized
+    fun end(status: String, detail: String?) {
+        legacyId?.let { finishRecord(it, status, detail) }
+        legacyId = null
     }
 
     // barrier 与读取在同一队列，导出固定在点击时已入队的事件边界，不受后续生成写入影响。
@@ -145,7 +209,7 @@ class GenerationLogStore internal constructor(private val directory: File) {
         check(id != active || !running) { "正在运行的记录不能删除，请等待任务结束" }
         val target = file(id)
         check(!target.exists() || target.delete()) { "无法删除运行记录" }
-        if (id == active) { active = UUID.randomUUID().toString(); activeId = active; sequence = 0 }
+        if (id == active) switchFile(UUID.randomUUID().toString())
         revision.value++
     }
 
@@ -155,9 +219,7 @@ class GenerationLogStore internal constructor(private val directory: File) {
             logFiles().filterNot { running && it.nameWithoutExtension == active }.forEach {
                 check(it.delete()) { "部分记录未能删除，请重试" }
                 removed++
-                if (it.nameWithoutExtension == active) {
-                    active = UUID.randomUUID().toString(); activeId = active; sequence = 0
-                }
+                if (it.nameWithoutExtension == active) switchFile(UUID.randomUUID().toString())
             }
         } finally { revision.value++ }
         removed

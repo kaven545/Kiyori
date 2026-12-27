@@ -98,6 +98,35 @@ class IntegrationTest(unittest.TestCase):
         # Diagnostics are a separate reviewed observation layer. The rest of the
         # owner still has to match upstream after removing the presentation edits.
         self.assertEqual(adapt_diagnostics(Path("HarnessViewModel.kt"), original), restored)
+        # 从同一锁定来源重复适配。诊断身份必须先于任何可能失败的快照求值。
+        self.assertEqual(owner, adapt(root / "java/com/abrah/nightmare/HarnessViewModel.kt", original))
+        run = owner[owner.index("    private fun run(\n"):]
+        run = run[:run.index("                runJob = null")]
+        self.assertEqual(1, run.count("generationLogs.openRecord("))
+        self.assertEqual(1, run.count("generationLogs.finishRecord("))
+        self.assertNotIn("generationLogs.begin(", run)
+        self.assertNotIn("generationLogs.end(", run)
+        events = [
+            'val diagnosticId = if (label == "health") null else generationLogs.openRecord(label)',
+            'if (diagnosticId != null) generationLogs.attachSnapshot(diagnosticId) {',
+            'workflow = canvas.workflow.toJson(nodeTypes)',
+            'modelSummary = quickModelRows.filter',
+            'GenerationLogStore.environment(getApplication())',
+            'runJob = viewModelScope.launch {',
+            'val resourceSampling = if (diagnosticId != null) launch(Dispatchers.IO)',
+            'catch (e: kotlinx.coroutines.CancellationException)',
+            'cancelled = true',
+            'throw e',
+            'diagnosticFailure = e.stackTraceToString()',
+            '} finally {',
+            'kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {',
+            'resourceSampling?.cancel()',
+            'resourceSampling?.join()',
+            'if (diagnosticId != null) generationLogs.finishRecord(diagnosticId,',
+            'busy = false',
+        ]
+        positions = [run.index(event) for event in events]
+        self.assertEqual(sorted(positions), positions)
         self.assertIn('GenerationLogScreen(vm.generationLogs)', main)
         self.assertIn('GenerationLogButton(onOpenLogs, logSelected)', canvas)
         self.assertNotIn('if (logsVisible) com.abrah.nightmare.embedded.GenerationLogScreen', main)
