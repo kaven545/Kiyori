@@ -265,13 +265,7 @@ internal class AnimaModelStore(rootDirectory: File) {
                     for (record in additions) {
                         checkCancelled(cancelled)
                         val target = File(old.directory, record.path)
-                        require(target.parentFile!!.isDirectory && target.canonicalFile == target.absoluteFile &&
-                            !Files.isSymbolicLink(target.toPath())) { "ANIMA_INSTALL_PATH_INVALID" }
-                        if (target.exists()) {
-                            require(target.isFile && target.length() == record.bytes && hash(target, cancelled) == record.sha256) {
-                                "ANIMA_INSTALLED_FILE_CHANGED"
-                            }
-                        } else {
+                        if (!verifiedExtraStep(target, record, cancelled)) {
                             require(root.usableSpace >= record.bytes + 512L * 1024 * 1024) { "ANIMA_INSTALL_SPACE_REQUIRED" }
                             val part = File(staging, File(record.path).name)
                             receive(record, part, 0) { count ->
@@ -442,6 +436,32 @@ internal class AnimaModelStore(rootDirectory: File) {
     }
 
     companion object {
+        /** 前一次取消可能只留下已转正的 6 步文件。预检仅在空间紧张时核验，安装时仍在独占锁内复核。 */
+        fun requireExtraStepSpace(
+            directory: File,
+            additions: List<AnimaModelFile>,
+            usableSpace: Long,
+            cancelled: () -> Boolean,
+        ) {
+            val reserve = 512L * 1024 * 1024
+            if (usableSpace >= additions.sumOf { it.bytes } + reserve) return
+            val missing = additions.sumOf { record ->
+                checkCancelled(cancelled)
+                if (verifiedExtraStep(File(directory, record.path), record, cancelled)) 0L else record.bytes
+            }
+            require(usableSpace >= missing + reserve) { "ANIMA_INSTALL_SPACE_REQUIRED" }
+        }
+
+        private fun verifiedExtraStep(target: File, record: AnimaModelFile, cancelled: () -> Boolean): Boolean {
+            require(target.parentFile?.isDirectory == true && target.canonicalFile == target.absoluteFile &&
+                !Files.isSymbolicLink(target.toPath())) { "ANIMA_INSTALL_PATH_INVALID" }
+            if (!target.exists()) return false
+            require(target.isFile && target.length() == record.bytes && hash(target, cancelled) == record.sha256) {
+                "ANIMA_INSTALLED_FILE_CHANGED"
+            }
+            return true
+        }
+
         fun hash(file: File, cancelled: () -> Boolean = { false }): String = file.inputStream().buffered().use { stream ->
             val digest = MessageDigest.getInstance("SHA-256")
             val buffer = ByteArray(64 * 1024)
