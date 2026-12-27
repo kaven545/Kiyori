@@ -60,6 +60,44 @@ class MemoryQueryCursorsTest {
         MemoryQueryCursors.release(scope, state)
     }
 
+    @Test fun overlappingFailedDrafts() {
+        val history = List(32) { issue() }
+        for (reverse in listOf(false, true)) {
+            val first = MemoryQueryCursors.acquire(scope, null, selection).first
+            val second = MemoryQueryCursors.acquire(scope, null, selection).first
+            val drafts = if (reverse) listOf(second, first) else listOf(first, second)
+            // Both budget failure and cancellation release in finally without publishing.
+            for (draft in drafts) {
+                MemoryQueryCursors.release(scope, draft)
+                assertEquals(0, draft.users)
+                assertNull(MemoryQueryCursors.peekSelection(scope, draft.id))
+                for (id in history) assertEquals(selection, MemoryQueryCursors.peekSelection(scope, id))
+            }
+        }
+    }
+
+    @Test fun sharedPublicationEvictsOnlyTheOldestIdleHistory() {
+        val held = MemoryQueryCursors.acquire(scope, issue(), selection).first
+        val idle = List(31) { issue() }
+        val draft = MemoryQueryCursors.acquire(scope, null, selection).first
+        val named = MemoryQueryCursors.acquire(scope, "shared", selection).first
+        val other = MemoryQueryCursors.acquire(scope, "shared", selection.copy(query = "other")).first
+        assertSame(named, other)
+        MemoryQueryCursors.release(scope, named)
+        assertEquals(1, other.users)
+        other.published = true
+        MemoryQueryCursors.release(scope, other)
+        MemoryQueryCursors.release(scope, draft)
+
+        assertNull(MemoryQueryCursors.peekSelection(scope, idle.first()))
+        for (id in idle.drop(1)) assertEquals(selection, MemoryQueryCursors.peekSelection(scope, id))
+        assertEquals(selection, MemoryQueryCursors.peekSelection(scope, held.id))
+        MemoryQueryCursors.release(scope, held)
+        val resumed = MemoryQueryCursors.acquire(scope, "shared", selection).first
+        assertSame(named, resumed)
+        MemoryQueryCursors.release(scope, resumed)
+    }
+
     @Test fun issuedCursorSelectionCanBePeekedForQuerylessResume() {
         val id = issue()
         assertTrue(MemoryQueryCursors.isIssuedCursor(id))

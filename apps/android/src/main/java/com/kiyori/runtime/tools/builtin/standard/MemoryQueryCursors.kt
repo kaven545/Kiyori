@@ -36,7 +36,12 @@ internal object MemoryQueryCursors {
         val seenMemoryIds = mutableSetOf<String>()
         val lock = Mutex()
         var users = 0
+        // The page mutex protects UUIDs. Publication must also serialize with eviction across pages.
         var published = false
+            get() = synchronized(MemoryQueryCursors) { field }
+            set(value) {
+                synchronized(MemoryQueryCursors) { field = value }
+            }
     }
 
     private val stores = mutableMapOf<Scope, LinkedHashMap<String, State>>()
@@ -78,9 +83,17 @@ internal object MemoryQueryCursors {
         if (state.users == 0 && !state.published) {
             store.remove(state.id)
         }
-        val iterator = store.values.iterator()
-        while (store.size > CAPACITY && iterator.hasNext()) {
-            if (iterator.next().users == 0) iterator.remove()
+        if (store.size > CAPACITY) {
+            // Other in-flight first pages may still fail or be cancelled.
+            var excess = store.values.count { it.published } - CAPACITY
+            val iterator = store.values.iterator()
+            while (excess > 0 && iterator.hasNext()) {
+                val candidate = iterator.next()
+                if (candidate.published && candidate.users == 0) {
+                    iterator.remove()
+                    excess--
+                }
+            }
         }
         if (store.isEmpty()) stores.remove(scope)
     }
