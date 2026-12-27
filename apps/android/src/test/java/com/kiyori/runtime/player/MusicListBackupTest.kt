@@ -18,6 +18,126 @@ class MusicListBackupTest {
         try { action(); fail("Malformed or lossy import must fail") } catch (_: IllegalArgumentException) { }
         catch (_: IllegalStateException) { }
     }
+
+    private fun gzip(data: ByteArray) = ByteArrayOutputStream().also { output ->
+        GZIPOutputStream(output).use { it.write(data) }
+    }.toByteArray()
+
+    private fun v3(lists: JSONObject) =
+        JSONObject().put("type", "allData_v3").put("data", JSONObject().put("lists", lists))
+
+    @Test fun `all eight envelopes preserve ordered keys and reject malformed or duplicate entries`() {
+        for (format in listOf("playList", "playListPart", "defautlList", "allData",
+            "playList_v2", "playListPart_v2", "allData_v2", "allData_v3")) {
+            val legacy = format in setOf("playList", "playListPart", "defautlList", "allData")
+            val songs = JSONArray()
+            val item = JSONObject().put("name", "L01").put("list", songs)
+            if (format != "defautlList") item.put("id", "L01")
+            val users = JSONArray().put(item)
+            val root = JSONObject().put("type", format)
+            when (format) {
+                "playList", "playList_v2" -> root.put("data", users)
+                "playListPart", "defautlList", "playListPart_v2" -> root.put("data", item)
+                "allData", "allData_v2" -> root.put("playList", users)
+                "allData_v3" -> root.put("data", JSONObject().put("lists", JSONObject().put("userList", users)))
+            }
+            val expectedId = if (format == "defautlList") "lx:default" else "L01"
+            assertEquals(expectedId, MusicListBackups.decode(bytes(root)).lists.single().id)
+            val keys = MUSIC_PLATFORMS.keys.mapIndexed { index, platform ->
+                val id = "T0$index"
+                val song = JSONObject().put("source", platform).put("name", id)
+                val meta = if (legacy) song else JSONObject().also { song.put("meta", it) }
+                meta.put(if (legacy) "songmid" else "songId", id).put("hash", "H$index")
+                songs.put(song)
+                if (platform == "kg") "kg:H$index" else "$platform:$id"
+            }
+            val plain = bytes(root)
+            for (data in listOf(plain, gzip(plain), JSONObject.quote(root.toString()).toByteArray())) {
+                val decoded = MusicListBackups.decode(data)
+                assertEquals(format, decoded.format)
+                assertEquals(expectedId, decoded.lists.single().id)
+                assertEquals(keys, decoded.lists.single().tracks.map { it.key })
+            }
+            songs.put(songs.getJSONObject(0))
+            reject { MusicListBackups.decode(bytes(root)) }
+            item.put("list", JSONObject.NULL)
+            reject { MusicListBackups.decode(bytes(root)) }
+            item.remove("list")
+            reject { MusicListBackups.decode(bytes(root)) }
+        }
+    }
+
+    @Test fun `v3 only omits absent optional arrays and an empty temporary list`() {
+        val data = JSONObject(MusicListBackups.encode(listOf(one), listOf(list("L01"))).toString(Charsets.UTF_8))
+            .getJSONArray("data")
+        val valid = data.getJSONObject(0).getJSONArray("list")
+        val users = JSONArray().put(data.getJSONObject(1))
+        val lists = JSONObject().put("userList", users)
+        fun ids() = MusicListBackups.decode(bytes(v3(lists))).lists.map { it.id }
+        for ((key, id) in mapOf("defaultList" to "lx:default", "loveList" to "love", "tempList" to "lx:temporary")) {
+            assertEquals(listOf("L01"), ids())
+            val present = if (key == "tempList") listOf("L01", id) else listOf(id, "L01")
+            lists.put(key, JSONArray())
+            assertEquals(if (key == "tempList") listOf("L01") else present, ids())
+            lists.put(key, valid)
+            assertEquals(present, ids())
+            for (invalid in listOf(JSONObject.NULL, false, 1, "private-field", JSONObject(), JSONArray().put(false))) {
+                val raw = bytes(v3(lists.put(key, invalid)))
+                for (payload in listOf(raw, gzip(raw))) {
+                    val failure = assertThrows(IllegalArgumentException::class.java) { MusicListBackups.decode(payload) }
+                    assertFalse(failure.message.orEmpty().contains("private-field"))
+                }
+            }
+            lists.remove(key)
+        }
+        lists.put("loveList", valid)
+        lists.remove("userList")
+        reject { ids() }
+        lists.put("userList", JSONObject.NULL)
+        reject { ids() }
+        lists.put("userList", JSONArray())
+        assertEquals(listOf("love"), ids())
+    }
+
+    @Test fun `legacy allData keeps default precedence but not a malformed default`() {
+        val item = JSONObject().put("id", "L01").put("name", "L01").put("list", JSONArray())
+        val root = JSONObject().put("type", "allData").put("playList", JSONArray().put(item))
+        val default = JSONObject().put("id", "default").put("name", "L02").put("list", JSONArray())
+        root.put("defaultList", default)
+        assertEquals("lx:default", MusicListBackups.decode(bytes(root)).lists.single().id)
+        for (bad in listOf(JSONObject.NULL, false, JSONArray())) {
+            reject { MusicListBackups.decode(bytes(root.put("defaultList", bad))) }
+        }
+        root.put("defaultList", default).remove("playList")
+        assertEquals("lx:default", MusicListBackups.decode(bytes(root)).lists.single().id)
+        reject { MusicListBackups.decode(bytes(root.put("playList", JSONObject()))) }
+    }
+
+    @Test fun `overlap keeps local metadata on merge and uses imported order on replacement`() {
+        val local = list("L01").copy(tracks = listOf(two, one))
+        val unrelated = list("L02")
+        val incoming = listOf(one.copy(title = "T01"), track("kw", "T03"))
+        val encoded = MusicListBackups.encode(incoming, listOf(MusicUserList("L01", "new", incoming)))
+        val decoded = MusicListBackups.decode(encoded)
+        for (replace in listOf(false, true)) {
+            val result = MusicListBackups.merge(local.tracks, listOf(local, unrelated), decoded, replace)
+            val expected = if (replace) incoming else local.tracks + incoming.last()
+            assertEquals(listOf("L01", "L02"), result.playlists.map { it.id })
+            assertEquals(unrelated, result.playlists.last())
+            assertEquals(local.name, result.playlists.first().name)
+            for (tracks in listOf(result.favorites, result.playlists.first().tracks)) {
+                assertEquals(expected.map { it.key to it.title }, tracks.map { it.key to it.title })
+            }
+        }
+    }
+
+    @Test fun `a readable export with different track identities is rejected`() {
+        reject { MusicListBackups.encode(listOf(one.copy(id = "different")), emptyList()) }
+        val kg = track("kg", "H01").copy(info = JSONObject().put("songmid", "T01").put("hash", "H01").toString())
+        val decoded = MusicListBackups.decode(MusicListBackups.encode(listOf(kg), listOf(list("lx:default"))))
+        assertEquals(listOf("love", "lx:default"), decoded.lists.map { it.id })
+        assertEquals(kg.key, decoded.lists.first().tracks.single().key)
+    }
     @Test fun `five platforms preserve identity ordering and public metadata through round trip`() {
         val tracks = MUSIC_PLATFORMS.keys.mapIndexed { i, source -> track(source, "$i") }
         val result = MusicListBackups.decode(MusicListBackups.encode(listOf(one), listOf(list().copy(tracks = tracks))))

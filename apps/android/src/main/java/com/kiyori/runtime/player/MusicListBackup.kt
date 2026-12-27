@@ -28,6 +28,14 @@ internal object MusicListBackups {
     private fun optional(json: JSONObject, key: String, limit: Int = 2048): String = scalar(json, key).also {
         require(it.length <= limit) { "备份字段 $key 过长" }
     }
+    private fun JSONObject.requiredArray(key: String): JSONArray =
+        requireNotNull(optJSONArray(key)) { "备份字段 $key 缺失或不是数组" }
+    private fun JSONObject.optionalArray(key: String): JSONArray? =
+        if (has(key)) requiredArray(key) else null
+    private fun JSONObject.requiredObject(key: String): JSONObject =
+        requireNotNull(optJSONObject(key)) { "备份字段 $key 缺失或不是对象" }
+    private fun JSONArray.objectAt(index: Int, field: String): JSONObject =
+        requireNotNull(optJSONObject(index)) { "备份字段 $field 第 ${index + 1} 项不是对象" }
     private fun publicImage(value: String): String {
         if (value.isBlank()) return ""
         val uri = runCatching { java.net.URI(value) }.getOrNull() ?: return ""
@@ -72,35 +80,40 @@ internal object MusicListBackups {
         val format = required(root, "type", 40)
         val old = format in oldFormats
         val arrays = when (format) {
-            "playList_v2", "playList" -> root.getJSONArray("data")
-            "playListPart_v2", "playListPart", "defautlList" -> JSONArray().put(root.getJSONObject("data"))
-            "allData_v2" -> root.getJSONArray("playList")
-            "allData" -> root.optJSONObject("defaultList")?.let { JSONArray().put(it) } ?: root.getJSONArray("playList")
+            "playList_v2", "playList" -> root.requiredArray("data")
+            "playListPart_v2", "playListPart", "defautlList" -> JSONArray().put(root.requiredObject("data"))
+            "allData_v2" -> root.requiredArray("playList")
+            "allData" -> {
+                // 沿用旧单列表优先级，显式损坏的字段不能借另一分支通过校验。
+                val playlists = root.optionalArray("playList")
+                if (root.has("defaultList")) JSONArray().put(root.requiredObject("defaultList"))
+                else requireNotNull(playlists) { "备份字段 playList 缺失" }
+            }
             "allData_v3" -> {
-                val lists = root.getJSONObject("data").getJSONObject("lists")
+                val lists = root.requiredObject("data").requiredObject("lists")
                 JSONArray().apply {
-                    lists.optJSONArray("defaultList")?.let { put(listJson("default", "试听列表", it)) }
-                    lists.optJSONArray("loveList")?.let { put(listJson("love", "我的收藏", it)) }
-                    val users = lists.getJSONArray("userList")
-                    for (i in 0 until users.length()) put(users.getJSONObject(i))
-                    lists.optJSONArray("tempList")?.takeIf { it.length() > 0 }?.let { put(listJson("lx:temporary", "LX 临时列表", it)) }
+                    lists.optionalArray("defaultList")?.let { put(listJson("default", "试听列表", it)) }
+                    lists.optionalArray("loveList")?.let { put(listJson("love", "我的收藏", it)) }
+                    val users = lists.requiredArray("userList")
+                    for (i in 0 until users.length()) put(users.objectAt(i, "userList"))
+                    lists.optionalArray("tempList")?.takeIf { it.length() > 0 }?.let { put(listJson("lx:temporary", "LX 临时列表", it)) }
                 }
             }
-            else -> error("不支持的 LX 备份版本：$format")
+            else -> error("不支持的 LX 备份 type 字段")
         }
         require(arrays.length() in 1..102) { "备份列表数量须为 1–102" }
         var omitted = 0
         val ids = mutableSetOf<String>()
         val result = List(arrays.length()) { index ->
-            val list = arrays.getJSONObject(index)
+            val list = arrays.objectAt(index, "列表")
             val originalId = if (format == "defautlList") "default" else required(list, "id", 200)
             val id = if (originalId == "default") DEFAULT else originalId
             require(ids.add(id)) { "备份包含重复列表 ID" }
             val name = required(list, "name", 80)
-            val songs = list.getJSONArray("list")
+            val songs = list.requiredArray("list")
             require(songs.length() <= 2000) { "每个列表最多容纳 2000 首" }
             val tracks = (0 until songs.length()).mapNotNull { i ->
-                val song = songs.getJSONObject(i)
+                val song = songs.objectAt(i, "list")
                 if (required(song, "source", 16) == "local") { omitted++; null }
                 else fromLx(song, old)
             }
@@ -113,8 +126,8 @@ internal object MusicListBackups {
 
     private fun fromLx(song: JSONObject, old: Boolean): MusicTrack {
         val source = required(song, "source", 16)
-        require(source in MUSIC_PLATFORMS) { "备份含尚不支持的平台：$source" }
-        val meta = if (old) song else song.getJSONObject("meta")
+        require(source in MUSIC_PLATFORMS) { "备份歌曲 source 字段不受支持" }
+        val meta = if (old) song else song.requiredObject("meta")
         val songId = required(meta, if (old) "songmid" else "songId")
         val hash = optional(meta, "hash", 512)
         if (source == "kg") require(hash.isNotBlank()) { "酷狗曲目缺少 hash" }
@@ -164,7 +177,16 @@ internal object MusicListBackups {
         lists.forEach { data.put(listJson(if (it.id == DEFAULT) "default" else it.id, it.name, JSONArray(it.tracks.map(::toLx)))) }
         return JSONObject().put("type", "playList_v2").put("data", data).toString().toByteArray(Charsets.UTF_8).also {
             require(it.size <= MUSIC_BACKUP_MAX_BYTES) { "导出文件超过 12 MiB" }
-            decode(it) // 先证明导出可重新读入，再交给用户选择的文档提供器。
+            // 仅能解析还不能证明身份未变。交给文档提供器前逐项核对有序列表与平台曲目键。
+            val restored = decode(it).lists
+            require(restored.size == lists.size + 1) { "导出列表数不一致" }
+            restored.forEachIndexed { index, actual ->
+                val expectedId = if (index == 0) "love" else lists[index - 1].id
+                val tracks = if (index == 0) favorites else lists[index - 1].tracks
+                require(actual.id == expectedId && actual.tracks.size == tracks.size &&
+                    tracks.indices.all { i -> actual.tracks[i].key == tracks[i].key }
+                ) { "导出第 ${index + 1} 个列表的身份或曲目顺序不一致" }
+            }
         }
     }
 
