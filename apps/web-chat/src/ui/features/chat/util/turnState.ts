@@ -8,10 +8,20 @@ function nonBlank(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0;
 }
 
+// 终态会清除排队消息。仅验证数组本身会把无法展示的坏附件当成有效回执。
+function validAttachment(value: unknown): boolean {
+  return record(value) && nonBlank(value.id) &&
+    typeof value.file_name === 'string' && typeof value.mime_type === 'string' &&
+    (value.file_size == null || (typeof value.file_size === 'number' &&
+      Number.isSafeInteger(value.file_size) && value.file_size >= 0)) &&
+    (value.content == null || typeof value.content === 'string') &&
+    (value.asset_url == null || typeof value.asset_url === 'string');
+}
+
 function message(value: unknown, sender: 'assistant' | 'user'): value is WebChatMessage {
   return record(value) && nonBlank(value.id) && value.sender === sender &&
     typeof value.content_raw === 'string' && Number.isFinite(value.timestamp) &&
-    Array.isArray(value.attachments);
+    Array.isArray(value.attachments) && value.attachments.every(validAttachment);
 }
 
 // 只有与当前 POST 绑定的完整事件才可改变受理和终态，不能用其他会话的帧清理草稿。

@@ -92,6 +92,11 @@ async function interruption() {
     () => new Response('event: start\ndata: {broken}\n\n'),
     () => new Response('event: start\ndata: {}'),
     () => new Response(new Uint8Array([0xff])),
+    ...[null, {}, { id: 'x', file_name: 'x', mime_type: 'image/png', file_size: -1 },
+      { id: 'x', file_name: 'x', mime_type: 'image/png', asset_url: true }
+    ].map((attachment) => () => new Response(frame('assistant_done', {
+      message: { id: 'reply', sender: 'assistant', content_raw: 'answer', timestamp: 1, attachments: [attachment] }
+    }))),
     () => new Response(frame('error', { error: 'unknown server error' })),
     () => new Response(null, { status: 503 })
   ]) {
@@ -126,6 +131,15 @@ async function interruption() {
   assert.equal(view().pendingQueueMessages.length, 0);
   assert.equal(view().sendStatusNotice.kind, 'unknown');
   fixture(() => new Response(done + busy));
+  await sendQueue();
+  assert.equal(view().pendingQueueMessages.length, 0);
+  assert.equal(view().sendStatusNotice, null);
+
+  fixture(() => new Response(frame('assistant_done', {
+    message: { id: 'reply', sender: 'assistant', content_raw: '', timestamp: 1,
+      attachments: [{ id: 'media_pool:1', file_name: 'Audio', mime_type: 'audio/*', file_size: 0,
+        content: null, asset_url: null }] }
+  })));
   await sendQueue();
   assert.equal(view().pendingQueueMessages.length, 0);
   assert.equal(view().sendStatusNotice, null);
