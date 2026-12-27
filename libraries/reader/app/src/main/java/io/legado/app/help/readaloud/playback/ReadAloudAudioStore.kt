@@ -2,15 +2,23 @@ package io.legado.app.help.readaloud.playback
 
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.ReadAloudAudioDownload
-import io.legado.app.utils.FileUtils
+import io.legado.app.embedded.appCtx
 import io.legado.app.utils.MD5Utils
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
-import io.legado.app.embedded.appCtx
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.nio.file.attribute.BasicFileAttributes
 
 /**
  * 听书音频的下载区。
@@ -85,30 +93,102 @@ object ReadAloudAudioStore {
         "readAloudAudio".plus(File.separator).plus(MD5Utils.md5Encode16(bookUrl)),
     )
 
-    /** 这一句已经下载好的音频；没有、半截文件、无声占位都返回 null。 */
+    private fun File.isDownloadedAudio() = isFile && length() > 0L && !isSilentPlaceholder(this)
+
+    /** 旧下载沿用原文件名和占位判据。新下载在提交前不会出现在这个路径。 */
     fun downloadedFile(bookUrl: String?, fileName: String): File? {
         if (bookUrl.isNullOrEmpty()) return null
         val file = File(dirOf(bookUrl), "$fileName.mp3")
-        return file.takeIf { it.isFile && it.length() > 0L && !isSilentPlaceholder(it) }
+        return file.takeIf { it.isDownloadedAudio() }
     }
 
     /** 把合成在缓存目录里的那份复制进下载区（缓存会被清，下载区不会）。 */
-    fun saveFrom(bookUrl: String, fileName: String, source: File): File? {
-        val dir = dirOf(bookUrl)
-        dir.mkdirs()
-        val target = File(dir, "$fileName.mp3")
-        if (isSilentPlaceholder(target)) {
-            // 下载失败留下的空壳：让新合成出来的那份覆盖它
-            FileUtils.delete(target.absolutePath)
-        } else if (target.isFile && target.length() > 0L) {
-            // 合成缓存已清、下载区仍留有完整文件：视为命中，不重复合成
-            return target
+    suspend fun saveFrom(bookUrl: String, fileName: String, source: File): File? =
+        publishDownload(source, File(dirOf(bookUrl), "$fileName.mp3"))
+
+    private class Publication {
+        val mutex = Mutex()
+        var users = 0
+    }
+
+    private val publications = mutableMapOf<File, Publication>()
+
+    internal suspend fun publishDownload(
+        source: File,
+        target: File,
+        open: suspend (File) -> InputStream = { it.inputStream() },
+    ): File? {
+        // 等待者也占用登记。持锁者取消时，后来者仍须在同一把锁上排队。
+        val publication = synchronized(publications) {
+            publications.getOrPut(target) { Publication() }.also { it.users++ }
         }
-        if (!source.isFile || source.length() <= 0L) return null
-        return runCatching {
-            source.copyTo(target, overwrite = true)
-            target
-        }.getOrNull()
+        try {
+            return publication.mutex.withLock {
+                currentCoroutineContext().ensureActive()
+                if (target.isDownloadedAudio()) return@withLock target
+                stageDownload(source, target, open)
+            }
+        } catch (_: IOException) {
+            currentCoroutineContext().ensureActive()
+            return null
+        } catch (_: SecurityException) {
+            currentCoroutineContext().ensureActive()
+            return null
+        } finally {
+            synchronized(publications) {
+                publication.users--
+                if (publication.users == 0) publications.remove(target)
+            }
+        }
+    }
+
+    private suspend fun stageDownload(
+        source: File,
+        target: File,
+        open: suspend (File) -> InputStream,
+    ): File? {
+        val context = currentCoroutineContext()
+        val path = source.toPath()
+        val before = Files.readAttributes(path, BasicFileAttributes::class.java)
+        val expected = before.size()
+        if (!before.isRegularFile || expected <= 0L || expected == SILENT_SOUND_BYTES) return null
+        val dir = target.parentFile ?: return null
+        Files.createDirectories(dir.toPath())
+        val part = File.createTempFile("sentence-", ".part", dir)
+        var published = false
+        try {
+            var copied = 0L
+            open(source).use { input ->
+                part.outputStream().use { output ->
+                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                    while (true) {
+                        context.ensureActive()
+                        val count = input.read(buffer)
+                        context.ensureActive()
+                        if (count < 0) break
+                        if (count == 0 || count > expected - copied) return null
+                        output.write(buffer, 0, count)
+                        copied += count
+                    }
+                }
+            }
+            // 必须等读写双方都成功关闭。源被清理、改写或替换时不能把片段当完整音频。
+            context.ensureActive()
+            val after = Files.readAttributes(path, BasicFileAttributes::class.java)
+            if (copied != expected || part.length() != expected || after.size() != expected ||
+                before.lastModifiedTime() != after.lastModifiedTime() || before.fileKey() != after.fileKey()
+            ) return null
+            context.ensureActive()
+            // 不支持原子移动就交给上层计为失败，保留旧下载，禁止直接复制到正式名。
+            Files.move(
+                part.toPath(), target.toPath(),
+                StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING,
+            )
+            published = true
+            return target
+        } finally {
+            if (!published) part.delete()
+        }
     }
 
     suspend fun list(bookUrl: String): List<ReadAloudAudioDownload> =
