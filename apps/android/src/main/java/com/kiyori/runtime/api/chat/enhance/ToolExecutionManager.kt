@@ -417,7 +417,8 @@ object ToolExecutionManager {
                 if (cancelled) SubtaskExecutionState.Reason.CANCELLED else SubtaskExecutionState.Reason.EXECUTION_ERROR,
                 error.message,
             )
-            if (!recorded) {
+            // 只观察到别的执行者的未决状态时，没有可存入子任务证据的工具结果。
+            if (!recorded && error !is UnsettledInvocation) {
                 val previous = lastRawResult
                 val partial = if (previous == null) StringResultData("") else previous.result
                 record(ToolResult(
@@ -1054,27 +1055,33 @@ object ToolExecutionManager {
 
         // 在权限弹窗前登记稳定身份。已完成结果仍经过原权限/暴露检查，避免权限撤销后泄露结果。
         val authorizationReceipts = mutableMapOf<Int, ToolInvocationLedgerEntity>()
-        val settledIndices = mutableSetOf<Int>()
+        val settledFailures = linkedMapOf<Int, ToolResult>()
         for ((index, invocation) in normalizedInvocations.withIndex()) {
             val receipt = prepareToolLedgerRegistration(invocation, providerExecutionRepository) ?: continue
-            authorizationReceipts[index] = receipt
             val observed = requireNotNull(providerExecutionRepository).coordinateToolInvocation(receipt, Action.INSPECT)
-            if (observed.decision !in setOf(Decision.AWAIT_AUTHORIZATION, Decision.AUTHORIZED, Decision.REUSE)) {
-                publication.complete(index, providerResultForInvocation(resultForLedger(observed), invocation))
-                settledIndices.add(index)
+            observed.requireUsableDecision(Action.INSPECT, subtaskExecution)
+            if (observed.decision in confirmedFailures) {
+                settledFailures[index] = providerResultForInvocation(observed.confirmedFailure(), invocation)
+            } else {
+                authorizationReceipts[index] = observed.invocation
             }
         }
+        // 整批观察完成后才交付已定拒绝，避免后项尚未决时先发出前项的终态。
+        for ((index, result) in settledFailures) publication.complete(index, result)
+
         suspend fun recordAuthorization(index: Int, granted: Boolean) {
             val receipt = authorizationReceipts[index] ?: return
-            authorizationReceipts[index] = requireNotNull(providerExecutionRepository).coordinateToolInvocation(
-                receipt, if (granted) Action.APPROVE else Action.DENY,
-            ).invocation
+            val action = if (granted) Action.APPROVE else Action.DENY
+            val updated = requireNotNull(providerExecutionRepository).coordinateToolInvocation(receipt, action)
+            // 等待权限期间原调用可能已进入取消流程。此时本地拒绝不能替它闭合历史。
+            updated.requireUsableDecision(action, subtaskExecution)
+            authorizationReceipts[index] = updated.invocation
         }
 
         // 1. 顶层工具暴露模式拦截
         val toolExposurePermittedInvocations = mutableListOf<IndexedValue<ToolInvocation>>()
         for ((index, invocation) in normalizedInvocations.withIndex()) {
-            if (index in settledIndices) continue
+            if (index in settledFailures) continue
             if (subtaskExecution != null) {
                 val rejection = try {
                     val target = resolveSubtaskTarget(invocation.tool)
@@ -1344,6 +1351,7 @@ object ToolExecutionManager {
                                 invocation = invocation,
                                 repository = providerExecutionRepository,
                                 authorizationReceipt = authorizationReceipt,
+                                subtaskExecution = runtimeContext.subtaskExecution,
                             )
                         },
                         received = { claim ->
@@ -1511,6 +1519,9 @@ object ToolExecutionManager {
                 )
                 toolHandler.notifyToolExecutionResult(invocation.tool, finalResult)
                 return@withContext providerResultForInvocation(finalResult, invocation)
+            } catch (unsettled: UnsettledInvocation) {
+                // 未取得执行权，不替真正的 owner 写 FAIL 或发布失败审计。
+                throw unsettled
             } catch (error: Exception) {
                 ToolExecutionLifecycle.settleFailure(
                     original = error,
@@ -1586,11 +1597,35 @@ object ToolExecutionManager {
         )).invocation
     }
 
-    private fun resultForLedger(receipt: KiyoriToolInvocationCoordinator.Receipt): ToolResult {
-        if (receipt.decision == Decision.REUSE) return decodeToolResult(requireNotNull(receipt.invocation.resultJson))
+    internal class UnsettledInvocation(val action: Action, val decision: Decision) :
+        IllegalStateException("TOOL_INVOCATION_UNSETTLED (${action.wire}, ${decision.wire})")
+
+    private val confirmedFailures = setOf(Decision.FAILED, Decision.DENIED, Decision.CANCELLED)
+
+    /** 非空结果会成为下一轮的终态反馈。未决回执只记录阶段和状态，终止整批，保留原行与 attempt。 */
+    private fun KiyoriToolInvocationCoordinator.Receipt.requireUsableDecision(
+        action: Action,
+        subtaskExecution: SubtaskExecutionState?,
+    ) {
+        val usable = when (decision) {
+            Decision.ALREADY_RUNNING, Decision.CANCELLING, Decision.UNKNOWN -> false
+            Decision.AWAIT_AUTHORIZATION -> action == Action.INSPECT
+            Decision.AUTHORIZED -> action == Action.INSPECT || action == Action.APPROVE
+            Decision.EXECUTE -> action == Action.CLAIM
+            Decision.REUSE, Decision.FAILED, Decision.DENIED, Decision.CANCELLED -> true
+        }
+        if (usable) return
+        val interruption = UnsettledInvocation(action, decision)
+        subtaskExecution?.stop(SubtaskExecutionState.Reason.EXECUTION_ERROR, interruption.message)
+        AppLogger.w(TAG, interruption.message.orEmpty())
+        throw interruption
+    }
+
+    private fun KiyoriToolInvocationCoordinator.Receipt.confirmedFailure(): ToolResult {
+        check(decision in confirmedFailures)
         return ToolResult(
-            toolName = receipt.invocation.toolName, success = false, result = StringResultData(""),
-            error = receipt.invocation.errorMessage ?: "TOOL_INVOCATION_${receipt.decision.wire.uppercase(java.util.Locale.ROOT)}",
+            toolName = invocation.toolName, success = false, result = StringResultData(""),
+            error = invocation.errorMessage ?: "TOOL_INVOCATION_${decision.wire.uppercase(java.util.Locale.ROOT)}",
         )
     }
 
@@ -1598,14 +1633,16 @@ object ToolExecutionManager {
         invocation: ToolInvocation,
         repository: ProviderExecutionRepository?,
         authorizationReceipt: ToolInvocationLedgerEntity?,
+        subtaskExecution: SubtaskExecutionState?,
     ): ToolLedgerClaim? {
         // Chat Completions/人工入口无持久 response 身份，继续由原权限/执行 owner 服务。
         if (invocation.providerResponseId.isNullOrBlank()) return null
         val receipt = requireNotNull(repository).coordinateToolInvocation(requireNotNull(authorizationReceipt), Action.CLAIM)
+        receipt.requireUsableDecision(Action.CLAIM, subtaskExecution)
         return when (receipt.decision) {
             Decision.EXECUTE -> ToolLedgerClaim.Execute(ToolLedgerIdentity(receipt.invocation))
-            Decision.REUSE -> ToolLedgerClaim.Reuse(resultForLedger(receipt))
-            else -> ToolLedgerClaim.DoNotExecute(resultForLedger(receipt))
+            Decision.REUSE -> ToolLedgerClaim.Reuse(decodeToolResult(requireNotNull(receipt.invocation.resultJson)))
+            else -> ToolLedgerClaim.DoNotExecute(receipt.confirmedFailure())
         }
     }
 
