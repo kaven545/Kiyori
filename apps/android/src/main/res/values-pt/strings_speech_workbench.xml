@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="speech_stt_auto_language">Detectar automaticamente</string>
+    <string name="speech_stt_manage_mic">Permissões</string>
+    <string name="speech_stt_record_again">As configurações de gravação mudaram ou ainda não estão prontas. Verifique e inicie a gravação novamente.</string>
     <string name="speech_stt_ja">Japonês</string>
     <string name="speech_stt_ko">Coreano</string>
     <string name="speech_stt_copied">Transcrição copiada</string>

@@ -73,6 +73,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -101,11 +102,13 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ai.assistance.operit.R
+import com.ai.assistance.operit.data.preferences.SpeechServiceProfilesPreferences.SttProfile
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
+import com.kiyori.integration.ai.onboarding.launchKiyoriApplicationPermissionSettings
 import com.kiyori.runtime.api.speech.SherpaSttModels
 import com.kiyori.runtime.api.speech.SpeechPcmAudio
 import com.kiyori.runtime.api.speech.SpeechServiceFactory.SpeechServiceType
@@ -136,6 +139,32 @@ import kotlinx.coroutines.withContext
 
 private enum class TranscriptionStopAction { STOP, STOP_AND_RETURN }
 
+// 每次点按拥有独立的回调身份。配置可能含凭据，只保存在当前页面的内存中。
+internal class RecordingPermissionRequest(val profile: SttProfile, val language: String) {
+    fun matches(current: SttProfile?, selectedLanguage: String, saving: Boolean, sherpaReady: Boolean): Boolean =
+        !saving && current == profile && selectedLanguage == language &&
+            (profile.serviceType != SpeechServiceType.SHERPA_NCNN || sherpaReady) &&
+            validateSpeechProfile(profile.serviceType, profile.httpConfig) == null &&
+            profile.serviceType.supportedLanguages().let { it.isEmpty() || language in it }
+}
+
+internal class RecordingPermissionSlot {
+    var pending by mutableStateOf<RecordingPermissionRequest?>(null)
+        private set
+
+    fun begin(profile: SttProfile, language: String) {
+        if (pending == null) pending = RecordingPermissionRequest(profile, language)
+    }
+
+    fun consume(request: RecordingPermissionRequest): Boolean {
+        if (pending !== request) return false
+        clear()
+        return true
+    }
+
+    fun clear() { pending = null }
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun SpeechToTextScreen(
@@ -162,7 +191,7 @@ internal fun SpeechToTextScreen(
     var clearDialog by rememberSaveable { mutableStateOf(false) }
     var stopAction by rememberSaveable { mutableStateOf<TranscriptionStopAction?>(null) }
     var exitAfterCancel by remember { mutableStateOf(false) }
-    var pendingPermissionProfile by remember { mutableStateOf<String?>(null) }
+    val permissionSlot = remember(lifecycleOwner, model, profilesModel) { RecordingPermissionSlot() }
     var exporting by remember { mutableStateOf(false) }
 
     val supportedLanguages = remember(profile?.serviceType) {
@@ -179,10 +208,32 @@ internal fun SpeechToTextScreen(
     }
     val fileExceedsLimit = fileMode && fileSizeBytes > SpeechPcmAudio.MAX_BYTES
 
-    DisposableEffect(lifecycleOwner, model) {
-        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) model.cancel() }
+    fun hasMicrophonePermission() =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+    DisposableEffect(lifecycleOwner, model, permissionSlot, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> {
+                    permissionSlot.clear()
+                    model.cancel()
+                }
+                Lifecycle.Event.ON_RESUME -> {
+                    // 从应用详情页回来只更新提示，录音必须由用户重新发起。
+                    if (model.state.value.microphoneDenied && hasMicrophonePermission()) model.onMicrophoneGranted()
+                }
+                else -> Unit
+            }
+        }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer); model.cancel() }
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            permissionSlot.clear()
+            model.cancel()
+        }
+    }
+    DisposableEffect(currentScreen, permissionSlot) {
+        onDispose { permissionSlot.clear() }
     }
     LaunchedEffect(currentScreen) { if (!currentScreen) model.cancel() }
     LaunchedEffect(state.busy, exitAfterCancel) {
@@ -198,11 +249,41 @@ internal fun SpeechToTextScreen(
         if (state.busy) requestStopAndReturn()
     }
 
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        val requestedProfile = pendingPermissionProfile
-        pendingPermissionProfile = null
-        if (granted && currentScreen && profile?.id == requestedProfile && !state.busy) profile?.let { model.start(it, language) }
-        else if (!granted) model.reportError(localizedResources.getString(R.string.speech_stt_mic_denied))
+    // 不复用旧 launcher，避免离场后迟到的授权结果消费新一轮请求。
+    permissionSlot.pending?.let { request ->
+        key(request) {
+            val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+                if (!permissionSlot.consume(request) || !currentScreen || fileMode ||
+                    !lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) || model.state.value.busy
+                ) return@rememberLauncherForActivityResult
+                val latest = profilesModel.state.value
+                when {
+                    !granted || !hasMicrophonePermission() ->
+                        model.reportMicrophoneDenied(localizedResources.getString(R.string.speech_stt_mic_denied))
+                    !request.matches(latest.snapshot?.current, language, latest.saving, SherpaSttModels.state.value.isReady) ->
+                        model.reportError(localizedResources.getString(R.string.speech_stt_record_again))
+                    else -> model.start(request.profile, request.language)
+                }
+            }
+            LaunchedEffect(request) {
+                if (permissionSlot.pending !== request) return@LaunchedEffect
+                if (!currentScreen || fileMode || model.state.value.busy ||
+                    !lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+                ) {
+                    permissionSlot.consume(request)
+                    return@LaunchedEffect
+                }
+                try {
+                    permission.launch(Manifest.permission.RECORD_AUDIO)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: RuntimeException) {
+                    if (permissionSlot.consume(request)) {
+                        model.reportError(localizedResources.getString(R.string.kiyori_settings_operation_failed))
+                    }
+                }
+            }
+        }
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { selected ->
         if (selected != null && !state.busy) {
@@ -294,7 +375,12 @@ internal fun SpeechToTextScreen(
                         KiyoriSegmentedOption(value = true, label = stringResource(R.string.speech_stt_file_tab)),
                     ),
                     selectedValue = fileMode,
-                    onSelect = { if (!state.busy) fileMode = it },
+                    onSelect = {
+                        if (!state.busy) {
+                            if (it) permissionSlot.clear()
+                            fileMode = it
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth(),
                 )
 
@@ -557,6 +643,18 @@ internal fun SpeechToTextScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onErrorContainer
                             )
+                            if (state.microphoneDenied) {
+                                TextButton(
+                                    enabled = !state.busy && permissionSlot.pending == null,
+                                    onClick = {
+                                        try {
+                                            launchKiyoriApplicationPermissionSettings(context)
+                                        } catch (_: RuntimeException) {
+                                            model.reportMicrophoneDenied(localizedResources.getString(R.string.cannot_open_permission_settings))
+                                        }
+                                    },
+                                ) { Text(stringResource(R.string.speech_stt_manage_mic)) }
+                            }
                             IconButton(
                                 onClick = { model.dismissError(); profilesModel.dismissError() },
                             ) {
@@ -765,6 +863,7 @@ internal fun SpeechToTextScreen(
                         val isRecordingPhase = state.phase == TranscriptionPhase.RECORDING
                         val localModelReady = profile?.serviceType != SpeechServiceType.SHERPA_NCNN || sherpaModelState.isReady
                         val primaryEnabled = profile != null &&
+                            permissionSlot.pending == null &&
                             !profiles.saving &&
                             (isRecordingPhase || (!state.busy && localModelReady)) &&
                             (!fileMode || (uri != null && !fileExceedsLimit))
@@ -785,15 +884,25 @@ internal fun SpeechToTextScreen(
                             enabled = primaryEnabled,
                             onClick = {
                                 if (isRecordingPhase) model.finishRecording()
-                                else profile?.let { selected ->
+                                else if (permissionSlot.pending == null) profile?.let { selected ->
                                     val problem = validateSpeechProfile(selected.serviceType, selected.httpConfig)
                                     if (problem != null) model.reportError(localizedResources.getString(problem))
                                     else if (fileMode) model.start(selected, language, uri)
-                                    else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                                        model.start(selected, language)
-                                    } else {
-                                        pendingPermissionProfile = selected.id
-                                        permission.launch(Manifest.permission.RECORD_AUDIO)
+                                    else {
+                                        val latest = profilesModel.state.value
+                                        if (!currentScreen || model.state.value.busy ||
+                                            !lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+                                        ) return@let
+                                        if (!RecordingPermissionRequest(selected, language).matches(
+                                                latest.snapshot?.current, language, latest.saving, SherpaSttModels.state.value.isReady
+                                            )
+                                        ) {
+                                            model.reportError(localizedResources.getString(R.string.speech_stt_record_again))
+                                        } else if (hasMicrophonePermission()) {
+                                            model.start(selected, language)
+                                        } else {
+                                            permissionSlot.begin(selected, language)
+                                        }
                                     }
                                 }
                             }

@@ -5,12 +5,18 @@ import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.test.core.app.ApplicationProvider
 import com.ai.assistance.operit.R
+import com.ai.assistance.operit.data.preferences.SpeechServiceProfilesPreferences.SttProfile
+import com.ai.assistance.operit.data.preferences.SpeechServicesPreferences.SttHttpConfig
 import com.kiyori.design.theme.softwareCanvasAppearance
+import com.kiyori.runtime.api.speech.SpeechServiceFactory.SpeechServiceType
 import com.kiyori.ui.components.NativeDialogHarness
 import com.kiyori.ui.speech.SpeechProfilesState
 import com.kiyori.ui.speech.SpeechProfilesViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,6 +37,39 @@ class SpeechToTextBackConfirmationTest {
     private val profilesModel = mock<SpeechProfilesViewModel>()
     private var returns = 0
     private lateinit var systemBack: () -> Unit
+
+    private val local = SttProfile("local", "Local", SpeechServiceType.SHERPA_NCNN, SttHttpConfig("", "", ""), 1, 1)
+
+    @Test fun microphoneRequestRequiresTheSameConfigurationLanguageAndReadyModel() {
+        val request = RecordingPermissionRequest(local, "zh")
+        assertTrue(request.matches(local.copy(), "zh", saving = false, sherpaReady = true))
+        assertFalse(request.matches(null, "zh", false, true))
+        assertFalse(request.matches(local.copy(updatedAt = 2), "zh", false, true))
+        assertFalse(request.matches(local.copy(httpConfig = local.httpConfig.copy(modelName = "other")), "zh", false, true))
+        assertFalse(request.matches(local.copy(serviceType = SpeechServiceType.DOUBAO_WEB_STT), "zh", false, true))
+        assertFalse(request.matches(local, "en", false, true))
+        assertFalse(request.matches(local, "zh", true, true))
+        assertFalse(request.matches(local, "zh", false, false))
+        val incomplete = local.copy(serviceType = SpeechServiceType.OPENAI_STT)
+        assertFalse(RecordingPermissionRequest(incomplete, "zh").matches(incomplete, "zh", false, true))
+    }
+
+    @Test fun permissionResultCannotBeReplayedOrConsumedByTheNextVisit() {
+        val slot = RecordingPermissionSlot()
+        slot.begin(local, "zh")
+        val first = checkNotNull(slot.pending)
+        slot.begin(local, "en")
+        assertSame(first, slot.pending)
+        slot.clear()
+        assertFalse(slot.consume(first))
+        slot.begin(local, "zh")
+        val second = checkNotNull(slot.pending)
+        assertFalse(slot.consume(first))
+        assertSame(second, slot.pending)
+        assertTrue(slot.consume(second))
+        assertFalse(slot.consume(second))
+        assertNull(slot.pending)
+    }
 
     @Test fun naturalCompletionWhileAskingToReturnKeepsTranscriptOnScreen() {
         openScreen().use { screen ->

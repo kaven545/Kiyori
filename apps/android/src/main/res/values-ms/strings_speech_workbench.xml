@@ -80,6 +80,8 @@
     <string name="speech_stt_domain">Domain aplikasi</string>
     <string name="speech_stt_engine_name">Enjin 16k (menetapkan bahasa)</string>
     <string name="speech_stt_auto_language">Kesan automatik</string>
+    <string name="speech_stt_manage_mic">Urus kebenaran</string>
+    <string name="speech_stt_record_again">Tetapan rakaman telah berubah atau belum sedia. Semak tetapan dan mula semula.</string>
     <string name="speech_stt_ja">Bahasa Jepun</string>
     <string name="speech_stt_ko">Bahasa Korea</string>
     <string name="speech_stt_copied">Transkrip disalin</string>

@@ -39,6 +39,7 @@ internal data class TranscriptionState(
     val volume: Float = 0f,
     val progress: Float? = null,
     val activeProfile: SpeechServiceProfilesPreferences.SttProfile? = null,
+    val microphoneDenied: Boolean = false,
 ) {
     val busy get() = phase != TranscriptionPhase.IDLE
 }
@@ -69,14 +70,21 @@ internal class SpeechToTextViewModel internal constructor(
         mutableState.value = TranscriptionState()
     }
 
-    fun reportError(message: String) { mutableState.update { it.copy(error = message) } }
-    fun dismissError() { mutableState.update { it.copy(error = null) } }
+    fun reportError(message: String) { mutableState.update { it.copy(error = message, microphoneDenied = false) } }
+    fun reportMicrophoneDenied(message: String) {
+        mutableState.update { if (it.busy) it else it.copy(error = message, microphoneDenied = true) }
+    }
+    fun onMicrophoneGranted() {
+        mutableState.update { if (it.microphoneDenied) it.copy(error = null, microphoneDenied = false) else it }
+    }
+    fun dismissError() { mutableState.update { it.copy(error = null, microphoneDenied = false) } }
 
     fun start(profile: SpeechServiceProfilesPreferences.SttProfile, language: String, uri: Uri? = null) {
         if (mutableState.value.busy) return
         stopped = AtomicBoolean(false)
         mutableState.update { it.copy(phase = if (uri == null) TranscriptionPhase.PREPARING else TranscriptionPhase.DECODING,
-            activeProfile = profile, interimText = "", error = null, elapsedMillis = 0, volume = 0f, progress = null) }
+            activeProfile = profile, interimText = "", error = null, microphoneDenied = false,
+            elapsedMillis = 0, volume = 0f, progress = null) }
         val stopSignal = stopped
         // 立即进入 try/finally；紧接 start 的导航取消也必须完成清理并恢复 IDLE。
         task = viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {

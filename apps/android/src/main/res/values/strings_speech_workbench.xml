@@ -80,6 +80,8 @@
     <string name="speech_stt_domain">应用领域</string>
     <string name="speech_stt_engine_name">16k 引擎名称（决定语种）</string>
     <string name="speech_stt_auto_language">自动识别</string>
+    <string name="speech_stt_manage_mic">管理权限</string>
+    <string name="speech_stt_record_again">录音设置已变化或尚未就绪。请确认后重新开始。</string>
     <string name="speech_stt_ja">日语</string>
     <string name="speech_stt_ko">韩语</string>
     <string name="speech_stt_copied">已复制转写正文</string>

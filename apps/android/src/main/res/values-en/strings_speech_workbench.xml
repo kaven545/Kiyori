@@ -80,6 +80,8 @@
     <string name="speech_stt_domain">Application domain</string>
     <string name="speech_stt_engine_name">16k engine (sets language)</string>
     <string name="speech_stt_auto_language">Auto detect</string>
+    <string name="speech_stt_manage_mic">Permissions</string>
+    <string name="speech_stt_record_again">Recording settings have changed or are not ready. Check them and start again.</string>
     <string name="speech_stt_ja">Japanese</string>
     <string name="speech_stt_ko">Korean</string>
     <string name="speech_stt_copied">Transcript copied</string>

@@ -51,6 +51,37 @@ class SpeechToTextViewModelTest {
         ), dispatcher).also { store.put("workbench", it) }
     }
 
+    @Test fun returningFromPermissionsOnlyClearsMicrophoneDenialAndNeverStartsRecognition() = runTest(dispatcher) {
+        val model = model { error("unexpected transcription") }
+        model.editText("保留的正文")
+        model.reportMicrophoneDenied("同一提示")
+        assertTrue(model.state.value.microphoneDenied)
+        model.onMicrophoneGranted()
+        assertEquals(TranscriptionState(text = "保留的正文"), model.state.value)
+        model.reportMicrophoneDenied("同一提示")
+        model.reportError("同一提示")
+        model.onMicrophoneGranted()
+        assertFalse(model.state.value.microphoneDenied)
+        assertEquals("同一提示", model.state.value.error)
+        model.reportMicrophoneDenied("权限")
+        model.dismissError()
+        assertEquals(TranscriptionState(text = "保留的正文"), model.state.value)
+        runCurrent()
+        assertEquals(0, calls)
+    }
+
+    @Test fun deniedMicrophoneDoesNotBlockExplicitFileTranscription() = runTest(dispatcher) {
+        val model = model { "文件" }
+        model.reportMicrophoneDenied("权限")
+        model.start(profile, "zh", uri)
+        model.reportMicrophoneDenied("迟到的拒绝")
+        assertFalse(model.state.value.microphoneDenied)
+        runCurrent()
+        assertEquals("文件", model.state.value.text)
+        assertEquals(1, calls)
+        assertNull(model.state.value.error)
+    }
+
     @Test fun completionAppendsOnceAndDuplicateStartCannotChangeActiveProfile() = runTest(dispatcher) {
         val result = CompletableDeferred<String>()
         val model = model { result.await() }

@@ -80,6 +80,8 @@
     <string name="speech_stt_domain">애플리케이션 도메인</string>
     <string name="speech_stt_engine_name">16k 엔진 (언어 결정)</string>
     <string name="speech_stt_auto_language">자동 감지</string>
+    <string name="speech_stt_manage_mic">권한 관리</string>
+    <string name="speech_stt_record_again">녹음 설정이 변경되었거나 아직 준비되지 않았습니다. 확인 후 다시 시작하세요.</string>
     <string name="speech_stt_ja">일본어</string>
     <string name="speech_stt_ko">한국어</string>
     <string name="speech_stt_copied">변환된 텍스트를 복사했습니다</string>

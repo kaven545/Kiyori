@@ -80,6 +80,8 @@
     <string name="speech_stt_domain">Dominio de la aplicación</string>
     <string name="speech_stt_engine_name">Motor 16k (determina el idioma)</string>
     <string name="speech_stt_auto_language">Detectar automáticamente</string>
+    <string name="speech_stt_manage_mic">Permisos</string>
+    <string name="speech_stt_record_again">La configuración de grabación cambió o aún no está lista. Revísala y vuelve a iniciar la grabación.</string>
     <string name="speech_stt_ja">Japonés</string>
     <string name="speech_stt_ko">Coreano</string>
     <string name="speech_stt_copied">Transcripción copiada</string>

@@ -37,6 +37,8 @@
     <string name="speech_stt_cancel_confirm">Parar tarefa</string>
     <string name="speech_stt_keep_working">Continuar tarefa</string>
     <string name="speech_stt_mic_denied">A permissão do microfone foi negada. A transcrição de arquivos de áudio continua disponível.</string>
+    <string name="speech_stt_manage_mic">Permissões</string>
+    <string name="speech_stt_record_again">As configurações de gravação mudaram ou ainda não estão prontas. Verifique e inicie a gravação novamente.</string>
     <string name="speech_stt_language">Idioma</string>
     <string name="speech_stt_zh">chinês</string>
     <string name="speech_stt_en">Inglês</string>
