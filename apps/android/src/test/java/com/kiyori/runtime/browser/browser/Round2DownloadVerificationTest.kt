@@ -2,15 +2,19 @@ package com.kiyori.runtime.browser.browser
 
 import com.sun.net.httpserver.HttpServer
 import java.io.File
+import java.io.IOException
 import java.net.InetSocketAddress
 import java.nio.file.Files
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.locks.LockSupport
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -94,31 +98,28 @@ class Round2DownloadVerificationTest {
     }
 
     @Test
-    fun `R2-24 cancellation actively interrupts blocked body read and stops retry backoff immediately`() {
+    fun `R2-24 cancellation interrupts body IO while the remaining response is withheld`() {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        val beforeRead = CountDownLatch(1)
+        val prefix = ByteArray(16 * 1024) { 1 }
+        val readingRemainder = CountDownLatch(1)
         val releaseBody = CountDownLatch(1)
+        val handlerDone = CountDownLatch(1)
         val cancelled = AtomicBoolean(false)
-        val retryHitCount = AtomicInteger(0)
         val directory = Files.createTempDirectory("kiyori_r2_dl_cancel_").toFile()
         val executor = Executors.newSingleThreadExecutor()
 
         server.createContext("/stall") { exchange ->
             try {
-                exchange.sendResponseHeaders(200, 65536)
+                exchange.sendResponseHeaders(200, 2L * prefix.size)
+                exchange.responseBody.write(prefix)
                 exchange.responseBody.flush()
-                // Hold the body open far longer than our cancellation bound
-                releaseBody.await(5, TimeUnit.SECONDS)
-                runCatching { exchange.responseBody.write(ByteArray(65536)) }
+                if (releaseBody.await(10, TimeUnit.SECONDS)) {
+                    runCatching { exchange.responseBody.write(prefix) }
+                }
             } finally {
                 runCatching { exchange.close() }
+                handlerDone.countDown()
             }
-        }
-        server.createContext("/flaky") { exchange ->
-            retryHitCount.incrementAndGet()
-            // Close immediately with incomplete body to trigger IOException retry
-            exchange.sendResponseHeaders(200, 1000)
-            exchange.close()
         }
 
         try {
@@ -126,54 +127,38 @@ class Round2DownloadVerificationTest {
             BrowserDownloadTransport(
                 BrowserDownloadTransportConfig(3, 6, 16, DEFAULT_BROWSER_DOWNLOAD_CHUNK_SIZE_KB, true)
             ).use { client ->
-                val outcome = executor.submit<String> {
+                val outcome = executor.submit<CancellationException> {
+                    val reader = Thread.currentThread()
+                    var received = 0
                     try {
                         client.downloadResourceWithRetry(
                             url = "http://127.0.0.1:${server.address.port}/stall",
                             headers = emptyMap(),
                             destination = File(directory, "payload"),
+                            onChunk = { delta -> received += delta },
                             isCancelled = {
-                                beforeRead.countDown()
-                                cancelled.get()
+                                // 只有客户端读完整段后的下一次检查才放行。先固定 false，不能
+                                // 让监视线程或本次检查直接用新取消值跳过真正的下一次 read。
+                                val stop = cancelled.get()
+                                if (Thread.currentThread() === reader && received == prefix.size && !stop) {
+                                    readingRemainder.countDown()
+                                }
+                                stop
                             }
                         )
-                        "completed"
-                    } catch (_: CancellationException) {
-                        "cancelled"
+                        error("Download completed before the rest of the body was sent")
+                    } catch (failure: CancellationException) {
+                        failure
                     }
                 }
-                assertTrue(beforeRead.await(5, TimeUnit.SECONDS))
-                // Wait for blocking input.read() to start, then flip cancellation
-                Thread.sleep(60)
+                assertTrue("Client did not consume the first body segment", readingRemainder.await(5, TimeUnit.SECONDS))
                 cancelled.set(true)
-                // Must abort while the server is STILL holding releaseBody (without waiting for readTimeout)
-                val result = outcome.get(1500, TimeUnit.MILLISECONDS)
-                assertEquals("Blocked read must be actively cancelled", "cancelled", result)
-            }
-
-            // Also verify explicit cancelActiveRequests() stops retry backoff cleanly without extra attempts
-            BrowserDownloadTransport(
-                BrowserDownloadTransportConfig(3, 6, 16, DEFAULT_BROWSER_DOWNLOAD_CHUNK_SIZE_KB, true)
-            ).use { client ->
-                val retryCancelled = AtomicBoolean(false)
-                val retryFuture = executor.submit<String> {
-                    try {
-                        client.downloadResourceWithRetry(
-                            url = "http://127.0.0.1:${server.address.port}/flaky",
-                            headers = emptyMap(),
-                            destination = File(directory, "flaky"),
-                            isCancelled = { retryCancelled.get() }
-                        )
-                        "completed"
-                    } catch (_: CancellationException) {
-                        "cancelled"
-                    }
-                }
-                Thread.sleep(80)
-                retryCancelled.set(true)
-                client.cancelActiveRequests()
-                assertEquals("cancelled", retryFuture.get(1500, TimeUnit.MILLISECONDS))
-                assertTrue("Should not exhaust all 5 retries after cancellation", retryHitCount.get() < BROWSER_DOWNLOAD_TRANSPORT_RETRY_COUNT)
+                val failure = outcome.awaitCancellation("Blocked body read")
+                // 单纯命中循环顶端的取消检查没有 IOException，不能据此证明阻塞读取中止。
+                assertTrue("No interrupted body IO", failure.cause is IOException)
+                assertEquals("Server stopped withholding the response", 1L, handlerDone.count)
+                releaseBody.countDown()
+                assertTrue("Stalled handler did not exit", handlerDone.await(5, TimeUnit.SECONDS))
             }
         } finally {
             releaseBody.countDown()
@@ -182,4 +167,100 @@ class Round2DownloadVerificationTest {
             directory.deleteRecursively()
         }
     }
+
+    @Test
+    fun `R2-24 cancellation at first retry gate prevents any further request`() =
+        verifyBackoffCancellation(useGate = true)
+
+    @Test
+    fun `R2-24 explicit cancellation wakes the default real time retry wait`() =
+        verifyBackoffCancellation(useGate = false)
+
+    private fun verifyBackoffCancellation(useGate: Boolean) {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val directory = Files.createTempDirectory("kiyori_r2_dl_retry_").toFile()
+        val executor = Executors.newSingleThreadExecutor()
+        val hits = AtomicInteger()
+        val failureSent = CountDownLatch(1)
+        val enteredGate = CountDownLatch(1)
+        val releaseGate = CountDownLatch(1)
+        // 响应处理和异常分支也会查询取消状态。等到退避入口及其循环内的检查后再观察等待。
+        val workerChecked = CountDownLatch(4)
+        val worker = AtomicReference<Thread>()
+        server.createContext("/flaky") { exchange ->
+            try {
+                hits.incrementAndGet()
+                // 直接给出可重试 HTTP 错误，避免依赖对端如何关闭不完整的响应体。
+                exchange.sendResponseHeaders(500, -1)
+                failureSent.countDown()
+            } finally {
+                exchange.close()
+            }
+        }
+        val delay: ((Long) -> Unit)? = if (useGate) {
+            { millis ->
+                check(millis > 0L)
+                enteredGate.countDown()
+                check(releaseGate.await(10, TimeUnit.SECONDS)) { "Retry gate was never released" }
+            }
+        } else null
+        try {
+            server.start()
+            BrowserDownloadTransport(
+                BrowserDownloadTransportConfig(3, 6, 16, DEFAULT_BROWSER_DOWNLOAD_CHUNK_SIZE_KB, true),
+                retryDelay = delay,
+            ).use { client ->
+                val retryFuture = executor.submit<CancellationException> {
+                    worker.set(Thread.currentThread())
+                    try {
+                        client.downloadResourceWithRetry(
+                            url = "http://127.0.0.1:${server.address.port}/flaky",
+                            headers = emptyMap(),
+                            destination = File(directory, "flaky"),
+                            isCancelled = {
+                                if (Thread.currentThread() === worker.get() && failureSent.count == 0L) {
+                                    workerChecked.countDown()
+                                }
+                                false // 仅 cancelActiveRequests 能中止这次重试。
+                            }
+                        )
+                        error("Retry completed instead of being cancelled")
+                    } catch (failure: CancellationException) {
+                        failure
+                    }
+                }
+                if (useGate) {
+                    assertTrue("First retry delay not reached", enteredGate.await(5, TimeUnit.SECONDS))
+                } else {
+                    assertTrue("Client did not observe retryable response", workerChecked.await(5, TimeUnit.SECONDS))
+                    // 只观察首次失败之后下载线程的真实限时等待，不依赖栈帧、源码行号或固定睡眠。
+                    val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+                    while (worker.get().state != Thread.State.TIMED_WAITING) {
+                        check(hits.get() == 1 && !retryFuture.isDone && System.nanoTime() < deadline) {
+                            "Default wait after the first failure was not observed"
+                        }
+                        LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(1))
+                    }
+                }
+                assertEquals("Expected exactly one failed request before cancellation", 1, hits.get())
+                assertTrue("Download already stopped before cancellation", !retryFuture.isDone)
+                client.cancelActiveRequests()
+                releaseGate.countDown()
+                retryFuture.awaitCancellation("Retry backoff")
+                assertEquals("A request was issued after cancellation", 1, hits.get())
+            }
+        } finally {
+            releaseGate.countDown()
+            server.stop(0)
+            executor.shutdownNow()
+            directory.deleteRecursively()
+        }
+    }
+
+    private fun Future<CancellationException>.awaitCancellation(stage: String): CancellationException =
+        try {
+            get(1500, TimeUnit.MILLISECONDS)
+        } catch (timeout: TimeoutException) {
+            throw AssertionError("$stage did not cancel within 1500 ms", timeout)
+        }
 }
