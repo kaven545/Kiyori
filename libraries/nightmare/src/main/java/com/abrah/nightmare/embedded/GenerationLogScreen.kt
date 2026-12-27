@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -39,6 +38,7 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.abrah.nightmare.R
+import com.abrah.nightmare.embedded.generationString as logText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -48,13 +48,10 @@ import java.io.File
 import java.util.UUID
 
 @Composable
-private fun logText(@StringRes id: Int, vararg args: Any): String {
+private fun logSize(bytes: Long): String {
     val context = LocalContext.current
-    val configuration = LocalConfiguration.current
-    val confirmedTags = NightmareLocales.rememberConfirmedTags()
-    return remember(context, configuration, confirmedTags, id, args.contentHashCode()) {
-        val localized = NightmareContext.wrap(context)
-        if (args.isEmpty()) localized.getString(id) else localized.getString(id, *args)
+    return remember(context, LocalConfiguration.current, NightmareLocales.rememberConfirmedTags(), bytes) {
+        android.text.format.Formatter.formatFileSize(NightmareLocales.resourceContext(context), bytes)
     }
 }
 
@@ -82,9 +79,6 @@ fun GenerationLogScreen(store: GenerationLogStore) = GenerationLogContent(store)
 @Composable
 internal fun GenerationLogContent(store: GenerationLogStore) {
     val context = LocalContext.current
-    val localizedContext = remember(context, LocalConfiguration.current, NightmareLocales.rememberConfirmedTags()) {
-        NightmareContext.wrap(context)
-    }
     val scope = rememberCoroutineScope()
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     val snackbar = remember { SnackbarHostState() }
@@ -309,7 +303,7 @@ internal fun GenerationLogContent(store: GenerationLogStore) {
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            current?.let { "${it.date.take(19)} · ${android.text.format.Formatter.formatFileSize(context, it.bytes)}" }
+                            current?.let { "${it.date.take(19)} · ${logSize(it.bytes)}" }
                                 ?: autoRecordHintText,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -412,7 +406,7 @@ internal fun GenerationLogContent(store: GenerationLogStore) {
                 }
                 if (page.matches > page.entries.size) item(key = "older") {
                     val remaining = page.matches - page.entries.size
-                    val olderLabel = localizedContext.getString(R.string.kiyori_gen_log_load_older, remaining)
+                    val olderLabel = logText(R.string.kiyori_gen_log_load_older, remaining)
                     TextButton({ limit += 200 }, Modifier.fillMaxWidth(), enabled = !loading) {
                         Text(olderLabel)
                     }
@@ -477,7 +471,7 @@ internal fun GenerationLogContent(store: GenerationLogStore) {
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).onSizeChanged { feedbackHeight = it.height })
     }
     if (picker) ImageGenerationDesign.requireChrome().Sheet(onDismiss = { picker = false }, overlay = {}, onMenu = null) {
-        val totalSize = android.text.format.Formatter.formatFileSize(context, sessions.sumOf { it.bytes })
+        val totalSize = logSize(sessions.sumOf { it.bytes })
         val sessionsSummaryText = logText(R.string.kiyori_gen_log_sessions_summary, sessions.size, totalSize)
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -493,7 +487,7 @@ internal fun GenerationLogContent(store: GenerationLogStore) {
             contentPadding = PaddingValues(bottom = 24.dp),
         ) {
             items(sessions, key = { it.id }) { session ->
-                val deleteCd = localizedContext.getString(R.string.kiyori_gen_log_delete_record_cd, session.id.take(8))
+                val deleteCd = logText(R.string.kiyori_gen_log_delete_record_cd, session.id.take(8))
                 Surface(
                     modifier = Modifier.fillMaxWidth().semantics { this.selected = session.id == selected },
                     color = if (session.id == selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
@@ -515,7 +509,7 @@ internal fun GenerationLogContent(store: GenerationLogStore) {
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    "${session.date.take(19)} · ${android.text.format.Formatter.formatFileSize(context, session.bytes)} · ${session.id.take(8)}",
+                                    "${session.date.take(19)} · ${logSize(session.bytes)} · ${session.id.take(8)}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -571,7 +565,8 @@ internal fun GenerationLogContent(store: GenerationLogStore) {
                                     notify(deletedText)
                                 } else {
                                     val clearedCount = store.clearArchived()
-                                    notify(localizedContext.getString(R.string.kiyori_gen_log_cleared, clearedCount))
+                                    val localized = NightmareLocales.resourceContext(context)
+                                    notify(localized.getString(R.string.kiyori_gen_log_cleared, clearedCount))
                                 }
                                 deleteTarget = null
                                 clearDialog = false

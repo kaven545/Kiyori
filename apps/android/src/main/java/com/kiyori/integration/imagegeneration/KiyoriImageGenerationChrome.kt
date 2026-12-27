@@ -35,6 +35,7 @@ import com.abrah.nightmare.R as NightmareR
 import com.abrah.nightmare.embedded.ImageGenerationChrome
 import com.abrah.nightmare.embedded.NightmareContext
 import com.abrah.nightmare.embedded.NightmareLocales
+import com.abrah.nightmare.embedded.generationString as generationText
 import com.abrah.nightmare.ui.ShellLoad
 import com.kiyori.design.theme.KIYORI_DRAWER_HEADER_TOP_SPACING_DP
 import com.kiyori.design.theme.KiyoriSemanticTone
@@ -74,17 +75,6 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.repeatOnLifecycle
-
-@Composable
-private fun generationText(@StringRes id: Int, vararg args: Any): String {
-    val base = LocalContext.current
-    val config = LocalConfiguration.current
-    val confirmedTags = NightmareLocales.rememberConfirmedTags()
-    return remember(base, config, confirmedTags, id, args.contentHashCode()) {
-        val localized = NightmareContext.wrap(base)
-        if (args.isEmpty()) localized.getString(id) else localized.getString(id, *args)
-    }
-}
 
 private class NavigationOverlay { var dismiss: (() -> Unit)? = null }
 private val LocalNavigationOverlay = staticCompositionLocalOf<NavigationOverlay?> { null }
@@ -809,7 +799,9 @@ private fun DeviceMetrics() {
         NightmareContext.wrap(baseContext.applicationContext ?: baseContext)
     }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-    var metrics by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var metrics by remember(localizedContext, confirmedTags) {
+        mutableStateOf<List<Pair<String, String>>>(emptyList())
+    }
     LaunchedEffect(localizedContext, lifecycle, confirmedTags) {
         observeDeviceMetrics(lifecycle,
             read = { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { readDeviceMetrics(localizedContext) } },
@@ -838,7 +830,7 @@ internal suspend fun observeDeviceMetrics(lifecycle: androidx.lifecycle.Lifecycl
 
 /** 只读取公开系统接口；PSS 明确限定当前 UI 进程，不能冒充独立推理后端的总占用。 */
 internal fun readDeviceMetrics(context: Context): List<Pair<String, String>> {
-    val localized = NightmareContext.wrap(context)
+    val localized = NightmareLocales.resourceContext(context)
     val unavailable = localized.getString(NightmareR.string.kiyori_gen_device_unavailable)
     fun str(@StringRes id: Int, vararg args: Any): String =
         if (args.isEmpty()) localized.getString(id) else localized.getString(id, *args)

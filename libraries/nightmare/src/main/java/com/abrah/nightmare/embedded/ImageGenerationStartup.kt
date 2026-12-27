@@ -1,18 +1,16 @@
 package com.abrah.nightmare.embedded
 
 import android.app.Application
-import android.content.Context
 import android.util.Log
-import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -161,17 +159,6 @@ internal class PendingOpViewModel : ViewModel() {
     }
 }
 
-@Composable
-private fun startupString(@StringRes id: Int, vararg args: Any): String {
-    val context = LocalContext.current
-    val configuration = LocalConfiguration.current
-    val confirmedTags = NightmareLocales.rememberConfirmedTags()
-    return remember(context, configuration, confirmedTags, id, args.contentHashCode()) {
-        val localized = NightmareContext.wrap(context)
-        if (args.isEmpty()) localized.getString(id) else localized.getString(id, *args)
-    }
-}
-
 /** 初始化顺序不变，但首帧与错误反馈不能等待模型目录 IO。 */
 @Composable
 fun ImageGenerationStartup(initialize: suspend () -> Unit, content: @Composable () -> Unit) {
@@ -199,11 +186,11 @@ fun ImageGenerationStartup(initialize: suspend () -> Unit, content: @Composable 
     }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         if (ready) content() else Column(
-            Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
+            Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
         ) {
-            Text(startupString(R.string.kiyori_gen_title), style = MaterialTheme.typography.titleLarge)
+            Text(generationString(R.string.kiyori_gen_title), style = MaterialTheme.typography.titleLarge)
             val stage = failedStage
             if (stage != null) {
                 Icon(
@@ -213,23 +200,23 @@ fun ImageGenerationStartup(initialize: suspend () -> Unit, content: @Composable 
                     modifier = Modifier.size(32.dp),
                 )
                 Text(
-                    startupString(R.string.kiyori_gen_startup_failed_title),
+                    generationString(R.string.kiyori_gen_startup_failed_title),
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.error,
                 )
                 Text(
-                    startupString(R.string.kiyori_gen_startup_failed_detail, stage),
+                    generationString(R.string.kiyori_gen_startup_failed_detail, stage),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
                 FilledTonalButton(onClick = { attempt++ }) {
-                    Text(startupString(R.string.kiyori_gen_startup_retry))
+                    Text(generationString(R.string.kiyori_gen_startup_retry))
                 }
             } else {
                 CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp)
                 Text(
-                    startupString(R.string.kiyori_gen_startup_preparing),
+                    generationString(R.string.kiyori_gen_startup_preparing),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

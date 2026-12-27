@@ -5,9 +5,13 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.SharedPreferences
 import android.os.LocaleList
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
@@ -296,15 +300,22 @@ class NightmareLocales(private val context: Context) {
         private fun canRecreate(activity: Activity?): Boolean =
             activity == null || (!activity.isFinishing && !activity.isDestroyed)
 
-        private fun currentModuleTags(context: Context): String {
+        /** 只供文案与格式化读取。外层窗口可能仍缓存上一次的 Resources，不能用它判断已确认的语言。 */
+        fun resourceContext(context: Context): Context =
+            findModuleContext(context) ?: NightmareContext(context)
+
+        private fun currentModuleTags(context: Context): String =
+            findModuleContext(context)?.currentAppliedTags().orEmpty()
+
+        private fun findModuleContext(context: Context): NightmareContext? {
             var current: Context? = context
             while (current is ContextWrapper) {
-                if (current is NightmareContext) return current.currentAppliedTags()
+                if (current is NightmareContext) return current
                 val next = current.baseContext
                 if (next === current) break
                 current = next
             }
-            return ""
+            return null
         }
 
         private fun findActivity(context: Context): Activity? {
@@ -352,4 +363,16 @@ class NightmareLocales(private val context: Context) {
     /** 异步串行提交模块语言，返回本次单调序号或失败异常。 */
     suspend fun save(value: LocaleList): Result<Long> =
         writer.submit(preferences, value.toLanguageTags()).await()
+}
+
+/** 准备页、宿主工具栏和日志只观察模块确认值。格式化使用本次实参，避免不同值的哈希碰撞。 */
+@Composable
+fun generationString(@StringRes id: Int, vararg args: Any): String {
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val tags = NightmareLocales.rememberConfirmedTags()
+    val resources = remember(context, configuration, tags) {
+        NightmareLocales.resourceContext(context).resources
+    }
+    return if (args.isEmpty()) resources.getString(id) else resources.getString(id, *args)
 }
