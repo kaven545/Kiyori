@@ -13,7 +13,9 @@ import com.ai.assistance.operit.data.model.AITool
 import com.ai.assistance.operit.data.model.AttachmentInfo
 import com.ai.assistance.operit.data.model.ChatMessage
 import com.ai.assistance.operit.data.model.ToolParameter
+import com.ai.assistance.operit.data.model.ToolResult
 import com.ai.assistance.operit.util.OCRUtils
+import com.kiyori.data.repository.ChatHistoryManager
 import com.kiyori.data.skill.SkillRepository
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.ChatUtils
@@ -27,7 +29,10 @@ import java.io.OutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -177,11 +182,108 @@ internal fun boundWorkspaceMentionContent(
     return content.take(keep).trimEnd() + suffix
 }
 
+internal sealed interface WorkspaceMention {
+    class Ready(val mimeType: String, val content: String) : WorkspaceMention
+    data object Missing : WorkspaceMention
+    data object Rejected : WorkspaceMention
+}
+
+/** 元数据与正文可能由不同工具执行。两次结果都须属于本次路径和环境，拒读不能变成空内容。 */
+internal suspend fun prepareWorkspaceMention(
+    workspacePath: String,
+    relativePath: String,
+    workspaceEnv: String?,
+    execute: (AITool) -> ToolResult,
+): WorkspaceMention {
+    if (workspacePath.isBlank() || relativePath.split('/').any { it.isEmpty() || it == "." || it == ".." }) {
+        return WorkspaceMention.Rejected
+    }
+    val path = workspacePath.trimEnd('/', '\\') + "/" + relativePath
+    val environment = workspaceEnv?.takeIf { it.isNotBlank() }
+    fun matches(actualPath: String, actualEnv: String): Boolean {
+        val expected = environment ?: "android"
+        val ignoreCase = expected.equals("android", true) || expected.equals("linux", true)
+        return actualPath == path && actualEnv.equals(expected, ignoreCase)
+    }
+    suspend fun query(name: String): ToolResult? {
+        currentCoroutineContext().ensureActive()
+        val parameters = buildList {
+            add(ToolParameter("path", path))
+            if (name == "read_file_full") add(ToolParameter("text_only", "true"))
+            if (environment != null) add(ToolParameter("environment", environment))
+        }
+        val result = execute(AITool(name, parameters))
+        currentCoroutineContext().ensureActive()
+        return result.takeIf { it.success && it.toolName == name }
+    }
+
+    try {
+        val metadata = if (environment == null) {
+            val file = File(path)
+            FileExistsData(path, file.exists(), file.isDirectory, file.length())
+        } else {
+            query("file_exists")?.result as? FileExistsData ?: return WorkspaceMention.Rejected
+        }
+        if (!matches(metadata.path, metadata.env)) return WorkspaceMention.Rejected
+        if (!metadata.exists) return WorkspaceMention.Missing
+        if (metadata.isDirectory) {
+            val listing = query("list_files")?.result as? DirectoryListingData
+                ?: return WorkspaceMention.Rejected
+            if (!matches(listing.path, listing.env)) return WorkspaceMention.Rejected
+            val content = buildString {
+                appendLine("Selected workspace directory: $relativePath")
+                appendLine("This directory was referenced via @ mention.")
+                appendLine()
+                appendLine("Directory entries:")
+                if (listing.entries.isEmpty()) appendLine("(empty)")
+                listing.entries.sortedWith(
+                    compareBy<DirectoryListingData.FileEntry> { !it.isDirectory }.thenBy { it.name.lowercase() }
+                ).forEach { entry ->
+                    val kind = if (entry.isDirectory) "[DIR]" else "[FILE]"
+                    appendLine("$kind ${entry.name}")
+                }
+            }
+            return WorkspaceMention.Ready("application/vnd.workspace-directory+plain", content)
+        }
+
+        val limit = AttachmentMarkupCodec.MAX_WORKSPACE_MENTION_SOURCE_BYTES
+        fun omitted(size: Long) = "[File content omitted: $size bytes exceeds the $limit byte @mention limit.]"
+        val body = if (metadata.size > limit) {
+            omitted(metadata.size)
+        } else {
+            val file = query("read_file_full")?.result as? FileContentData ?: return WorkspaceMention.Rejected
+            if (!matches(file.path, file.env)) return WorkspaceMention.Rejected
+            if (file.size > limit) omitted(file.size) else boundWorkspaceMentionContent(file.content)
+        }
+        return WorkspaceMention.Ready("text/plain", buildString {
+            appendLine("Selected workspace file: $relativePath")
+            appendLine("This file was referenced via @ mention.")
+            appendLine()
+            appendLine("File content:")
+            append(body)
+        })
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        currentCoroutineContext().ensureActive()
+        return WorkspaceMention.Rejected
+    }
+}
+
 /**
  * Manages attachment operations for the chat feature Handles adding, removing, and referencing
  * attachments
  */
-class AttachmentDelegate(private val context: Context, private val toolHandler: AIToolHandler) {
+class AttachmentDelegate internal constructor(
+    private val context: Context,
+    private val toolHandler: AIToolHandler,
+    private val workspaceMatches: suspend (String, String, String?) -> Boolean,
+) {
+    constructor(context: Context, toolHandler: AIToolHandler) : this(context, toolHandler, { id, path, env ->
+        val chat = ChatHistoryManager.getInstance(context).getChatHistorySnapshot(id)
+        chat != null && chat.workspace == path && chat.workspaceEnv == env
+    })
+
     companion object {
         internal fun stagedAttachmentRoot(): java.io.File = OperitPaths.cleanOnExitDir()
 
@@ -256,6 +358,8 @@ class AttachmentDelegate(private val context: Context, private val toolHandler: 
     val attachments: StateFlow<List<AttachmentInfo>> = _attachments
     private val attachmentListLock = Any()
     private var activeDraftChatId: String? = null
+    // 仅跟踪当前草稿正在读取的引用。换会话、移除或同名重选都会撤销旧任务的发布权。
+    private val pendingWorkspaceMentions = mutableMapOf<String, Any>()
     private val attachmentsByChatId = mutableMapOf<String, List<AttachmentInfo>>()
     private val unboundDraftAttachments = mutableListOf<AttachmentInfo>()
 
@@ -265,6 +369,7 @@ class AttachmentDelegate(private val context: Context, private val toolHandler: 
             if (previousChatId == chatId) {
                 return
             }
+            pendingWorkspaceMentions.clear()
             val currentList = _attachments.value
             if (previousChatId != null) {
                 if (currentList.isEmpty()) attachmentsByChatId.remove(previousChatId)
@@ -310,6 +415,7 @@ class AttachmentDelegate(private val context: Context, private val toolHandler: 
         synchronized(attachmentListLock) {
             attachmentsByChatId.remove(chatId)
             if (activeDraftChatId == chatId) {
+                pendingWorkspaceMentions.clear()
                 _attachments.value = emptyList()
             }
         }
@@ -323,6 +429,7 @@ class AttachmentDelegate(private val context: Context, private val toolHandler: 
             }
             attachmentsByChatId.remove(chatId)
             if (activeDraftChatId == chatId) {
+                pendingWorkspaceMentions.clear()
                 _attachments.value = emptyList()
             }
             return true
@@ -754,50 +861,43 @@ class AttachmentDelegate(private val context: Context, private val toolHandler: 
         workspacePath: String,
         relativePath: String,
         workspaceEnv: String? = null,
-    ) = withContext(Dispatchers.IO) {
-        val normalizedRelativePath = normalizeWorkspaceRelativePath(relativePath)
-        if (workspacePath.isBlank() || normalizedRelativePath.isBlank()) {
-            return@withContext
+    ) {
+        val name = normalizeWorkspaceRelativePath(relativePath)
+        if (workspacePath.isBlank() || name.isBlank()) return
+        val path = workspaceMentionAttachmentPath(name)
+        val ticket = Any()
+        val chatId = synchronized(attachmentListLock) {
+            val id = activeDraftChatId ?: return
+            pendingWorkspaceMentions[path] = ticket
+            id
         }
-
-        val fullPath = buildWorkspaceChildPath(workspacePath, normalizedRelativePath)
-        val existsData = readWorkspaceEntryMetadata(fullPath, workspaceEnv)
-        if (existsData == null || !existsData.exists) {
-            _toastEvent.emit(context.getString(R.string.attachment_file_not_exist))
-            return@withContext
-        }
-
-        val content =
-            if (existsData.isDirectory) {
-                buildWorkspaceDirectoryMentionContent(
-                    fullPath = fullPath,
-                    relativePath = normalizedRelativePath,
-                    workspaceEnv = workspaceEnv,
-                )
-            } else {
-                buildWorkspaceFileMentionContent(
-                    fullPath = fullPath,
-                    relativePath = normalizedRelativePath,
-                    workspaceEnv = workspaceEnv,
-                    sourceSize = existsData.size,
-                )
+        try {
+            val result = withContext(Dispatchers.IO) {
+                if (!workspaceMatches(chatId, workspacePath, workspaceEnv)) return@withContext null
+                val prepared = prepareWorkspaceMention(workspacePath, name, workspaceEnv, toolHandler::executeTool)
+                if (workspaceMatches(chatId, workspacePath, workspaceEnv)) prepared else null
+            } ?: return
+            val coroutine = currentCoroutineContext()
+            synchronized(attachmentListLock) {
+                coroutine.ensureActive()
+                if (activeDraftChatId != chatId || pendingWorkspaceMentions[path] !== ticket) return
+                if (result is WorkspaceMention.Ready) {
+                    replaceAttachmentByPath(
+                        AttachmentInfo(path, name, result.mimeType, result.content.length.toLong(), result.content),
+                        targetChatId = chatId,
+                    )
+                    return
+                }
             }
-
-        val attachmentInfo =
-            AttachmentInfo(
-                filePath = workspaceMentionAttachmentPath(normalizedRelativePath),
-                fileName = normalizedRelativePath,
-                mimeType =
-                    if (existsData.isDirectory) {
-                        "application/vnd.workspace-directory+plain"
-                    } else {
-                        "text/plain"
-                    },
-                fileSize = content.length.toLong(),
-                content = content,
-            )
-
-        replaceAttachmentByPath(attachmentInfo)
+            val message = if (result == WorkspaceMention.Missing) {
+                context.getString(R.string.attachment_file_not_exist)
+            } else context.getString(R.string.attachment_cannot_attach, name)
+            _toastEvent.emit(message)
+        } finally {
+            synchronized(attachmentListLock) {
+                if (pendingWorkspaceMentions[path] === ticket) pendingWorkspaceMentions.remove(path)
+            }
+        }
     }
 
     fun removeWorkspaceMentionAttachment(relativePath: String) {
@@ -870,125 +970,6 @@ class AttachmentDelegate(private val context: Context, private val toolHandler: 
         return relativePath.trim().replace('\\', '/').trim('/')
     }
 
-    private fun buildWorkspaceChildPath(workspacePath: String, relativePath: String): String {
-        val normalizedRoot = workspacePath.trimEnd('/', '\\')
-        val normalizedChild = relativePath.trimStart('/', '\\')
-        return if (normalizedRoot.isEmpty()) {
-            normalizedChild
-        } else {
-            "$normalizedRoot/$normalizedChild"
-        }
-    }
-
-    private suspend fun readWorkspaceEntryMetadata(
-        fullPath: String,
-        workspaceEnv: String?,
-    ): FileExistsData? {
-        return if (workspaceEnv.isNullOrBlank()) {
-            val file = File(fullPath)
-            FileExistsData(
-                path = fullPath,
-                exists = file.exists(),
-                isDirectory = file.isDirectory,
-                size = if (file.exists() && !file.isDirectory) file.length() else 0L,
-            )
-        } else {
-            val result =
-                toolHandler.executeTool(
-                    AITool(
-                        name = "file_exists",
-                        parameters = listOf(
-                            ToolParameter("path", fullPath),
-                            ToolParameter("environment", workspaceEnv),
-                        ),
-                    ),
-                )
-            result.result as? FileExistsData
-        }
-    }
-
-    private suspend fun buildWorkspaceFileMentionContent(
-        fullPath: String,
-        relativePath: String,
-        workspaceEnv: String?,
-        sourceSize: Long,
-    ): String {
-        if (sourceSize > AttachmentMarkupCodec.MAX_WORKSPACE_MENTION_SOURCE_BYTES) {
-            return buildString {
-                appendLine("Selected workspace file: $relativePath")
-                appendLine("This file was referenced via @ mention.")
-                appendLine()
-                appendLine("File content:")
-                append("[File content omitted: $sourceSize bytes exceeds the ${AttachmentMarkupCodec.MAX_WORKSPACE_MENTION_SOURCE_BYTES} byte @mention limit.]")
-            }
-        }
-        val parameters =
-            buildList {
-                add(ToolParameter("path", fullPath))
-                add(ToolParameter("text_only", "true"))
-                if (!workspaceEnv.isNullOrBlank()) {
-                    add(ToolParameter("environment", workspaceEnv))
-                }
-            }
-        val result =
-            toolHandler.executeTool(
-                AITool(
-                    name = "read_file_full",
-                    parameters = parameters,
-                ),
-            )
-        val content = (result.result as? FileContentData)?.content.orEmpty()
-        val boundedContent = boundWorkspaceMentionContent(content)
-        return buildString {
-            appendLine("Selected workspace file: $relativePath")
-            appendLine("This file was referenced via @ mention.")
-            appendLine()
-            appendLine("File content:")
-            append(boundedContent)
-        }
-    }
-
-    private suspend fun buildWorkspaceDirectoryMentionContent(
-        fullPath: String,
-        relativePath: String,
-        workspaceEnv: String?,
-    ): String {
-        val parameters =
-            buildList {
-                add(ToolParameter("path", fullPath))
-                if (!workspaceEnv.isNullOrBlank()) {
-                    add(ToolParameter("environment", workspaceEnv))
-                }
-            }
-        val result =
-            toolHandler.executeTool(
-                AITool(
-                    name = "list_files",
-                    parameters = parameters,
-                ),
-            )
-        val listing = result.result as? DirectoryListingData
-        return buildString {
-            appendLine("Selected workspace directory: $relativePath")
-            appendLine("This directory was referenced via @ mention.")
-            appendLine()
-            appendLine("Directory entries:")
-            if (listing == null || listing.entries.isEmpty()) {
-                appendLine("(empty)")
-            } else {
-                listing.entries
-                    .sortedWith(
-                        compareBy<DirectoryListingData.FileEntry> { !it.isDirectory }
-                            .thenBy { it.name.lowercase() },
-                    )
-                    .forEach { entry ->
-                        val kind = if (entry.isDirectory) "[DIR]" else "[FILE]"
-                        appendLine("$kind ${entry.name}")
-                    }
-            }
-        }
-    }
-
     private fun isPackageAttachmentError(packageName: String, packageContent: String): Boolean {
         if (packageContent.isBlank()) {
             return true
@@ -1007,6 +988,7 @@ class AttachmentDelegate(private val context: Context, private val toolHandler: 
     /** Removes an attachment by its file path */
     fun removeAttachment(filePath: String, targetChatId: String? = null) {
         synchronized(attachmentListLock) {
+            if (targetChatId == null || targetChatId == activeDraftChatId) pendingWorkspaceMentions.remove(filePath)
             updateListForChatLocked(targetChatId) { current -> current.filter { it.filePath != filePath } }
         }
     }
@@ -1014,6 +996,7 @@ class AttachmentDelegate(private val context: Context, private val toolHandler: 
     /** Clear all attachments */
     fun clearAttachments(targetChatId: String? = null) {
         synchronized(attachmentListLock) {
+            if (targetChatId == null || targetChatId == activeDraftChatId) pendingWorkspaceMentions.clear()
             updateListForChatLocked(targetChatId) { emptyList() }
         }
     }
@@ -1021,6 +1004,7 @@ class AttachmentDelegate(private val context: Context, private val toolHandler: 
     /** Update attachments with a new list */
     fun updateAttachments(newAttachments: List<AttachmentInfo>, targetChatId: String? = null) {
         synchronized(attachmentListLock) {
+            if (targetChatId == null || targetChatId == activeDraftChatId) pendingWorkspaceMentions.clear()
             updateListForChatLocked(targetChatId) { newAttachments }
         }
     }
