@@ -180,6 +180,7 @@ val muslBridgeTask = tasks.register<BuildMuslBridgeTask>("buildMuslBridge") {
     outputDir.set(layout.buildDirectory.dir("generated/jniLibs/muslBridge"))
 }
 
+val nativeExecutableAbis = android.defaultConfig.ndk.abiFilters.toSet()
 androidComponents {
     onVariants { variant ->
         val capName = variant.name.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
@@ -199,6 +200,7 @@ androidComponents {
             description = "Copies ABI-specific node launcher executables into generated jniLibs for ${variant.name}."
             variantName.set(variant.name)
             buildTypeName.set(variantBuildTypeName)
+            expectedAbis.set(nativeExecutableAbis)
             executableName.set("node_launcher")
             packagedLibraryName.set("libnode_launcher.so")
             cxxRoot.set(layout.buildDirectory.dir("intermediates/cxx/$cxxBuildType"))
@@ -211,6 +213,7 @@ androidComponents {
             description = "Copies ABI-specific Go exec loader executables into generated jniLibs for ${variant.name}."
             variantName.set(variant.name)
             buildTypeName.set(variantBuildTypeName)
+            expectedAbis.set(nativeExecutableAbis)
             executableName.set("go_exec_loader")
             packagedLibraryName.set("libgo_exec_loader.so")
             cxxRoot.set(layout.buildDirectory.dir("intermediates/cxx/$cxxBuildType"))
