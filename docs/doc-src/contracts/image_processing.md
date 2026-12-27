@@ -18,7 +18,7 @@ status: active
   - 内置文件管理/图库查看器（`FileManagerImageViewer`）通过非导出的 `InternalGalleryImageEditorActivity`（`android:exported="false"`）进入统一编辑器，返回后保持原图库队列、位置与目录来源；导出的 `ImageEditorActivity` 严格拒绝外部伪造的内部图库 Action、`EXTRA_INTERNAL_FILE_PATH` 与 `file://` URI；
   - 独立 `ImageEditorActivity` 仅注册 `image/*` 的 `ACTION_EDIT` 与显式标签“在 Kiyori 图片编辑中打开”的 `ACTION_SEND` / `ACTION_SEND_MULTIPLE`，保留 `MainActivity` 原有 AI 附件分享与通用 `ACTION_VIEW`；独立 Activity 完整复用宿主 `KiyoriTheme`（手动深浅色、自定义字体/字号、状态栏外观与系统栏边距）；
   - 外部 `ACTION_EDIT` 默认通过“保存副本”返回只读 `FileProvider` URI；若调用方提供独立且可写的 `MediaStore.EXTRA_OUTPUT`（与源 URI 不同），仅通过 Intent 标志、`checkCallingOrSelfUriPermission` 与只读 `DocumentsContract` 查询判断可写性，**严禁在进入或取消时以 `"w"` 模式打开输出文件描述符探针**；仅在用户明确选择写回目标时才写入，绝不静默覆盖原图，失败时绝不删除非本应用新建的外部文档；外部结果交付必须在本地文档状态与草稿提交之后执行；
-  - 外部请求按一次性 `requestId` 消费并经 `SavedStateHandle` 与 `onSaveInstanceState` 支撑进程重建恢复；若当前存在未导出草稿则弹出冲突仲裁（保存草稿并打开 / 作为图层添加 / 取消），其中“保存并打开”必须等待草稿落盘完成后再加载新请求，绝不静默覆盖活动文档。
+  - 外部请求按一次性 `requestId` 消费。若当前存在未导出草稿则弹出冲突仲裁（保存草稿并打开 / 作为图层添加 / 取消）。选择“保存并打开”须等待草稿落盘完成。仅新单图或拼图文档导入成功后才绑定本次外部返回目标。加入批量队列、添加叠图或导入失败时保留原文档的返回目标。普通换图、打开草稿、新建画布和离开文档均清除旧目标。进程重建时 `SavedStateHandle` 与 `onSaveInstanceState` 分别留存文档标识与请求信息，已消费的请求 ID 无法单独证明二者的关联。
 
 ## 响应式布局、工具层级与统一返回协议
 
@@ -57,7 +57,10 @@ status: active
 ## 本地草稿、并发与文件归属
 
 - 草稿与私有素材持久化在 `KiyoriPaths.imageEditorDraftsDir` / `imageEditorAssetsDir` / `imageEditorPresetsDir`（位于 `filesDir`，不放临时 `cacheDir`）。
-- `ImageDraftStore` 通过同规范目录共享的进程内 `StoreCoordinator` 协调多实例并发锁、单调版本 `(revision, persistGeneration, contentHash)` 校验（重启后同步核验磁盘头，允许同修订高 `persistGeneration` 覆盖并拒绝旧写覆盖）、删除墓碑防迟到复活、未知高版本 schema 拒绝覆盖、路径穿越与符号链接拒绝；素材垃圾回收严格受会话级活跃 lease、水印预设图片素材与持久化批量队列素材保护。
+- 同一规范目录下的 `ImageDraftStore` 在进程内共用 `StoreCoordinator`。每个编辑窗口单独保存最后确认的 `(documentId, revision, persistGeneration, contentHash)`。写入和删除在同一把锁内重读磁盘并核对前版。只有前版相同才允许递增修订，或在同修订上提高保存代际以更新设置与导出记账。高修订号不能代替前版。同修订、同代际的重试只有在整份文档与磁盘一致时才返回成功。列表删除使用弹窗打开时的版本。删除成功后登记墓碑，迟到的保存不得重建文档。遇到未来版本、符号链接或路径越界时拒绝写入。
+- 草稿与缩略图各自使用同目录独占暂存件。遇到旧版遗留的同名 `.json.tmp` 或 `.thumb.tmp` 时，暂停该草稿的保存、删除和备份恢复，保留现场。扫描发现遗留的 `<id>.json.tmp` 或 `.<id>.json.<随机值>.tmp` 时，无法确认素材引用是否完整，暂停本轮素材回收。
+- 自动保存、显式保存、导出记账、离场刷新和丢弃使用同一窗口的写入顺序。打开已有草稿和显式保存成功时记录可还原的基线。选择“不保存”会等待在途写入结束，已有草稿以更高修订恢复基线内容。仅本窗口新建且从未显式保存、磁盘前版仍相符的草稿可以清理。发生冲突或写入失败时保留编辑内容、活动素材和窗口，不触发离场回调。
+- 仅凭进程重建后保留的文档 ID 无法确定中断前基线。此时打开磁盘快照并提示用户，暂停自动写入与丢弃，手动保存后建立新基线。主件损坏时需在列表明确恢复可读备份。恢复前重新核验主件并保留备份，若其他窗口已经修复主件则停止恢复。素材回收保护草稿及其备份、会话基线、撤销历史、水印预设和持久化批量队列。
 - 预览采用原子 latest-wins 校验 `(sessionId, documentId, revision, draftSeq, jobId)`，先快速交互预览再自动精算高清帧，旧任务晚到直接回收；吸色采用原子递增事件 `EyedropperSampleEvent` 交接给目标控件；错误与状态提示分离 `errorMessageId` / `statusMessageId` 避免覆盖；离开选图/SAF/分享触发的 `ON_STOP` 不会取消或销毁活动编辑状态，返回 `ON_RESUME` 自动清理挂起启动令牌。
 - 相册导出在 Android 29+ 使用 MediaStore `IS_PENDING` 发布，失败只清理本次新建项；Android 26–28 使用 SAF `CreateDocument` / `OpenDocumentTree`；分享使用 `KiyoriPaths.imageProcessingShareDir` 独立只读副本与 `FileProvider`，退出编辑器不立即删除，按过期策略清理。
 

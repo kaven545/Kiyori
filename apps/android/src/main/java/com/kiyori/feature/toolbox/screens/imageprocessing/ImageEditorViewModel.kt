@@ -86,7 +86,7 @@ internal data class EditorJobsState(
     val exportingRevision: Long? = null,
 ) {
     val hasBlockingOperation: Boolean
-        get() = importing || aiRunning || downloadingModel || exporting || batchRunning
+        get() = importing || aiRunning || downloadingModel || exporting || batchRunning || savingDraft
 }
 
 internal data class ExportOutcomeInfo(
@@ -247,8 +247,19 @@ internal class ImageEditorViewModel(
     private var lastFilterBaseHash: String? = null
     private var toolBaselineDoc: ImageEditorDocument? = null
     private var compareSourceAssetId: String? = null
-    /** 打开已有草稿时的磁盘基线；新建/导入文档为 null，用于“不保存返回”时精确还原或清理自动草稿。 */
-    private var openedFromDraftBaseline: ImageEditorDocument? = null
+    /** 每次打开均分配独立写序列。同一 ID 再次打开也不能让上次异步写入借用新的前版。 */
+    private class DraftSession(
+        val documentId: String,
+        loaded: ImageEditorDocument?,
+        rebuilt: Boolean,
+    ) {
+        var confirmed = loaded?.savedVersion()
+        @Volatile var baseline = loaded?.takeUnless { rebuilt }
+        @Volatile var originKnown = !rebuilt
+        var closed = false
+    }
+
+    @Volatile private var draftSession: DraftSession? = null
     private val batchLeaseId = "batch-lease-$sessionId"
     private val undoLeaseId = "undo-lease-$sessionId"
 
@@ -311,16 +322,18 @@ internal class ImageEditorViewModel(
         if (!savedDocId.isNullOrBlank()) {
             viewModelScope.launch(Dispatchers.IO) {
                 val res = draftStore.loadDraft(savedDocId)
-                if (res is DraftLoadResult.Success && state.value.document == null) {
+                if (res is DraftLoadResult.Success && state.value.document == null && !res.recoveredFromBackup) {
                     withContext(Dispatchers.Main) {
-                        if (state.value.document == null) {
-                            syncPersistGen(res.document)
+                        if (state.value.document == null && !state.value.jobs.hasBlockingOperation) {
                             compareSourceAssetId = res.document.baseLayer()?.assetId
                             publishNewDocument(
                                 doc = res.document,
                                 message = null,
+                                loaded = true,
+                                rebuilt = true,
                                 initialSelectedLayerId = savedLayerId?.takeIf { id -> res.document.layers.any { it.id == id } },
                             )
+                            emitStatus("已重新打开磁盘草稿。无法确认中断前的基线，请先手动保存再继续自动保存。")
                         }
                     }
                 }
@@ -404,21 +417,9 @@ internal class ImageEditorViewModel(
         when (choice) {
             "save_and_open" -> {
                 // F20：必须先等待当前可见草稿真正保存成功，再打开新图；失败时保留当前会话与可重试请求！
-                val docToSave = state.value.effectiveDocument
-                if (docToSave == null) {
+                saveCurrentDraftNowAndThen {
                     mutable.update { it.copy(pendingExternalConflict = null) }
                     consumeExternalRequest(req, asOverlay = false)
-                    return
-                }
-                viewModelScope.launch {
-                    val stamped = stampPersistGen(docToSave)
-                    val ok = withContext(Dispatchers.IO) { persistDraftInternal(stamped) }
-                    if (ok) {
-                        mutable.update { it.copy(pendingExternalConflict = null) }
-                        consumeExternalRequest(req, asOverlay = false)
-                    } else {
-                        emitError("保存当前草稿失败，已保留当前编辑会话，未打开新图片。可重试保存或先取消。")
-                    }
                 }
             }
             "add_overlay" -> {
@@ -442,21 +443,20 @@ internal class ImageEditorViewModel(
         // F20：仅在确认能够启动导入时才标记消费，若导入因故启动失败会移出以允许重试
         consumedRequestIds.add(request.requestId)
         syncSavedState()
-        if (!asOverlay) {
-            mutable.update { it.copy(externalRequest = request) }
-        }
+        // 旧文档提交可能失败。等新图真正导入后再切换外部返回目标。
+        val incoming = request.takeUnless { asOverlay }
         val started = when (request.mode) {
             ExternalEntryMode.GALLERY_EDIT -> {
                 val path = request.internalFilePath
                 if (path != null) {
-                    importTrustedInternalFile(File(path), request.displayName, asOverlay)
+                    importTrustedInternalFile(File(path), request.displayName, asOverlay, incoming)
                 } else if (request.uris.isNotEmpty()) {
-                    importUris(request.uris, openAsCollage = false, asOverlay = asOverlay)
+                    importUris(request.uris, asOverlay = asOverlay, incoming = incoming)
                 } else false
             }
             ExternalEntryMode.ACTION_EDIT, ExternalEntryMode.SHARE_SINGLE -> {
                 if (request.uris.isNotEmpty()) {
-                    importUris(listOf(request.uris.first()), openAsCollage = false, asOverlay = asOverlay)
+                    importUris(listOf(request.uris.first()), asOverlay = asOverlay, incoming = incoming)
                 } else false
             }
             ExternalEntryMode.SHARE_MULTIPLE -> {
@@ -465,9 +465,10 @@ internal class ImageEditorViewModel(
                         request.uris,
                         openAsCollage = (initialTool == EditorToolCategory.COLLAGE),
                         openAsBatch = (initialTool != EditorToolCategory.COLLAGE),
+                        incoming = incoming,
                     )
                 } else if (request.uris.isNotEmpty()) {
-                    importUris(request.uris, openAsCollage = false, asOverlay = asOverlay)
+                    importUris(request.uris, asOverlay = asOverlay, incoming = incoming)
                 } else false
             }
             ExternalEntryMode.NONE -> false
@@ -486,14 +487,7 @@ internal class ImageEditorViewModel(
             "batch" -> importUris(pending.uris, openAsBatch = true, bypassMultiPrompt = true)
             "overlay" -> importUris(pending.uris, asOverlay = true, bypassMultiPrompt = true)
             "first_only" -> {
-                val doc = state.value.effectiveDocument
-                if (doc != null) {
-                    viewModelScope.launch {
-                        val ok = withContext(Dispatchers.IO) { persistDraftInternal(stampPersistGen(doc)) }
-                        if (ok) importUris(listOf(pending.uris.first()), bypassMultiPrompt = true)
-                        else emitError("当前草稿保存失败，已取消替换。")
-                    }
-                } else {
+                saveCurrentDraftNowAndThen {
                     importUris(listOf(pending.uris.first()), bypassMultiPrompt = true)
                 }
             }
@@ -509,21 +503,17 @@ internal class ImageEditorViewModel(
         val checked = try { ImageSize(width, height).checked() } catch (err: IllegalArgumentException) {
             emitError(err.message ?: "画布尺寸无效"); return
         }
-        val previous = state.value.effectiveDocument
-        if (previous != null) {
-            val snapshot = stampPersistGen(previous)
-            viewModelScope.launch(Dispatchers.IO) { persistDraftInternal(snapshot) }
+        saveCurrentDraftNowAndThen(explicit = false) {
+            resetDocumentSession()
+            val doc = stampPersistGen(
+                ImageEditorDocument(
+                    name = name.ifBlank { "新建画布" },
+                    canvas = EditorCanvas(width = checked.width, height = checked.height, backgroundColorArgb = backgroundColorArgb),
+                    exportSettings = ExportSettings(format = ImageOutputFormat.PNG, backgroundColorArgb = backgroundColorArgb, explicitResize = false),
+                ),
+            )
+            publishNewDocument(doc, message = null)
         }
-        resetDocumentSession()
-        val doc = stampPersistGen(
-            ImageEditorDocument(
-                name = name.ifBlank { "新建画布" },
-                canvas = EditorCanvas(width = checked.width, height = checked.height, backgroundColorArgb = backgroundColorArgb),
-                exportSettings = ExportSettings(format = ImageOutputFormat.PNG, backgroundColorArgb = backgroundColorArgb, explicitResize = false),
-            ),
-        )
-        // F43：创建常规空白画布不弹出遮挡底栏的大 Snackbar，顶栏已清晰显示画布名称与状态
-        publishNewDocument(doc, message = null)
     }
 
     fun importUris(
@@ -535,6 +525,7 @@ internal class ImageEditorViewModel(
         asWatermarkImage: Boolean = false,
         appendToCollage: Boolean = false,
         bypassMultiPrompt: Boolean = false,
+        incoming: ExternalEditorRequest? = null,
     ): Boolean {
         if (uris.isEmpty()) return false
         if (state.value.jobs.hasBlockingOperation) {
@@ -555,7 +546,10 @@ internal class ImageEditorViewModel(
 
         val targetSessionId = sessionId
         val targetDocId = state.value.document?.documentId
+        val replacesDocument = !openAsBatch && !asWatermarkImage && !asOverlay && !replaceBase &&
+            !(appendToCollage && state.value.effectiveDocument?.collage?.mode != CollageMode.NONE)
         runExclusiveTask(kind = "import", initialStage = "正在读取图片…") {
+            if (replacesDocument && !flushBeforeImport(incoming)) return@runExclusiveTask
             val imported = mutableListOf<EditorAsset>()
             var totalBytes = 0L
             try {
@@ -580,8 +574,9 @@ internal class ImageEditorViewModel(
                         replaceBase && state.value.document?.documentId == targetDocId -> replaceBaseAsset(imported.first())
                         appendToCollage && state.value.document?.documentId == targetDocId && state.value.effectiveDocument?.collage?.mode != CollageMode.NONE ->
                             appendCollageAssets(imported)
-                        openAsCollage || (imported.size >= 2 && state.value.document == null) -> createCollageDocument(imported, animatedNotice)
-                        else -> createSingleImageDocument(imported.first(), animatedNotice)
+                        openAsCollage || (imported.size >= 2 && state.value.document == null) ->
+                            createCollageDocument(imported, animatedNotice, incoming)
+                        else -> createSingleImageDocument(imported.first(), animatedNotice, incoming)
                     }
                 }
             } catch (failure: Throwable) {
@@ -621,9 +616,15 @@ internal class ImageEditorViewModel(
         updateUndoLease()
     }
 
-    fun importTrustedInternalFile(sourceFile: File, displayName: String?, asOverlay: Boolean = false): Boolean {
+    fun importTrustedInternalFile(
+        sourceFile: File,
+        displayName: String?,
+        asOverlay: Boolean = false,
+        incoming: ExternalEditorRequest? = null,
+    ): Boolean {
         if (state.value.jobs.hasBlockingOperation) return false
         runExclusiveTask(kind = "import", initialStage = "正在读取图库图片…") {
+            if (!asOverlay && !flushBeforeImport(incoming)) return@runExclusiveTask
             var importedAsset: EditorAsset? = null
             try {
                 val asset = files.importTrustedInternalAsset(sourceFile, displayName, draftStore.assetsDir)
@@ -632,7 +633,7 @@ internal class ImageEditorViewModel(
                 withContext(Dispatchers.Main) {
                     files.checkCancelled()
                     if (asOverlay && state.value.document != null) addOverlayAssets(listOf(asset))
-                    else createSingleImageDocument(asset, animatedNotice)
+                    else createSingleImageDocument(asset, animatedNotice, incoming)
                 }
             } catch (failure: Throwable) {
                 importedAsset?.let { runCatching { draftStore.resolveAssetFile(it).delete() } }
@@ -642,8 +643,7 @@ internal class ImageEditorViewModel(
         return true
     }
 
-    private fun createSingleImageDocument(asset: EditorAsset, extraNote: String) {
-        resetDocumentSession()
+    private fun createSingleImageDocument(asset: EditorAsset, extraNote: String, incoming: ExternalEditorRequest?) {
         val baseLayer = EditorLayer.BaseImageLayer(
             assetId = asset.assetId,
             name = asset.displayName,
@@ -669,14 +669,14 @@ internal class ImageEditorViewModel(
                 ),
             ),
         )
+        resetDocumentSession()
         compareSourceAssetId = asset.assetId
         val note = extraNote.trim().ifBlank { null }
-        publishNewDocument(doc, note)
+        publishNewDocument(doc, note, incoming = incoming)
     }
 
-    private fun createCollageDocument(assets: List<EditorAsset>, extraNote: String) {
+    private fun createCollageDocument(assets: List<EditorAsset>, extraNote: String, incoming: ExternalEditorRequest?) {
         require(assets.size in 2..24) { "拼图需要 2–24 张图片。" }
-        resetDocumentSession()
         val assetMap = assets.associateBy { it.assetId }
         val collage = CollageSpec(
             mode = CollageMode.LONG_VERTICAL,
@@ -698,9 +698,10 @@ internal class ImageEditorViewModel(
                 exportSettings = ExportSettings(format = ImageOutputFormat.PNG, backgroundColorArgb = collage.backgroundColorArgb, explicitResize = false),
             ),
         )
+        resetDocumentSession()
         compareSourceAssetId = null
         mutable.update { it.copy(activeTool = EditorToolCategory.COLLAGE, compareBaselineLabel = "拼图初始布局") }
-        publishNewDocument(doc, "已创建 ${assets.size} 图拼接文档。$extraNote".trim())
+        publishNewDocument(doc, "已创建 ${assets.size} 图拼接文档。$extraNote".trim(), incoming = incoming)
     }
 
     /** F26：在现有拼图中追加图片，保留全部既有文字/涂鸦/调色图层。 */
@@ -817,6 +818,8 @@ internal class ImageEditorViewModel(
     }
 
     private fun resetDocumentSession() {
+        autoSaveJob?.cancel()
+        draftSession = null
         previewSeq.incrementAndGet()
         previewJob?.cancel()
         settlePreviewJob?.cancel()
@@ -825,10 +828,12 @@ internal class ImageEditorViewModel(
         undoStack.clear()
         redoStack.clear()
         toolBaselineDoc = null
-        openedFromDraftBaseline = null
         mutable.update {
             it.copy(
+                document = null,
+                externalRequest = null,
                 draftDocument = null,
+                draftSavedRevision = null,
                 selectedLayerId = null,
                 previewBitmap = null,
                 beforePreviewBitmap = null,
@@ -856,12 +861,19 @@ internal class ImageEditorViewModel(
         doc: ImageEditorDocument,
         message: String?,
         initialSelectedLayerId: String? = null,
+        loaded: Boolean = false,
+        rebuilt: Boolean = false,
+        incoming: ExternalEditorRequest? = null,
     ) {
         syncPersistGen(doc)
+        draftSession = DraftSession(doc.documentId, doc.takeIf { loaded }, rebuilt)
         val selected = initialSelectedLayerId ?: doc.layers.lastOrNull { it !is EditorLayer.BaseImageLayer }?.id ?: doc.layers.lastOrNull()?.id
         mutable.update {
             it.copy(
                 document = doc,
+                // 外部返回目标仅随新建的单图或拼图发布，批量和叠图不接管当前文档。
+                externalRequest = incoming,
+                draftSavedRevision = doc.revision.takeIf { loaded },
                 draftDocument = null,
                 selectedLayerId = selected,
                 errorMessage = null,
@@ -872,7 +884,7 @@ internal class ImageEditorViewModel(
         if (!message.isNullOrBlank()) emitStatus(message)
         syncSavedState()
         updateUndoLease()
-        scheduleAutoSave(doc)
+        if (!loaded) scheduleAutoSave(doc)
         schedulePreviewRender(highQuality = true, refreshBefore = true, refreshFilters = true)
     }
 
@@ -1144,6 +1156,7 @@ internal class ImageEditorViewModel(
 
     private fun updateUndoLease() {
         val ids = HashSet<String>()
+        draftSession?.baseline?.let { ids.addAll(it.assets.keys) }
         state.value.document?.let { ids.addAll(it.assets.keys) }
         state.value.draftDocument?.let { ids.addAll(it.assets.keys) }
         undoStack.forEach { ids.addAll(it.document.assets.keys) }
@@ -1505,9 +1518,53 @@ internal class ImageEditorViewModel(
 
     private fun scheduleAutoSave(doc: ImageEditorDocument) {
         autoSaveJob?.cancel()
+        val session = draftSession ?: return
+        if (!session.originKnown) return
         autoSaveJob = viewModelScope.launch(Dispatchers.IO) {
             delay(450)
-            persistDraftInternal(doc)
+            persistDraftInternal(session, doc)
+        }
+    }
+
+    /** 普通导入也可能替换活动文档。先确认前版，不能丢下尚未完成的写入就切换素材租约。 */
+    private fun flushBeforeImport(incoming: ExternalEditorRequest?): Boolean {
+        fun reject(): Boolean {
+            if (incoming != null) {
+                mutable.update { it.copy(pendingExternalConflict = it.pendingExternalConflict ?: incoming) }
+            }
+            return false
+        }
+        val visible = state.value.effectiveDocument ?: return true
+        val session = draftSession ?: return reject()
+        if (!session.originKnown) {
+            emitError("请先手动保存重建的草稿，再打开其他图片。")
+            return reject()
+        }
+        autoSaveJob?.cancel()
+        synchronized(session) {
+            val current = session.confirmed
+            if (current != null && current == visible.savedVersion() && draftStore.isCurrent(current)) return true
+        }
+        if (persistDraftInternal(session, stampPersistGen(visible))) return true
+        emitError(state.value.lastDraftSaveError ?: "当前草稿未能保存，未打开新图片。")
+        return reject()
+    }
+
+    private fun <T> runDraftAction(action: () -> T, onComplete: (T) -> Unit) {
+        if (state.value.jobs.hasBlockingOperation) return
+        mutable.update { it.copy(jobs = it.jobs.copy(savingDraft = true)) }
+        viewModelScope.launch {
+            val result = try {
+                withContext(Dispatchers.IO) { action() }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                emitError(sanitizeError(failure))
+                return@launch
+            } finally {
+                mutable.update { it.copy(jobs = it.jobs.copy(savingDraft = false)) }
+            }
+            onComplete(result)
         }
     }
 
@@ -1521,10 +1578,17 @@ internal class ImageEditorViewModel(
 
     fun saveCurrentDraftNowAndThen(
         showSuccessToast: Boolean = false,
+        explicit: Boolean = true,
         onSuccess: (() -> Unit)? = null,
     ) {
+        if (state.value.jobs.hasBlockingOperation) return
         val visibleDoc = state.value.effectiveDocument ?: run {
             onSuccess?.invoke()
+            return
+        }
+        val session = draftSession ?: return
+        if (!explicit && !session.originKnown) {
+            emitError("请先手动保存重建的草稿，再打开其他文档。")
             return
         }
         autoSaveJob?.cancel()
@@ -1533,14 +1597,14 @@ internal class ImageEditorViewModel(
         if (state.value.draftDocument == null && state.value.document?.documentId == stamped.documentId) {
             mutable.update { it.copy(document = stamped) }
         }
-        viewModelScope.launch {
-            mutable.update { it.copy(jobs = it.jobs.copy(savingDraft = true)) }
-            val ok = withContext(Dispatchers.IO) { persistDraftInternal(stamped) }
-            mutable.update { it.copy(jobs = it.jobs.copy(savingDraft = false)) }
+        runDraftAction({ persistDraftInternal(session, stamped, explicit = explicit) }) { ok ->
+            if (draftSession !== session) return@runDraftAction
             if (ok) {
-                if (showSuccessToast) {
-                    openedFromDraftBaseline = stamped
+                if (explicit) {
+                    updateUndoLease()
                     mutable.update { it.copy(cleanBaselineContentHash = stamped.contentHash()) }
+                }
+                if (showSuccessToast) {
                     emitStatus("草稿已保存到本地（修订 #${stamped.revision}）。")
                 }
                 onSuccess?.invoke()
@@ -1550,29 +1614,41 @@ internal class ImageEditorViewModel(
         }
     }
 
-    private fun persistDraftInternal(doc: ImageEditorDocument): Boolean {
-        return try {
-            val thumb = runCatching {
+    private fun persistDraftInternal(
+        session: DraftSession,
+        doc: ImageEditorDocument,
+        explicit: Boolean = false,
+        renderThumbnail: Boolean = true,
+    ): Boolean = synchronized(session) {
+        if (draftSession !== session || session.closed || doc.documentId != session.documentId) return false
+        if (!explicit && !session.originKnown) return false
+        // 旧自动保存排在本窗口较新写入后，不能倒写，也不能把外部冲突当作已保存。
+        if (!explicit && (session.confirmed?.persistGeneration ?: -1L) > doc.persistGeneration) return false
+        try {
+            val thumb = if (renderThumbnail) runCatching {
                 val plan = ImageRenderPlan.compile(doc, RenderPurpose.THUMBNAIL, maxPreviewEdge = 240, applyExportResize = false)
                 ImageRenderEngine.render(plan, draftStore::resolveAssetFile, files::decode, files::memory, { false })
-            }.getOrNull()
+            }.getOrNull() else null
             try {
-                val saved = draftStore.saveDraft(doc, thumbnail = thumb)
-                if (saved) {
-                    val list = draftStore.listDrafts()
-                    mutable.update {
-                        it.copy(
-                            recentDrafts = list.drafts,
-                            corruptedDrafts = list.corrupted,
-                            draftSavedRevision = doc.revision,
-                            lastDraftSaveError = null,
-                        )
-                    }
+                if (!draftStore.saveIfCurrent(session.confirmed, doc, thumb)) {
+                    val message = "磁盘草稿已更改或不可用，未覆盖。当前编辑仍保留，请先导出副本。"
+                    mutable.update { it.copy(lastDraftSaveError = message) }
+                    if (!explicit) emitError(message)
+                    return false
                 }
-                saved
+                session.confirmed = doc.savedVersion()
+                if (explicit) {
+                    session.baseline = doc
+                    session.originKnown = true
+                }
+                mutable.update { it.copy(draftSavedRevision = doc.revision, lastDraftSaveError = null) }
+                if (renderThumbnail) refreshDraftsAndPresets()
+                true
             } finally {
                 thumb?.recycle()
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (err: Exception) {
             KiyoriLogger.e("ImageEditor", "Draft save failed: ${err.javaClass.simpleName}: ${sanitizeLogMessage(err)}")
             mutable.update { it.copy(lastDraftSaveError = sanitizeError(err)) }
@@ -1582,68 +1658,52 @@ internal class ImageEditorViewModel(
 
     fun openDraft(documentId: String) {
         if (state.value.jobs.hasBlockingOperation) return
-        val currentVisible = state.value.effectiveDocument
-        viewModelScope.launch(Dispatchers.IO) {
-            if (currentVisible != null && currentVisible.documentId != documentId) {
-                persistDraftInternal(stampPersistGen(currentVisible))
-            }
-            when (val res = draftStore.loadDraft(documentId)) {
-                is DraftLoadResult.Success -> {
-                    withContext(Dispatchers.Main) {
+        if (state.value.document?.documentId == documentId) return
+        saveCurrentDraftNowAndThen(explicit = false) {
+            runDraftAction({ draftStore.loadDraft(documentId) }) { res ->
+                when (res) {
+                    is DraftLoadResult.Success -> {
+                        if (res.recoveredFromBackup) {
+                            emitError("草稿主文件不可用，请先在草稿列表确认恢复备份。")
+                            return@runDraftAction
+                        }
                         resetDocumentSession()
-                        openedFromDraftBaseline = res.document
                         compareSourceAssetId = res.document.baseLayer()?.assetId
-                        val note = if (res.recoveredFromBackup) "已从备份恢复草稿“${res.document.name}”。" else null
-                        publishNewDocument(res.document, note)
+                        publishNewDocument(res.document, message = null, loaded = true)
                     }
+                    is DraftLoadResult.UnsupportedSchema -> emitError(
+                        "该草稿为更新版本（v${res.foundVersion}），当前版本无法打开，原文件已保留。",
+                    )
+                    is DraftLoadResult.Corrupted -> emitError("草稿已损坏且无法自动恢复：${res.info.reason}")
+                    DraftLoadResult.NotFound -> emitError("未找到该草稿。")
                 }
-                is DraftLoadResult.UnsupportedSchema -> emitError(
-                    "该草稿为更新版本（v${res.foundVersion}），当前版本无法打开，原文件已保留。",
-                )
-                is DraftLoadResult.Corrupted -> emitError("草稿已损坏且无法自动恢复：${res.info.reason}")
-                DraftLoadResult.NotFound -> emitError("未找到该草稿。")
             }
         }
     }
 
-    fun deleteDraft(documentId: String) {
-        if (state.value.jobs.hasBlockingOperation) return
-        viewModelScope.launch(Dispatchers.IO) {
-            draftStore.deleteDraft(documentId)
-            draftStore.gcUnusedAssets()
-            val list = draftStore.listDrafts()
-            mutable.update { old ->
-                val closeCurrent = old.document?.documentId == documentId
-                old.copy(
-                    document = if (closeCurrent) null else old.document,
-                    draftDocument = if (closeCurrent) null else old.draftDocument,
-                    previewBitmap = if (closeCurrent) null else old.previewBitmap,
-                    beforePreviewBitmap = if (closeCurrent) null else old.beforePreviewBitmap,
-                    histogram = if (closeCurrent) null else old.histogram,
-                    filterThumbnails = if (closeCurrent) emptyMap() else old.filterThumbnails,
-                    recentDrafts = list.drafts,
-                    corruptedDrafts = list.corrupted,
-                )
+    fun deleteDraft(draft: DraftSummary) {
+        if (draftSession != null) return
+        runDraftAction({ draftStore.deleteIfCurrent(draft.documentId, draft.version) }) { deleted ->
+            refreshDraftsAndPresets()
+            if (deleted) {
+                viewModelScope.launch(Dispatchers.IO) { draftStore.gcUnusedAssets() }
+                emitStatus("已删除草稿。")
+            } else {
+                emitError("草稿已更改或无法安全删除，请刷新后重试。")
             }
-            syncSavedState()
-            emitStatus("已删除草稿。")
         }
     }
 
     fun recoverCorruptedDraft(documentId: String) {
-        if (state.value.jobs.hasBlockingOperation) return
-        viewModelScope.launch(Dispatchers.IO) {
-            val restored = draftStore.restoreFromBackup(documentId)
+        if (draftSession != null) return
+        runDraftAction({ draftStore.restoreFromBackup(documentId) }) { restored ->
             if (restored != null) {
-                val list = draftStore.listDrafts()
-                withContext(Dispatchers.Main) {
-                    resetDocumentSession()
-                    openedFromDraftBaseline = restored
-                    mutable.update { it.copy(recentDrafts = list.drafts, corruptedDrafts = list.corrupted) }
-                    publishNewDocument(restored, "已从备份恢复草稿“${restored.name}”。")
-                }
+                resetDocumentSession()
+                compareSourceAssetId = restored.baseLayer()?.assetId
+                publishNewDocument(restored, "已从备份恢复草稿“${restored.name}”。", loaded = true)
+                refreshDraftsAndPresets()
             } else {
-                emitError("该草稿没有可用的备份快照。")
+                emitError("主文件已变更或没有可用备份，未执行恢复。")
             }
         }
     }
@@ -1672,35 +1732,49 @@ internal class ImageEditorViewModel(
         }
     }
 
-    /**
-     * “不保存并返回”专用事务：
-     * - 取消挂起自动保存；
-     * - 若本次文档是新导入/新建（从未显式保存过草稿），清理本次自动写入的临时草稿并 GC 无引用素材；
-     * - 若本次文档来自已有草稿，将磁盘草稿还原至进入本次会话前的基线快照（带递增 persistGeneration 避免版本拒绝）；
-     * - 清空当前编辑会话并返回图片编辑首页（或执行 [onDiscarded] 退出外部入口）。
-     */
+    /** 先等本窗口的写入结束，再按最后确认的前版恢复内容或删除。失败不清编辑态。 */
     fun discardDocumentToHub(onDiscarded: (() -> Unit)? = null) {
         if (state.value.jobs.hasBlockingOperation) return
+        val session = draftSession ?: return
+        val visible = state.value.effectiveDocument ?: return
+        if (!session.originKnown) {
+            emitError("无法确认重建前的原始草稿，未丢弃或删除。请手动保存当前版本，或先导出副本。")
+            return
+        }
         autoSaveJob?.cancel()
-        val currentDocId = state.value.document?.documentId
-        val baseline = openedFromDraftBaseline
-        val restoredBaseline = baseline?.let { stampPersistGen(it) }
-        resetDocumentSession()
-        mutable.update { it.copy(document = null, activeTool = null) }
-        syncSavedState()
-        viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                if (currentDocId != null) {
-                    if (restoredBaseline != null && restoredBaseline.documentId == currentDocId) {
-                        persistDraftInternal(restoredBaseline)
-                    } else {
-                        draftStore.deleteDraft(currentDocId)
-                        draftStore.gcUnusedAssets()
-                    }
+        runDraftAction({
+            synchronized(session) {
+                if (draftSession !== session || session.closed || visible.documentId != session.documentId) {
+                    return@synchronized false
                 }
-                val list = draftStore.listDrafts()
-                mutable.update { it.copy(recentDrafts = list.drafts, corruptedDrafts = list.corrupted) }
+                val baseline = session.baseline
+                val discarded = if (baseline != null) {
+                    val confirmed = session.confirmed ?: return@synchronized false
+                    if (confirmed == baseline.savedVersion()) {
+                        // 编辑尚未写入时无需轮换备份，但仍须拒绝另一窗口已接管的版本。
+                        draftStore.isCurrent(confirmed)
+                    } else {
+                        val lastRevision = maxOf(visible.revision, baseline.revision, confirmed.revision)
+                        val restored = stampPersistGen(baseline.copy(revision = Math.incrementExact(lastRevision)))
+                        persistDraftInternal(session, restored)
+                    }
+                } else {
+                    draftStore.deleteIfCurrent(session.documentId, session.confirmed)
+                }
+                if (discarded) session.closed = true
+                discarded
             }
+        }) { discarded ->
+            if (draftSession !== session) return@runDraftAction
+            if (!discarded) {
+                emitError("草稿已更改或无法安全丢弃，已保留当前编辑。")
+                return@runDraftAction
+            }
+            resetDocumentSession()
+            mutable.update { it.copy(activeTool = null) }
+            syncSavedState()
+            refreshDraftsAndPresets()
+            if (session.baseline == null) viewModelScope.launch(Dispatchers.IO) { draftStore.gcUnusedAssets() }
             onDiscarded?.invoke()
         }
     }
@@ -2338,7 +2412,13 @@ internal class ImageEditorViewModel(
                     val sizeText = "${encodedResult.size.width} × ${encodedResult.size.height} · ${encodedResult.format.title} · ${imageBytes(encodedResult.bytes)}"
                     emitStatus("导出完成：$targetLabel（$sizeText）${encodedResult.targetSizeNote?.let { " · $it" }.orEmpty()}")
                 }
-                docToPersist?.let { persistDraftInternal(it) }
+                docToPersist?.let { snapshot ->
+                    val session = draftSession
+                    if (session == null || !persistDraftInternal(session, snapshot)) {
+                        emitError("导出文件已生成，但草稿未能提交。请检查草稿后再离开。")
+                        return@runExclusiveTask
+                    }
+                }
                 if (onAfterStateCommitted != null) {
                     withContext(Dispatchers.Main) { onAfterStateCommitted() }
                 }
@@ -2687,7 +2767,7 @@ internal class ImageEditorViewModel(
     // =========================================================================
 
     fun cancelActiveTask() {
-        if (!state.value.jobs.hasBlockingOperation) return
+        if (!state.value.jobs.hasBlockingOperation || state.value.jobs.savingDraft) return
         taskStop.set(true)
         srRunner.cancel()
         mutable.update { it.copy(jobs = it.jobs.copy(cancelling = true, stage = "正在取消并等待清理…")) }
@@ -2695,10 +2775,11 @@ internal class ImageEditorViewModel(
 
     /** 区分短暂离开（选图/SAF/分享触发 ON_STOP）与真正退出：选图或分享期间不取消编辑；真正离开时保存当前可见草案（F03）。 */
     fun onHostStopped(systemPickerOrShareActive: Boolean) {
-        if (systemPickerOrShareActive) return
+        if (systemPickerOrShareActive || state.value.jobs.savingDraft || state.value.jobs.importing) return
         state.value.effectiveDocument?.let { visibleDoc ->
+            val session = draftSession ?: return@let
             val snapshot = stampPersistGen(visibleDoc)
-            viewModelScope.launch(Dispatchers.IO) { persistDraftInternal(snapshot) }
+            viewModelScope.launch(Dispatchers.IO) { persistDraftInternal(session, snapshot) }
         }
         if (state.value.jobs.downloadingModel) {
             cancelActiveTask()
@@ -2786,10 +2867,13 @@ internal class ImageEditorViewModel(
         autoSaveJob?.cancel()
         val running = activeTaskJob
         // F03：退出清理同样持久化当前屏幕可见有效文档（含未应用草案）
+        val session = draftSession
         val docToFlush = state.value.effectiveDocument?.let(::stampPersistGen)
         CoroutineScope(Dispatchers.IO).launch {
             running?.join()
-            if (docToFlush != null) runCatching { draftStore.saveDraft(docToFlush) }
+            if (session != null && docToFlush != null) {
+                runCatching { persistDraftInternal(session, docToFlush, renderThumbnail = false) }
+            }
             draftStore.releaseAssetLease(undoLeaseId)
             draftStore.releaseAssetLease(batchLeaseId)
             sessionCacheDir.deleteRecursively()

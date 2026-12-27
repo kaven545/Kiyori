@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.StandardCopyOption
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.serialization.Serializable
@@ -14,6 +15,7 @@ import kotlinx.serialization.json.jsonPrimitive
 
 internal data class DraftSummary(
     val documentId: String,
+    val version: SavedDraftVersion,
     val name: String,
     val revision: Long,
     val width: Int,
@@ -70,11 +72,15 @@ internal data class PersistedBatchQueue(
     val updatedAtMs: Long = System.currentTimeMillis(),
 )
 
-private data class SavedDraftVersion(
+internal data class SavedDraftVersion(
+    val documentId: String,
     val revision: Long,
     val persistGeneration: Long,
     val contentHash: String,
 )
+
+internal fun ImageEditorDocument.savedVersion() =
+    SavedDraftVersion(documentId, revision, persistGeneration, contentHash())
 
 private class StoreCoordinator {
     val lock = Any()
@@ -130,8 +136,8 @@ internal class ImageDraftStore(
         if (!draftsDir.isDirectory) return DraftListResult(emptyList(), emptyList())
         val summaries = mutableListOf<DraftSummary>()
         val corrupted = mutableListOf<CorruptedDraftInfo>()
-        draftsDir.listFiles().orEmpty()
-            .filter { it.isFile && it.extension == "json" && !it.name.endsWith(".tmp") && !it.name.endsWith(".bak") }
+        val entries = draftsDir.listFiles().orEmpty()
+        entries.filter { it.isFile && it.extension == "json" }
             .forEach { file ->
                 val idGuess = file.nameWithoutExtension
                 when (val decoded = decodeDraftFile(file, idGuess)) {
@@ -159,6 +165,15 @@ internal class ImageDraftStore(
                     DraftLoadResult.NotFound -> Unit
                 }
             }
+        // 主件缺失时也须能明确恢复备份，不把备份当作普通主件直接编辑。
+        entries.filter { it.isFile && it.name.endsWith(".json.bak") }.forEach { bak ->
+            val id = bak.name.removeSuffix(".json.bak")
+            if (Files.notExists(draftFile(id).toPath(), NOFOLLOW_LINKS) &&
+                decodeDraftFile(bak, id) is DraftLoadResult.Success
+            ) {
+                corrupted += CorruptedDraftInfo(id, bak.name, "草稿主文件缺失，可以从备份恢复。", true)
+            }
+        }
         DraftListResult(
             drafts = summaries.sortedByDescending { it.updatedAtMs },
             corrupted = corrupted.sortedBy { it.fileName },
@@ -175,7 +190,6 @@ internal class ImageDraftStore(
             val primary = decodeDraftFile(main, safeId)
             when (primary) {
                 is DraftLoadResult.Success -> {
-                    tombstones.remove(primary.document.documentId)
                     recordLoadedVersion(primary.document)
                     return primary
                 }
@@ -197,7 +211,7 @@ internal class ImageDraftStore(
 
     private fun recordLoadedVersion(doc: ImageEditorDocument) {
         val current = lastSavedVersions[doc.documentId]
-        val incoming = SavedDraftVersion(doc.revision, doc.persistGeneration, doc.contentHash())
+        val incoming = doc.savedVersion()
         if (current == null ||
             incoming.revision > current.revision ||
             (incoming.revision == current.revision && incoming.persistGeneration >= current.persistGeneration)
@@ -206,102 +220,123 @@ internal class ImageDraftStore(
         }
     }
 
-    /**
-     * 原子保存文档快照：
-     * - 墓碑中的已删除草稿不会被迟到保存复活（除非 force=true）
-     * - 修订号低于已保存最新修订的迟到保存会被拒绝（除非 force=true）
-     * - 同修订号的写入必须具备更高 persistGeneration，防止乱序异步写或冲突快照静默覆盖较新设置
-     * - 未知高版本主文件不会被静默覆盖
-     */
-    fun saveDraft(document: ImageEditorDocument, thumbnail: Bitmap? = null, force: Boolean = false): Boolean = synchronized(lock) {
+    /** 无前版只允许新建。编辑窗口必须携带自己最后确认的版本，不能借用共享缓存。 */
+    fun saveDraft(document: ImageEditorDocument): Boolean = saveIfCurrent(null, document)
+
+    private fun matchesLocked(
+        safeId: String,
+        expected: SavedDraftVersion?,
+        retry: ImageEditorDocument? = null,
+    ): Boolean {
+        if (safeId in tombstones) return false
+        val target = draftFile(safeId)
+        val bak = backupFile(safeId)
+        ensureContained(draftsDir, target)
+        ensureContained(draftsDir, bak)
+        if (Files.notExists(target.toPath(), NOFOLLOW_LINKS)) {
+            return expected == null && safeId !in lastSavedVersions && Files.notExists(bak.toPath(), NOFOLLOW_LINKS)
+        }
+        if (!target.isFile) return false
+        val existing = decodeDraftFile(target, safeId)
+        if (existing is DraftLoadResult.UnsupportedSchema) {
+            throw IllegalStateException("磁盘草稿版本（v${existing.foundVersion}）高于当前版本，拒绝覆盖。")
+        }
+        if (existing !is DraftLoadResult.Success || existing.document.savedVersion() != expected) return false
+        // 视觉摘要不包含导出记账和时间。同代重试只有整份持久化文档一致才算成功。
+        if (retry != null && existing.document != retry) return false
+        val recorded = lastSavedVersions[safeId]
+        return recorded == null || recorded == expected
+    }
+
+    fun isCurrent(expected: SavedDraftVersion): Boolean = synchronized(lock) {
+        matchesLocked(requireSafeId(expected.documentId), expected)
+    }
+
+    fun saveIfCurrent(
+        expected: SavedDraftVersion?,
+        document: ImageEditorDocument,
+        thumbnail: Bitmap? = null,
+    ): Boolean = synchronized(lock) {
         val safeId = requireSafeId(document.documentId)
-        if (!force && safeId in tombstones) return false
-        if (force) tombstones.remove(safeId)
+        if (hasPendingDraftFiles(safeId)) return false
+        val normalized = document.copy(schemaVersion = CURRENT_IMAGE_EDITOR_SCHEMA_VERSION)
+        val incoming = normalized.savedVersion()
+        if (incoming.revision < 0L || incoming.persistGeneration < 0L) return false
+        if (expected != null) {
+            if (incoming.revision < expected.revision) return false
+            if (incoming.revision == expected.revision && incoming.persistGeneration <= expected.persistGeneration) {
+                return incoming == expected && matchesLocked(safeId, expected, retry = normalized)
+            }
+        }
+        if (!matchesLocked(safeId, expected)) return false
 
         if (!draftsDir.isDirectory && !draftsDir.mkdirs()) {
             throw IllegalStateException("无法创建图片草稿目录。")
         }
         val target = draftFile(safeId)
         val bak = backupFile(safeId)
-        val tmp = File(draftsDir, "$safeId.json.tmp")
-        ensureContained(draftsDir, target)
-        ensureContained(draftsDir, tmp)
-
-        // 先检查磁盘已有文件（兼容进程重启后内存未缓存版本，同时拦截未知高版本 schema）
-        var prev = lastSavedVersions[safeId]
-        if (!force && target.isFile) {
-            val existing = decodeDraftFile(target, safeId)
-            if (existing is DraftLoadResult.UnsupportedSchema) {
-                throw IllegalStateException("磁盘草稿版本（v${existing.foundVersion}）高于当前版本，拒绝覆盖。")
-            }
-            if (existing is DraftLoadResult.Success && prev == null) {
-                prev = SavedDraftVersion(
-                    revision = existing.document.revision,
-                    persistGeneration = existing.document.persistGeneration,
-                    contentHash = existing.document.contentHash(),
-                )
-                lastSavedVersions[safeId] = prev
-            }
-        }
-
-        val normalized = document.copy(schemaVersion = CURRENT_IMAGE_EDITOR_SCHEMA_VERSION)
-        val incomingHash = normalized.contentHash()
-        if (!force && prev != null) {
-            if (normalized.revision < prev.revision) return false
-            if (normalized.revision == prev.revision) {
-                if (normalized.persistGeneration < prev.persistGeneration) return false
-                if (normalized.persistGeneration == prev.persistGeneration && incomingHash != prev.contentHash) {
-                    return false
-                }
-            }
-        }
+        if (!Files.notExists(bak.toPath(), NOFOLLOW_LINKS) &&
+            (!bak.isFile || decodeDraftFile(bak, safeId) is DraftLoadResult.UnsupportedSchema)
+        ) return false
 
         val encoded = imageEditorJson.encodeToString(normalized)
-        atomicWriteText(tmp, target, bak, encoded)
-        lastSavedVersions[safeId] = SavedDraftVersion(
-            revision = normalized.revision,
-            persistGeneration = normalized.persistGeneration,
-            contentHash = incomingHash,
-        )
+        withDraftTemp(target) { tmp -> atomicWriteText(tmp, target, bak, encoded) }
+        lastSavedVersions[safeId] = incoming
 
         if (thumbnail != null && !thumbnail.isRecycled) {
             val thumbTarget = thumbFile(safeId)
-            val thumbTmp = File(draftsDir, "$safeId.thumb.tmp")
             runCatching {
-                FileOutputStream(thumbTmp).use { fos ->
-                    thumbnail.compress(Bitmap.CompressFormat.PNG, 90, fos)
-                    fos.flush()
-                    runCatching { fos.fd.sync() }
+                withDraftTemp(thumbTarget) { thumbTmp ->
+                    FileOutputStream(thumbTmp).use { fos ->
+                        check(thumbnail.compress(Bitmap.CompressFormat.PNG, 90, fos))
+                        fos.flush()
+                        runCatching { fos.fd.sync() }
+                    }
+                    moveAtomicOrReplace(thumbTmp, thumbTarget)
                 }
-                moveAtomicOrReplace(thumbTmp, thumbTarget)
-            }.onFailure { thumbTmp.delete() }
+            }
         }
         true
     }
 
-    fun deleteDraft(documentId: String): Boolean = synchronized(lock) {
+    fun deleteIfCurrent(documentId: String, expected: SavedDraftVersion?): Boolean = synchronized(lock) {
         val safeId = requireSafeId(documentId)
-        tombstones.add(safeId)
-        lastSavedVersions.remove(safeId)
+        if (hasPendingDraftFiles(safeId) || !matchesLocked(safeId, expected)) return false
         val main = draftFile(safeId)
         val bak = backupFile(safeId)
-        val tmp = File(draftsDir, "$safeId.json.tmp")
         val thumb = thumbFile(safeId)
-        val deletedMain = if (main.exists()) main.delete() else false
-        if (bak.exists()) bak.delete()
-        if (tmp.exists()) tmp.delete()
-        if (thumb.exists()) thumb.delete()
-        deletedMain
+        // 先确认附属文件都能识别。新建尚未写入时，只允许确认缺失，不接管遗留文件。
+        val files = listOf(thumb, bak, main).filterNot { Files.notExists(it.toPath(), NOFOLLOW_LINKS) }
+        if (expected == null && files.isNotEmpty()) return false
+        if (files.any { !Files.isRegularFile(it.toPath(), NOFOLLOW_LINKS) }) return false
+        if (bak in files && decodeDraftFile(bak, safeId) !is DraftLoadResult.Success) return false
+        if (files.any { !it.delete() }) return false
+        tombstones.add(safeId)
+        lastSavedVersions.remove(safeId)
+        true
     }
 
     fun restoreFromBackup(documentId: String): ImageEditorDocument? = synchronized(lock) {
         val safeId = requireSafeId(documentId)
         val bak = backupFile(safeId)
-        if (!bak.isFile) return null
+        val target = draftFile(safeId)
+        if (safeId in tombstones || !bak.isFile || hasPendingDraftFiles(safeId)) return null
+        listOf(target, bak).forEach { ensureContained(draftsDir, it) }
+        // 仅修复已损坏或缺失的主件。若另一个窗口已提交有效草稿，旧恢复按钮不再生效。
+        if (!Files.notExists(target.toPath(), NOFOLLOW_LINKS) &&
+            (!target.isFile || !target.canRead() || decodeDraftFile(target, safeId) !is DraftLoadResult.Corrupted)
+        ) return null
         val decoded = decodeDraftFile(bak, safeId) as? DraftLoadResult.Success ?: return null
-        tombstones.remove(safeId)
-        saveDraft(decoded.document, force = true)
-        decoded.document
+        val prior = lastSavedVersions[safeId]
+        val restored = decoded.document.copy(
+            revision = Math.incrementExact(maxOf(decoded.document.revision, prior?.revision ?: 0L)),
+            persistGeneration = Math.incrementExact(maxOf(decoded.document.persistGeneration, prior?.persistGeneration ?: 0L)),
+            updatedAtMs = System.currentTimeMillis(),
+        )
+        // 不能把损坏的主件轮换到仅存的可读备份上。
+        withDraftTemp(target) { tmp -> atomicWriteText(tmp, target, null, imageEditorJson.encodeToString(restored)) }
+        recordLoadedVersion(restored)
+        restored
     }
 
     sealed class AssetReferenceScanResult {
@@ -368,13 +403,20 @@ internal class ImageDraftStore(
 
         // 1. 保护所有已保存草稿及其备份引用的素材；任何损坏/不可读清单都代表引用图不完整，
         // 严禁把“解码失败”等同于“无引用”而永久删除可恢复素材（R3-18）。
-        if (draftsDir.exists()) {
+        if (!Files.notExists(draftsDir.toPath(), NOFOLLOW_LINKS)) {
             val draftFiles = draftsDir.listFiles()
             if (draftFiles == null) {
                 return AssetReferenceScanResult.Incomplete(
                     blockingSources = listOf(draftsDir.name),
                     reason = "Failed to list drafts directory for asset GC"
                 )
+            }
+            // 扫描与保存共用目录锁。此时仍在目录里的新旧暂存件可能独占素材，不能靠解析半写文件判断引用。
+            val pending = draftFiles.map { it.name }.filter { name ->
+                name.endsWith(".json.tmp") || (name.startsWith('.') && ".json." in name && name.endsWith(".tmp"))
+            }
+            if (pending.isNotEmpty()) {
+                return AssetReferenceScanResult.Incomplete(pending, "存在未确认的草稿暂存文件。")
             }
             draftFiles
                 .filter { it.isFile && (it.name.endsWith(".json") || it.name.endsWith(".json.bak")) }
@@ -597,6 +639,7 @@ internal class ImageDraftStore(
                 return DraftLoadResult.UnsupportedSchema(idGuess, version)
             }
             val doc = imageEditorJson.decodeFromString<ImageEditorDocument>(raw)
+            require(requireSafeId(doc.documentId) == idGuess) { "草稿文件与文档标识不一致。" }
             // 校验所有素材相对路径安全
             doc.assets.values.forEach { requireSafeFileName(it.relativePath) }
             DraftLoadResult.Success(doc.copy(schemaVersion = CURRENT_IMAGE_EDITOR_SCHEMA_VERSION))
@@ -622,6 +665,7 @@ internal class ImageDraftStore(
         val effSize = EditorCoordinateMath.effectiveDocumentSize(doc.canvas)
         return DraftSummary(
             documentId = doc.documentId,
+            version = doc.savedVersion(),
             name = doc.name,
             revision = doc.revision,
             width = effSize.width,
@@ -633,13 +677,30 @@ internal class ImageDraftStore(
         )
     }
 
-    private fun atomicWriteText(tmp: File, target: File, bak: File, content: String) {
+    // 旧版固定名暂存件可能是尚未恢复的作品，不接管或自动清理。
+    private fun hasPendingDraftFiles(safeId: String): Boolean =
+        listOf("$safeId.json.tmp", "$safeId.thumb.tmp").any {
+            !Files.notExists(File(draftsDir, it).toPath(), NOFOLLOW_LINKS)
+        }
+
+    private fun withDraftTemp(target: File, write: (File) -> Unit) {
+        ensureContained(draftsDir, target)
+        val tmp = Files.createTempFile(draftsDir.toPath(), ".${target.name}.", ".tmp").toFile()
+        try {
+            write(tmp)
+        } catch (failure: Throwable) {
+            runCatching { Files.deleteIfExists(tmp.toPath()) }.onFailure(failure::addSuppressed)
+            throw failure
+        }
+    }
+
+    private fun atomicWriteText(tmp: File, target: File, bak: File?, content: String) {
         FileOutputStream(tmp).use { fos ->
             fos.write(content.toByteArray(Charsets.UTF_8))
             fos.flush()
             runCatching { fos.fd.sync() }
         }
-        if (target.isFile && target.length() > 0L) {
+        if (bak != null && target.isFile && target.length() > 0L) {
             runCatching { Files.copy(target.toPath(), bak.toPath(), StandardCopyOption.REPLACE_EXISTING) }
         }
         moveAtomicOrReplace(tmp, target)

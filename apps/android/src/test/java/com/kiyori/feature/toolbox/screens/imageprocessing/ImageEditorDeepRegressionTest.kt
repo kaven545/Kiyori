@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import com.kiyori.data.imageprocessing.*
 import java.io.ByteArrayInputStream
@@ -196,12 +197,12 @@ class ImageEditorDeepRegressionTest {
 
             assertTrue(store1.saveDraft(docNewer))
             // 迟到旧代际同 revision 写入必须被拒绝
-            assertFalse(store1.saveDraft(docOld))
+            assertFalse(store1.saveIfCurrent(docNewer.savedVersion(), docOld))
             // 同 revision 同代际不同内容冲突快照必须被拒绝
-            assertFalse(store1.saveDraft(docConflictSameGen))
+            assertFalse(store1.saveIfCurrent(docNewer.savedVersion(), docConflictSameGen))
             // 合法高代际同 revision 更新（例如导出记账）必须成功
             val docExportAccounted = docNewer.copy(persistGeneration = 7, lastExportedRevision = 3, lastExportedContentHash = docNewer.contentHash())
-            assertTrue(store1.saveDraft(docExportAccounted))
+            assertTrue(store1.saveIfCurrent(docNewer.savedVersion(), docExportAccounted))
 
             val loaded = store1.loadDraft("doc-gen") as DraftLoadResult.Success
             assertEquals(55, loaded.document.exportSettings.quality)
@@ -249,6 +250,7 @@ class ImageEditorDeepRegressionTest {
         vm.applyToolDraft("应用水印")
 
         vm.createBlankCanvas(200, 200, Color.WHITE, "新文档")
+        awaitCondition { vm.state.value.document?.name == "新文档" && !vm.state.value.jobs.savingDraft }
         store.gcUnusedAssets()
         val preset = vm.state.value.watermarkPresets.first { it.name == "品牌图章" }
         val presetFile = store.resolveAssetFile(requireNotNull(preset.imageAsset))
@@ -576,15 +578,167 @@ class ImageEditorDeepRegressionTest {
     }
 
     // 返回图片编辑首页的“不保存 / 保存草稿”闭环与四边裁剪手柄回归验证
+    @Test fun staleWindowCannotSaveDiscardOrLeaveAfterAnotherWindowWins() = withEditor { vm, store, _ ->
+        vm.saveCurrentDraftNow()
+        awaitCondition { vm.state.value.statusMessage?.startsWith("草稿已保存") == true }
+        val id = vm.state.value.document!!.documentId
+        val otherStore = ImageDraftStore(store.draftsDir, store.assetsDir, store.presetsDir)
+        val other = ImageEditorViewModel(app, draftStoreOverride = otherStore)
+        val owner = ViewModelStore().apply { put("other", other) }
+        try {
+            other.openDraft(id)
+            awaitCondition { other.state.value.document?.documentId == id }
+            vm.commitDirect("窗口甲修改") { it.copy(name = "窗口甲") }
+            vm.saveCurrentDraftNow()
+            awaitCondition { !vm.state.value.jobs.savingDraft && vm.state.value.lastDraftSaveError == null }
+            val winner = (store.loadDraft(id) as DraftLoadResult.Success).document
+            assertEquals("窗口甲", winner.name)
+            other.commitDirect("窗口乙修改一") { it.copy(name = "窗口乙") }
+            other.commitDirect("窗口乙修改二") { it.copy(name = "窗口乙第二版") }
+            assertTrue(other.state.value.document!!.revision > winner.revision)
+            var left = false
+            other.closeDocumentToHub { left = true }
+            awaitCondition { !other.state.value.jobs.savingDraft && other.state.value.lastDraftSaveError != null }
+            assertFalse(left)
+            other.discardDocumentToHub { left = true }
+            awaitCondition { !other.state.value.jobs.savingDraft && other.state.value.errorMessage != null }
+            assertFalse(left)
+            assertEquals("窗口乙第二版", other.state.value.document!!.name)
+            assertEquals(winner, (store.loadDraft(id) as DraftLoadResult.Success).document)
+            assertTrue(store.deleteIfCurrent(id, winner.savedVersion()))
+            store.gcUnusedAssets()
+            for (asset in other.state.value.document!!.assets.values) {
+                assertTrue(otherStore.resolveAssetFile(asset).isFile)
+            }
+        } finally { owner.clear() }
+    }
+
+    @Test fun rebuiltEditorProtectsMainAndBackupUntilTheUserConfirmsANewBaseline() {
+        val root = Files.createTempDirectory("editor-rebuilt").toFile()
+        val store = ImageDraftStore(File(root, "drafts"), File(root, "assets"), File(root, "presets"))
+        val first = ImageEditorDocument(documentId = "rebuilt", revision = 3, persistGeneration = 5)
+        val current = first.copy(name = "已自动保存", revision = 4, persistGeneration = 6)
+        assertTrue(store.saveDraft(first))
+        assertTrue(store.saveIfCurrent(first.savedVersion(), current))
+        val main = File(root, "drafts/rebuilt.json")
+        val backup = File(root, "drafts/rebuilt.json.bak")
+        val mainBytes = main.readBytes()
+        val backupBytes = backup.readBytes()
+        val handle = SavedStateHandle(mapOf("image_editor.active_doc_id" to "rebuilt"))
+        val vm = ImageEditorViewModel(app, draftStoreOverride = store, savedStateHandle = handle)
+        val owner = ViewModelStore().apply { put("restored", vm) }
+        try {
+            awaitCondition { vm.state.value.document?.documentId == "rebuilt" }
+            val incoming = ExternalEditorRequest(
+                mode = ExternalEntryMode.ACTION_EDIT,
+                uris = listOf(registerPngUri("blocked", 24, 24)),
+                callerOutputUri = Uri.parse("content://deep.regression/new-caller"),
+                callerOutputWritable = true,
+            )
+            vm.handleExternalRequest(incoming)
+            awaitCondition { !vm.state.value.jobs.importing && vm.state.value.pendingExternalConflict == incoming }
+            assertNull(vm.state.value.externalRequest)
+            assertEquals("rebuilt", vm.state.value.document?.documentId)
+            vm.resolveExternalConflict("cancel")
+            vm.commitDirect("重建后编辑") { it.copy(name = "未确认") }
+            var left = false
+            vm.discardDocumentToHub { left = true }
+            awaitCondition { vm.state.value.errorMessage?.contains("重建前") == true }
+            assertFalse(left)
+            assertEquals("未确认", vm.state.value.document!!.name)
+            assertArrayEquals(mainBytes, main.readBytes())
+            assertArrayEquals(backupBytes, backup.readBytes())
+            vm.saveCurrentDraftNow()
+            awaitCondition { vm.state.value.statusMessage?.startsWith("草稿已保存") == true }
+            vm.commitDirect("再次编辑") { it.copy(name = "待丢弃") }
+            awaitCondition { (store.loadDraft("rebuilt") as? DraftLoadResult.Success)?.document?.name == "待丢弃" }
+            vm.discardDocumentToHub { left = true }
+            awaitCondition { left }
+            assertNull(vm.state.value.document)
+            assertEquals("未确认", (store.loadDraft("rebuilt") as DraftLoadResult.Success).document.name)
+        } finally { owner.clear() }
+    }
+
+    @Test fun acceptedExternalRequestBindsOnlyAfterDocumentReplacement() = withEditor { vm, _, _ ->
+        val previous = vm.state.value.document!!.documentId
+        val request = ExternalEditorRequest(
+            mode = ExternalEntryMode.ACTION_EDIT,
+            uris = listOf(registerPngUri("new-caller", 24, 24)),
+        )
+        vm.handleExternalRequest(request)
+        assertNull(vm.state.value.externalRequest)
+        awaitCondition { !vm.state.value.jobs.importing && vm.state.value.externalRequest == request }
+        assertNotEquals(previous, requireNotNull(vm.state.value.document).documentId)
+        vm.openDraft(previous)
+        awaitCondition { !vm.state.value.jobs.savingDraft && vm.state.value.document?.documentId == previous }
+        assertNull(vm.state.value.externalRequest)
+    }
+
+    @Test fun batchAndOverlayDoNotTakeTheCallerOutputAndOrdinaryReplacementClearsIt() = withEditor { vm, _, _ ->
+        val edit = ExternalEditorRequest(
+            mode = ExternalEntryMode.ACTION_EDIT,
+            uris = listOf(registerPngUri("editor-input", 48, 48)),
+            callerOutputUri = Uri.parse("content://deep.regression/caller-output"),
+            callerOutputWritable = true,
+        )
+        vm.handleExternalRequest(edit)
+        awaitCondition { !vm.state.value.jobs.importing && vm.state.value.externalRequest == edit }
+        val editorId = requireNotNull(vm.state.value.document).documentId
+        val batch = ExternalEditorRequest(
+            mode = ExternalEntryMode.SHARE_MULTIPLE,
+            uris = listOf(registerPngUri("queue-a", 24, 24), registerPngUri("queue-b", 24, 24)),
+        )
+        vm.handleExternalRequest(batch)
+        awaitCondition { !vm.state.value.jobs.importing && vm.state.value.batchItems.size == 2 }
+        assertEquals(editorId, vm.state.value.document?.documentId)
+        assertEquals(edit, vm.state.value.externalRequest)
+        val overlay = ExternalEditorRequest(
+            mode = ExternalEntryMode.SHARE_SINGLE,
+            uris = listOf(registerPngUri("layer", 12, 12)),
+        )
+        assertTrue(vm.importUris(overlay.uris, asOverlay = true, incoming = overlay))
+        awaitCondition { !vm.state.value.jobs.importing && vm.state.value.document!!.layers.size > 1 }
+        assertEquals(editorId, vm.state.value.document?.documentId)
+        assertEquals(edit, vm.state.value.externalRequest)
+
+        assertTrue(vm.importUris(listOf(registerPngUri("replacement", 16, 16))))
+        awaitCondition { !vm.state.value.jobs.importing && vm.state.value.document?.documentId != editorId }
+        assertNotNull(vm.state.value.document)
+        assertNull(vm.state.value.externalRequest)
+        val next = edit.copy(requestId = "next-caller", uris = listOf(registerPngUri("next", 24, 24)))
+        vm.handleExternalRequest(next)
+        awaitCondition { !vm.state.value.jobs.importing && vm.state.value.externalRequest == next }
+        vm.createBlankCanvas(16, 16, Color.WHITE, "独立画布")
+        awaitCondition { !vm.state.value.jobs.savingDraft && vm.state.value.document?.name == "独立画布" }
+        assertNull(vm.state.value.externalRequest)
+    }
+
+    @Test fun discardDoesNotDeleteAnImportedDraftClaimedByAnotherWriter() = withEditor { vm, store, _ ->
+        val id = vm.state.value.document!!.documentId
+        awaitCondition { vm.state.value.draftSavedRevision != null }
+        val auto = (store.loadDraft(id) as DraftLoadResult.Success).document
+        val winner = auto.copy(name = "已被接管", revision = auto.revision + 1, persistGeneration = auto.persistGeneration + 1)
+        val other = ImageDraftStore(store.draftsDir, store.assetsDir, store.presetsDir)
+        assertTrue(other.saveIfCurrent(auto.savedVersion(), winner))
+        var left = false
+        vm.discardDocumentToHub { left = true }
+        awaitCondition { !vm.state.value.jobs.savingDraft && vm.state.value.errorMessage != null }
+        assertFalse(left)
+        assertEquals(id, vm.state.value.document?.documentId)
+        assertEquals(winner, (store.loadDraft(id) as DraftLoadResult.Success).document)
+    }
+
     @Test fun leaveDocumentDiscardRemovesUnsavedNewDraftAndRestoresExistingBaseline() = withEditor(400, 200) { vm, store, _ ->
         val newDocId = vm.state.value.document!!.documentId
         // 等待自动保存落盘，验证点击“不保存”时确实会清理新建的未保存草稿
         vm.saveCurrentDraftNow()
-        awaitCondition { store.listDrafts().drafts.any { it.documentId == newDocId } }
+        awaitCondition { vm.state.value.statusMessage?.startsWith("草稿已保存") == true && store.listDrafts().drafts.any { it.documentId == newDocId } }
 
         // 模拟新建空白画布（从未显式保存）-> 不保存返回图片编辑首页 -> 清理自动草稿并回到首页（document == null）
         vm.createBlankCanvas(300, 300, Color.WHITE, "临时草稿")
+        awaitCondition { vm.state.value.document?.name == "临时草稿" && vm.state.value.draftSavedRevision != null }
         val tempId = vm.state.value.document!!.documentId
+        assertTrue(store.loadDraft(tempId) is DraftLoadResult.Success)
         vm.discardDocumentToHub()
         awaitCondition { vm.state.value.document == null && store.listDrafts().drafts.none { it.documentId == tempId } }
         assertNull("返回图片编辑首页后 document 应为空", vm.state.value.document)
@@ -598,9 +752,13 @@ class ImageEditorDeepRegressionTest {
         vm.applyToolDraft("临时调亮")
         assertEquals(1.5f, vm.state.value.document!!.adjustments.exposure, 1e-4f)
 
+        val edited = vm.state.value.document!!
+        awaitCondition { (store.loadDraft(newDocId) as? DraftLoadResult.Success)?.document == edited }
         vm.discardDocumentToHub()
         awaitCondition { vm.state.value.document == null }
         val reloaded = store.loadDraft(newDocId) as DraftLoadResult.Success
+        assertTrue(reloaded.document.revision > edited.revision)
+        assertTrue(reloaded.document.persistGeneration > edited.persistGeneration)
         assertEquals("对已有草稿点击不保存后应保留打开前的原始基线", 0f, reloaded.document.adjustments.exposure, 1e-4f)
 
         // 验证四边裁剪手柄（自由比例 + 1:1 锁定比例）

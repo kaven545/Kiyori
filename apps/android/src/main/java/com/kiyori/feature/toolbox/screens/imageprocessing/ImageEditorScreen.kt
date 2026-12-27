@@ -317,6 +317,7 @@ internal fun ImageEditorScreen(
     // 系统 Back、顶栏左上角返回、壳路由 guard 共用同一 resolveEditorBackDecision 状态机
     fun executeBackDecision(fromRouteGuard: Boolean): Boolean {
         if (exitingConfirmed) return true
+        if (state.jobs.savingDraft) return false
         val hasTopOverlay = showMoreMenu ||
             showNewCanvasDialog ||
             showCancelDialog ||
@@ -498,7 +499,7 @@ internal fun ImageEditorScreen(
                 }
                 // 进行中任务进度条
                 AnimatedVisibility(
-                    visible = state.jobs.hasBlockingOperation,
+                    visible = state.jobs.hasBlockingOperation && !state.jobs.savingDraft,
                     enter = KiyoriMotion.panelEnter(reducedMotion),
                     exit = KiyoriMotion.panelExit(reducedMotion),
                 ) {
@@ -1083,9 +1084,8 @@ internal fun ImageEditorScreen(
             dismissText = stringResource(R.string.image_editor_action_cancel),
             destructive = true,
             onConfirm = {
-                val id = draft.documentId
                 pendingDeleteDraft = null
-                vm.deleteDraft(id)
+                vm.deleteDraft(draft)
             },
             onDismiss = { pendingDeleteDraft = null },
         )

@@ -5,6 +5,15 @@ observed_on: 2026-12-11
 
 # 企业级产品全面审计
 
+## 图片草稿的并发保存与安全丢弃（W035 · G238、G239）
+
+本轮静态候选覆盖同目录多窗口的前版比较、同修订导出记账、删除墓碑和会话基线恢复。
+V31-07、V31-08 为 `verification_pending`。主机条件具备后执行
+`./gradlew.bat :app:testDebugUnitTest --tests "*ImageDraftStoreAndFaultTest" --tests "*ImageEditorDeepRegressionTest"`。
+核对自动保存已落盘后再丢弃、重建来源不明、双窗口高修订与高代际迟交、旧删除确认及素材保留。
+另需核验实际窗口退出期间在途写入的时序。发生回归时暂停新写入，保留主件、备份与素材，
+回退本次会话和前版检查变更，不批量重写草稿。
+
 ## 三轮整改统一交付（2026-12-11）
 
 用户授权将三轮审计相关改动全部提交并推送至 `origin/main`。本轮基线为
