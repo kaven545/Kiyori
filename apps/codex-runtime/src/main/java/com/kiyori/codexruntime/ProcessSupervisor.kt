@@ -6,12 +6,62 @@ import com.kiyori.engine.ipc.AgentRuntimeContractVersion
 import com.kiyori.engine.ipc.RuntimeChannel
 import com.kiyori.engine.ipc.RuntimeOpenSpec
 import java.io.ByteArrayOutputStream
+import java.io.Closeable
 import java.io.File
+import java.util.concurrent.CancellationException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+
+internal class StartedCodexProcess<F : Closeable, N : Closeable, P : Any>(
+    val hostToRuntime: Array<F>,
+    val runtimeToHost: Array<F>,
+    val network: N,
+    val process: P,
+)
+
+internal fun <F : Closeable, N : Closeable, P : Any> launchCodexProcess(
+    createPipe: () -> Array<F>,
+    createNetwork: () -> N,
+    start: (N) -> P,
+): StartedCodexProcess<F, N, P>? {
+    // Register both ends before attempting the next allocation, including the second pipe.
+    val owned = ArrayList<Closeable>(5)
+    fun acquirePipe(): Array<F> = createPipe().also { pair ->
+        pair.forEach { owned.add(it) }
+    }
+
+    val hostToRuntime: Array<F>
+    val runtimeToHost: Array<F>
+    val network: N
+    val process: P
+    try {
+        hostToRuntime = acquirePipe()
+        runtimeToHost = acquirePipe()
+        network = createNetwork().also { owned.add(it) }
+        process = start(network)
+    } catch (failure: Throwable) {
+        var fatal = failure.takeUnless { it is Exception }
+        var cancellation = failure as? CancellationException
+        for (index in owned.indices.reversed()) {
+            try {
+                owned[index].close()
+            } catch (closing: Throwable) {
+                // Finish releasing the other ends even when cancellation or an Error must escape.
+                if (fatal == null && closing !is Exception) fatal = closing
+                if (cancellation == null && closing is CancellationException) cancellation = closing
+            }
+        }
+        fatal?.let { throw it }
+        cancellation?.let { throw it }
+        return null
+    }
+
+    // A returned process now needs session supervision. Never classify later errors as launch failures.
+    return StartedCodexProcess(hostToRuntime, runtimeToHost, network, process)
+}
 
 internal class ProcessSupervisor(
     private val context: Context,
@@ -102,28 +152,26 @@ internal class ProcessSupervisor(
             processBuilder.environment().clear()
             processBuilder.environment().putAll(env)
 
-            val hostToRuntime = ParcelFileDescriptor.createReliablePipe()
-            val runtimeToHost = ParcelFileDescriptor.createReliablePipe()
-            val network = CodexNetwork(
-                managed = managed,
-                upstreamRelayPort = payload.proxyPort,
-                upstreamRelaySecret = payload.proxySecret,
-            )
-
-            val process = try {
-                processBuilder.environment().putAll(network.environment(partitionRoot))
-                processBuilder.start()
-            } catch (_: Throwable) {
-                network.close()
-                closeAll(hostToRuntime, runtimeToHost)
-                return rejectedChannel(spec.sessionId, hostEpoch, "PROCESS_LAUNCH_FAILED")
-            }
+            val started = launchCodexProcess(
+                createPipe = { ParcelFileDescriptor.createReliablePipe() },
+                createNetwork = {
+                    CodexNetwork(
+                        managed = managed,
+                        upstreamRelayPort = payload.proxyPort,
+                        upstreamRelaySecret = payload.proxySecret,
+                    )
+                },
+                start = { network ->
+                    processBuilder.environment().putAll(network.environment(partitionRoot))
+                    processBuilder.start()
+                },
+            ) ?: return rejectedChannel(spec.sessionId, hostEpoch, "PROCESS_LAUNCH_FAILED")
 
             val pump = StdioPump(
                 scope = scope,
-                process = process,
-                incomingFromHost = hostToRuntime[0],
-                outgoingToHost = runtimeToHost[1],
+                process = started.process,
+                incomingFromHost = started.hostToRuntime[0],
+                outgoingToHost = started.runtimeToHost[1],
                 onStopped = { _, _ -> clearIfMatches(spec.sessionId, hostEpoch) },
             )
             activeSession = ActiveSession(
@@ -131,9 +179,9 @@ internal class ProcessSupervisor(
                 hostEpoch = hostEpoch,
                 callingUid = callingUid,
                 partitionRoot = partitionRoot,
-                process = process,
+                process = started.process,
                 pump = pump,
-                network = network,
+                network = started.network,
             )
             pump.start()
 
@@ -142,8 +190,8 @@ internal class ProcessSupervisor(
                 hostEpoch = hostEpoch,
                 accepted = true,
                 errorCode = null,
-                protocolReadFd = runtimeToHost[0],
-                protocolWriteFd = hostToRuntime[1],
+                protocolReadFd = started.runtimeToHost[0],
+                protocolWriteFd = started.hostToRuntime[1],
                 toolReadFd = null,
                 toolWriteFd = null,
             )
@@ -248,12 +296,6 @@ internal class ProcessSupervisor(
             )
         } catch (_: Throwable) {
             null
-        }
-    }
-
-    private fun closeAll(vararg pairs: Array<ParcelFileDescriptor>) {
-        pairs.forEach { pair ->
-            pair.forEach { RuntimeChannel.closeQuietly(it) }
         }
     }
 

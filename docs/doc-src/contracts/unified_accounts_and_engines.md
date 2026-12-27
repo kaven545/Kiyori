@@ -75,6 +75,12 @@
 - **协议与能力桥接**。RPC 默认使用 4 MiB 上限的 UTF-8 JSONL 帧，仅开启原生绘图时携带图片结果的入站 `item/completed` 通知上限为 16 MiB，优先处理中断、`turn/steer` 实时引导、审批与工具回包；出站帧具备写入 flush 完成信号与 reader/writer/EOF/close 单次断连仲裁，单个动态工具调用绑定一次性答复协调器且与展示层异常解耦，避免写盘成功后回包丢失或重复执行。配套应用按一次性认证管道下发的受限策略运行 `codex app-server` 与伴随 V8 代码宿主，不直接获得 Android 外部存储或原始 Shell，管道错误不再空吞并执行有界进程清理。创建线程时由 `EngineToolCatalog` 产出唯一可见集合并仅声明允许的 `kiyori` 命名空间动态工具（`FieldSpec` 同步驱动 Schema 范围与结构化可自纠 `INVALID_ARGUMENT` 反馈，无有效选区授权时不声明旧选区工具，支持四类扩展分页目录 `kiyori_list_extensions`、`kiyori_read_skill`、只读宿主看图 `kiyori_fs_view_image` 及长文件分段暂存事务 `kiyori_fs_write_begin/_chunk/_status/_commit/_abort` 与提交槽位原子预留），空工具集合保持为空绝不重开默认；工作区读写统一 1 MiB 上限、稳定多根 `rootId` 与严格 UTF-8 校验，完全删除提案失败后的静默 `renameTo`/`writeText` 覆盖路径，新建文件使用无占位创建意图与 `CREATE_NEW` 防覆盖并在撤销时安全删除新建文件；计划与记忆工具改为事务化/诚实返回；`ExternalEngineTurnRunner` 与 `ConversationToolsPanel` 仅选取非终态活动项、保留首次出现顺序、提供真实进展计时与 `CodexRecovery` 按锁定版 `data[].turnId + data[].item` 结构的只读分页恢复（绝不重发 `turn/start`）。
 - **引擎管理、设置与对话交互统一**。「设置 → AI 助手 → 引擎管理」固定 Kiyori 首行（内置、默认、始终开启），随后展示 Codex、Antigravity 与 DeepSeek Harness（配对 / 登录 / 会话协议三段独立探测）；引擎设置可跳转至「Codex引擎连接」，官方登录后可通过 `model/list` 校验运行时与目录的模型交集，不发送推理请求，不代表额度验证；对话内精简为三张主面板（模型与思考强度 / 权限与执行策略 / 上下文与统计），共用统一分档抽屉高度；斜杠菜单在既有 `MentionSuggestionPanel` 中双分组呈现（`Kiyori · 工具与技能` + 当前外部引擎指令）；执行详情抽屉由 `AIChatScreen` 稳定层 `ChatTraceDrawerHost` 托管单 Dialog，配合固定高度等宽统计栏、`callId` 稳定行键与「有新步骤」提示胶囊根除流式跳动。
 
+Codex 配套端先申请宿主到运行时、运行时到宿主两对管道，再创建网络对象并启动子进程。
+任一步骤失败时，监督器从最后取得的资源开始逐个尝试关闭，单个关闭失败不阻断其余清理。
+普通异常返回 `PROCESS_LAUNCH_FAILED`，拒绝通道不携带描述符。取消和 `Error` 在清理后继续抛出。
+启动成功后，标准流泵接收运行时侧的读端和写端，
+宿主侧的另两端随 `RuntimeChannel` 返回，网络对象交给活动会话管理。
+
 ### 工作区文本与回合收尾
 
 - `kiyori_fs_read` 默认返回 LF 规范化文本，`lineEndings=raw` 保留原分隔符。空行参与行号计算。回执用 `hasUtf8Bom` 单独标明文件头，摘要覆盖原始字节。
