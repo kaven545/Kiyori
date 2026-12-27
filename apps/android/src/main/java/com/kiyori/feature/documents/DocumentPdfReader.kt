@@ -22,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -255,7 +256,10 @@ internal fun DocumentPdfReader(
     }
 
     val deskColor = if (darkTheme) Color(0xFF16181D) else Color(0xFFECEEF2)
-    Box(modifier.fillMaxSize().background(deskColor)) {
+    DocumentPdfReaderFrame(
+        modifier = modifier.fillMaxSize().background(deskColor),
+        showInkLimit = inkPreferences.enabled && pages.size > DOCUMENT_INK_PAGE_LIMIT,
+    ) {
         LazyColumn(
             state = listState,
             modifier = Modifier
@@ -315,7 +319,9 @@ internal fun DocumentPdfReader(
                     } else {
                         CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(24.dp))
                     }
-                    DocumentInkLayer(index, ink, inkPreferences, onInkStroke, onEraseInk)
+                    if (canStoreDocumentInkPage(index)) {
+                        DocumentInkLayer(index, ink, inkPreferences, onInkStroke, onEraseInk)
+                    }
                 }
             }
         }
@@ -348,5 +354,27 @@ internal fun DocumentPdfReader(
                 }
             }
         }
+    }
+}
+
+/** 提示放在缩放画布外，避免遮挡最后一页或随滚动反复改变纸张视口。 */
+@Composable
+private fun DocumentPdfReaderFrame(
+    modifier: Modifier,
+    showInkLimit: Boolean,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    Column(modifier) {
+        if (showInkLimit) {
+            Text(
+                text = "仅前 ${DOCUMENT_INK_PAGE_LIMIT} 页支持批注，后续页面可继续阅读",
+                modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.errorContainer)
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+            )
+        }
+        // 放大后的图层可能越过自身布局边界，不能盖住批注提示。
+        Box(Modifier.fillMaxWidth().weight(1f).clipToBounds(), content = content)
     }
 }

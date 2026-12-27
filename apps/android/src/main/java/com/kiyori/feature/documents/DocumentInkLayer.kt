@@ -36,6 +36,10 @@ internal class DocumentInkStrokeDraftBuffer {
         highlighter: Boolean,
         firstPoint: DocumentInkPoint,
     ) {
+        if (!canStoreDocumentInkPage(page)) {
+            clear()
+            return
+        }
         this.page = page
         this.color = color
         this.width = width
@@ -101,6 +105,7 @@ internal fun DocumentInkLayer(page: Int, state: DocumentInkState, preferences: D
                 highlighter = preferences.tool == DocumentInkTool.HIGHLIGHTER,
                 firstPoint = point(down.position),
             )
+            if (!draftBuffer.isActive) return@awaitEachGesture
             draftRevision++
             down.consume()
             var cancelled = false
