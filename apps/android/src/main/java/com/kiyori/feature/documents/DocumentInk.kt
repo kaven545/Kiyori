@@ -7,12 +7,16 @@ import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.hypot
 
+// 批注 schema 1 的页索引上限只约束笔迹，不限制文档可浏览的页数。
+internal const val DOCUMENT_INK_PAGE_LIMIT = 8192
+internal fun canStoreDocumentInkPage(page: Int): Boolean = page in 0 until DOCUMENT_INK_PAGE_LIMIT
+
 internal data class DocumentInkPoint(val x: Float, val y: Float) {
     init { require(x.isFinite() && y.isFinite() && x in 0f..1f && y in 0f..1f) }
 }
 internal data class DocumentInkStroke(val page: Int, val color: Int, val width: Float,
     val highlighter: Boolean, val points: List<DocumentInkPoint>) {
-    init { require(page in 0..8191 && width.isFinite() && width in .0005f..0.05f && points.size in 1..4096) }
+    init { require(canStoreDocumentInkPage(page) && width.isFinite() && width in .0005f..0.05f && points.size in 1..4096) }
 }
 internal enum class DocumentInkTool { PEN, HIGHLIGHTER, ERASER }
 internal data class DocumentInkState(val identity: String = "", val key: String = "", val fingerprint: String = "",

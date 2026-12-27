@@ -15,6 +15,13 @@ class DocumentInkTest {
         assertThrows(IllegalArgumentException::class.java) { decodeDocumentInk(encoded, "b".repeat(64)) }
         assertThrows(IllegalArgumentException::class.java) { decodeDocumentInk(encoded.replace("\"schema\":1", "\"schema\":2"), fingerprint) }
     }
+    @Test fun `schema one accepts the last encodable page and rejects out of range pages`() {
+        val last = stroke(8191)
+        val state = DocumentInkState("identity", "key", fingerprint, listOf(last), true)
+        assertEquals(state.strokes, decodeDocumentInk(encodeDocumentInk(state), fingerprint))
+        assertThrows(IllegalArgumentException::class.java) { stroke(8192) }
+        assertThrows(IllegalArgumentException::class.java) { stroke(-1) }
+    }
     @Test fun `eraser hits segments between sampled points only on the same page`() {
         val stroke = stroke()
         assertTrue(documentInkHits(stroke, 0, DocumentInkPoint(.5f, .5f)))
