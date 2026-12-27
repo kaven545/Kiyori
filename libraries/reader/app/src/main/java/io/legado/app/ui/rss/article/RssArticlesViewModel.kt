@@ -5,15 +5,20 @@ import android.os.Bundle
 import androidx.lifecycle.viewModelScope
 import io.legado.app.base.BaseViewModel
 import io.legado.app.constant.AppLog
-import io.legado.app.data.entities.RssArticle
 import io.legado.app.data.entities.RssSource
 import io.legado.app.data.repository.RssArticleRepository
+import io.legado.app.data.repository.RssPageCursor
 import io.legado.app.model.rss.Rss
 import io.legado.app.utils.stackTraceStr
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers.IO
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class RssArticlesViewModel(
     application: Application,
@@ -23,12 +28,11 @@ class RssArticlesViewModel(
     private val _loadState = MutableStateFlow(RssArticlesLoadState())
     val loadState: StateFlow<RssArticlesLoadState> = _loadState.asStateFlow()
 
-    var order = System.currentTimeMillis()
-    private var nextPageUrl: String? = null
+    private var cursor = RssPageCursor(numbered = false)
+    private var request: Job? = null
     var sortName: String = ""
     var sortUrl: String = ""
     var searchKey: String? = null
-    var page = 1
 
     fun init(bundle: Bundle?) {
         bundle?.let {
@@ -45,108 +49,60 @@ class RssArticlesViewModel(
         this.sortName = sortName
         this.sortUrl = sortUrl
         this.searchKey = searchKey
-        page = 1
-        nextPageUrl = null
+        request?.cancel()
+        cursor = RssPageCursor(numbered = false)
         _loadState.value = RssArticlesLoadState()
     }
 
     fun loadArticles(rssSource: RssSource) {
-        _loadState.value = _loadState.value.copy(
-            isRefreshing = true,
-            isLoadingMore = false,
-            errorMessage = null,
-            hasMore = true
-        )
-        page = 1
-        order = System.currentTimeMillis()
-        Rss.getArticles(viewModelScope, sortName, sortUrl, rssSource, page, searchKey).onSuccess(IO) {
-            nextPageUrl = it.second
-            val articles = it.first
-            articles.forEach { rssArticle ->
-                rssArticle.order = order--
-            }
-            repository.insert(*articles.toTypedArray())
-            if (!rssSource.ruleNextPage.isNullOrEmpty()) {
-                repository.clearOld(rssSource.sourceUrl, sortName, order)
-            }
-            val hasMore = articles.isNotEmpty() && !rssSource.ruleNextPage.isNullOrEmpty()
-            _loadState.value = _loadState.value.copy(
-                isRefreshing = false,
-                isLoadingMore = false,
-                hasMore = hasMore,
-                errorMessage = null
-            )
-        }.onError {
-            AppLog.put("rss获取内容失败", it)
-            _loadState.value = _loadState.value.copy(
-                isRefreshing = false,
-                isLoadingMore = false,
-                hasMore = false,
-                errorMessage = it.stackTraceStr
-            )
-        }
+        cursor = RssPageCursor(rssSource.ruleNextPage.equals("PAGE", ignoreCase = true))
+        fetch(rssSource, sortUrl, refresh = true)
     }
 
     fun loadMore(rssSource: RssSource) {
-        val currentState = _loadState.value
-        if (currentState.isRefreshing || currentState.isLoadingMore || !currentState.hasMore) return
-
-        val pageUrl = nextPageUrl
-        if (pageUrl.isNullOrEmpty()) {
+        val state = _loadState.value
+        if (state.isRefreshing || state.isLoadingMore) return
+        if (cursor.page == 0 && state.errorMessage != null) {
+            loadArticles(rssSource)
             return
         }
-
-        _loadState.value = currentState.copy(
-            isLoadingMore = true,
-            errorMessage = null
-        )
-
-        page++
-        Rss.getArticles(viewModelScope, sortName, pageUrl, rssSource, page, searchKey).onSuccess(IO) {
-            nextPageUrl = it.second
-            loadMoreSuccess(it.first)
-        }.onError {
-            AppLog.put("rss获取内容失败", it)
-            if (page > 1) page--
-            _loadState.value = _loadState.value.copy(
-                isLoadingMore = false,
-                errorMessage = it.stackTraceStr
-            )
-        }
+        val url = cursor.next ?: return
+        fetch(rssSource, url, refresh = false)
     }
 
-    private suspend fun loadMoreSuccess(articles: MutableList<RssArticle>) {
-        if (articles.isEmpty()) {
-            _loadState.value = _loadState.value.copy(
-                isLoadingMore = false,
-                hasMore = false
-            )
-            return
+    private fun fetch(rssSource: RssSource, url: String, refresh: Boolean) {
+        val source = rssSource.copy()
+        val current = cursor
+        val sort = sortName
+        val key = searchKey
+        val previous = request
+        previous?.cancel()
+        _loadState.value = RssArticlesLoadState(isRefreshing = refresh, isLoadingMore = !refresh)
+        request = viewModelScope.launch {
+            try {
+                previous?.join()
+                val result = withContext(IO) {
+                    val (rows, next) = Rss.getArticlesAwait(sort, url, source, current.page + 1, key)
+                    require(rows.all { it.origin == source.sourceUrl && it.sort == sort }) {
+                        "订阅条目与请求来源或分类不一致"
+                    }
+                    current.prepare(url, rows, next)
+                }
+                repository.commitPage(result, paginated = !source.ruleNextPage.isNullOrEmpty())
+                current.accept(result)
+                _loadState.value = RssArticlesLoadState(hasMore = current.next != null)
+            } catch (e: CancellationException) {
+                if (cursor === current) _loadState.value = RssArticlesLoadState(hasMore = current.next != null)
+                throw e
+            } catch (e: Exception) {
+                ensureActive()
+                AppLog.put("rss获取内容失败", e)
+                _loadState.value = RssArticlesLoadState(
+                    hasMore = current.next != null,
+                    errorMessage = e.stackTraceStr,
+                )
+            }
         }
-        val firstArticle = articles.first()
-        val dbFirstArticle = repository.findByLink(firstArticle.origin, firstArticle.link)
-        val lastArticle = articles.last()
-        val dbLastArticle = repository.findByLink(lastArticle.origin, lastArticle.link)
-
-        val shouldStop = dbFirstArticle != null && dbLastArticle != null
-        if (shouldStop) {
-            _loadState.value = _loadState.value.copy(
-                isLoadingMore = false,
-                hasMore = false
-            )
-            return
-        }
-
-        articles.forEach {
-            it.order = order--
-        }
-        repository.append(*articles.toTypedArray())
-
-        _loadState.value = _loadState.value.copy(
-            isLoadingMore = false,
-            hasMore = !nextPageUrl.isNullOrBlank(),
-            errorMessage = null
-        )
     }
 }
 

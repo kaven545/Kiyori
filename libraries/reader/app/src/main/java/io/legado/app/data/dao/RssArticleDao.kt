@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
 import io.legado.app.data.entities.RssArticle
 import kotlinx.coroutines.flow.Flow
@@ -34,6 +35,17 @@ interface RssArticleDao {
 
     @Query("delete from rssArticles where origin = :origin and sort = :sort and `order` < :order")
     fun clearOld(origin: String, sort: String, order: Long)
+
+    @Transaction
+    fun refreshPage(rows: List<RssArticle>, paginated: Boolean) {
+        // 空响应不证明旧列表已经作废。清旧与新页写入必须同时成功。
+        if (rows.isEmpty()) return
+        insert(*rows.toTypedArray())
+        if (paginated) {
+            val last = rows.last()
+            clearOld(last.origin, last.sort, last.order)
+        }
+    }
 
     @Update
     fun update(vararg rssArticle: RssArticle)
