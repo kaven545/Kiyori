@@ -1,5 +1,6 @@
 package io.legado.app.ui.widget.components
 
+import android.os.Build
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -20,6 +21,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -37,6 +40,31 @@ import io.legado.app.ui.theme.responsiveHazeSource
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.basic.FabPosition as MiuixFabPosition
 import top.yukonga.miuix.kmp.basic.Scaffold as MiuixScaffold
+
+internal enum class ReaderLayerPlan { NONE, BACKGROUND_ONLY, BACKGROUND_AND_CONTENT }
+
+internal fun planReaderLayers(eligible: Boolean, disableContentSampling: Boolean): ReaderLayerPlan = when {
+    !eligible -> ReaderLayerPlan.NONE
+    disableContentSampling -> ReaderLayerPlan.BACKGROUND_ONLY
+    else -> ReaderLayerPlan.BACKGROUND_AND_CONTENT
+}
+
+internal class ReaderLayers<L, B>(val background: L, val content: L?, val backdrop: B)
+
+// 背景使用同一组合位置，禁采时移除正文和组合源，直接向顶栏提供背景。
+@Composable
+internal inline fun <B : Any, L : B> rememberReaderLayers(
+    plan: ReaderLayerPlan,
+    background: @Composable () -> L,
+    content: @Composable () -> L,
+    combine: @Composable (L, L) -> B,
+): ReaderLayers<L, B>? {
+    if (plan == ReaderLayerPlan.NONE) return null
+    val base = background()
+    val body = if (plan == ReaderLayerPlan.BACKGROUND_AND_CONTENT) content() else null
+    val backdrop = if (body == null) base else combine(base, body)
+    return remember(base, body, backdrop) { ReaderLayers(base, body, backdrop) }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -70,13 +98,10 @@ fun AppScaffold(
     val mistTokens = rememberReaderMistTokens(isDark)
     val useMistBackdrop = mistTokens != null && !hasImageBg
     val hazeState = remember { HazeState() }
-    val readerDesign = io.legado.app.embedded.LocalReaderDesign.current
     val readerFrame = io.legado.app.embedded.LocalReaderFrame.current
-    val liquidGlassEnabled = if (readerDesign != null) {
-        readerFrame?.realtime ?: (configuration.theme.topBarButtonStyle == "liquid")
-    } else {
-        configuration.theme.topBarButtonStyle == "liquid"
-    }
+    // 与 topBarLiquidGlassEnabled 的平台条件一致，嵌入时优先采用宿主当帧的实时资格。
+    val eligible = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        (readerFrame?.realtime ?: (themeSettings.topBarButtonStyle == "liquid"))
     val composeEngine = LegadoTheme.composeEngine
     val contentDrawsBehindBars =
         alwaysDrawBehindBars || themeSettings.enableBlur || themeSettings.enableProgressiveBlur
@@ -92,33 +117,28 @@ fun AppScaffold(
     } else {
         MiuixTheme.colorScheme.surface
     }
-    // 仅在启用液态玻璃顶栏按钮时分配离屏 Backdrop 图层状态，避免常规页面每次进入白分配 3 个 GraphicsLayer 持有者。
-    val topBarBackgroundBackdrop = if (liquidGlassEnabled) {
-        val topBarBackdropBaseColor = LegadoTheme.colorScheme.background
-        rememberLayerBackdrop {
-            drawRect(topBarBackdropBaseColor)
-            drawContent()
-        }
-    } else {
-        null
-    }
-    val topBarContentBackdrop = if (liquidGlassEnabled) {
-        rememberLayerBackdrop { drawContent() }
-    } else {
-        null
-    }
-    val topBarBackdrop = if (topBarBackgroundBackdrop != null && topBarContentBackdrop != null) {
-        rememberCombinedBackdrop(
-            topBarBackgroundBackdrop,
-            topBarContentBackdrop
-        )
-    } else {
-        null
+    val layers = rememberReaderLayers<Backdrop, LayerBackdrop>(
+        plan = planReaderLayers(eligible, disableContentSampling),
+        background = {
+            val baseColor = LegadoTheme.colorScheme.background
+            rememberLayerBackdrop {
+                drawRect(baseColor)
+                drawContent()
+            }
+        },
+        content = { rememberLayerBackdrop { drawContent() } },
+        combine = { base, body -> rememberCombinedBackdrop(base, body) },
+    )
+    // Haze 有独立的模糊开关；两种渲染引擎都必须遵守正文禁采。
+    val contentSampling = when {
+        disableContentSampling -> Modifier
+        layers?.content != null -> Modifier.layerBackdrop(layers.content).responsiveHazeSource(hazeState)
+        else -> Modifier.responsiveHazeSource(hazeState)
     }
 
     CompositionLocalProvider(
         LocalHazeState provides if (themeSettings.enableBlur) hazeState else null,
-        LocalTopBarBackdrop provides topBarBackdrop,
+        LocalTopBarBackdrop provides layers?.backdrop,
     ) {
         val backgroundLayerModifier = Modifier
             .fillMaxSize()
@@ -130,8 +150,8 @@ fun AppScaffold(
                 }
             )
             .then(
-                if (topBarBackgroundBackdrop != null) {
-                    Modifier.layerBackdrop(topBarBackgroundBackdrop)
+                if (layers != null) {
+                    Modifier.layerBackdrop(layers.background)
                 } else {
                     Modifier
                 }
@@ -164,19 +184,7 @@ fun AppScaffold(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .then(
-                                    if (topBarContentBackdrop != null && !disableContentSampling) {
-                                        Modifier.layerBackdrop(topBarContentBackdrop)
-                                    } else {
-                                        Modifier
-                                    }
-                                )
-                                .then(
-                                    if (!disableContentSampling) Modifier.responsiveHazeSource(
-                                        hazeState
-                                    )
-                                    else Modifier
-                                )
+                                .then(contentSampling)
                                 .then(
                                     if (contentDrawsBehindBars) Modifier
                                     else Modifier
@@ -215,19 +223,7 @@ fun AppScaffold(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .then(
-                                    if (topBarContentBackdrop != null && !disableContentSampling) {
-                                        Modifier.layerBackdrop(topBarContentBackdrop)
-                                    } else {
-                                        Modifier
-                                    }
-                                )
-                                .then(
-                                    if (!disableContentSampling) Modifier.responsiveHazeSource(
-                                        hazeState
-                                    )
-                                    else Modifier
-                                )
+                                .then(contentSampling)
                                 .then(
                                     if (contentDrawsBehindBars) Modifier
                                     else Modifier
