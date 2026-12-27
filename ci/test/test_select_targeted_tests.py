@@ -1,5 +1,5 @@
 """Offline routing contracts for the Android development CLI."""
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
 import tempfile
@@ -75,9 +75,91 @@ class TargetedTestsTest(unittest.TestCase):
             "./gradlew :reader:testDebugUnitTest --no-daemon --console=plain",
             "./gradlew :webtoapp:testDebugUnitTest --no-daemon --console=plain",
         ])
-        self.assertEqual(len(self.select("gradle.properties", self.app)), 4)
+        self.assertEqual(self.select("gradle.properties", self.app), [
+            f"./gradlew :{name}:testDebugUnitTest --no-daemon --console=plain"
+            for name in ("app", "reader", "webtoapp", "codex-runtime", "antigravity-runtime", "nightmare")
+        ] + ["python -B -m unittest discover -s ci/test"])
         self.assertEqual(self.select("buildSrc/build.gradle.kts"), self.select("gradle.properties"))
         self.assertEqual(self.select("gradlew.bat"), self.select("gradle.properties"))
+
+    def test_shared_contract_and_nightmare_keep_host_and_add_consumers(self):
+        def full(*modules):
+            return [f"./gradlew :{m}:testDebugUnitTest --no-daemon --console=plain" for m in modules]
+
+        for suffix in ("src/main/java/SandboxStorageContract.kt", "src/main/aidl/IRuntime.aidl",
+                       "src/main/res/values/strings.xml", "src/main/AndroidManifest.xml", "build.gradle.kts"):
+            with self.subTest(suffix=suffix):
+                self.assertEqual(self.select("libraries/agent-runtime-contract/" + suffix),
+                                 full("app", "codex-runtime", "antigravity-runtime"))
+        self.assertEqual(self.select("libraries/agent-runtime-contract-other/Other.kt"), full("app"))
+        self.assertEqual(self.select("libraries/nightmare/upstream/app/src/main/res/values-ru/strings.xml"),
+                         full("app", "nightmare"))
+        self.assertEqual(self.select("apps/codex-runtime/src/test/java/RemovedTest.kt"),
+                         full("app", "codex-runtime"))
+
+    def test_reader_and_host_filters_are_independent_even_when_a_suite_disappears(self):
+        source = "libraries/reader/app/src/main/java/io/legado/app/embedded/ReaderDesign.kt"
+        self.fixture("libraries/reader/app/src/test/java/ReaderPresentationTest.kt",
+                     "package io.legado.app.ui.theme\nclass ReaderPresentationTest { @Test fun a() {} }")
+        self.fixture("libraries/reader/app/src/test/java/ReaderMistTokensTest.kt",
+                     "package io.legado.app.embedded\nclass ReaderMistTokensTest { @Test fun b() {} }")
+        reader = ("./gradlew :reader:testDebugUnitTest --tests io.legado.app.embedded.ReaderMistTokensTest"
+                  " --tests io.legado.app.ui.theme.ReaderPresentationTest --no-daemon --console=plain")
+        errors = StringIO()
+        with redirect_stderr(errors):
+            self.assertEqual(self.select(source, self.app), [
+                "./gradlew :app:testDebugUnitTest --no-daemon --console=plain", reader,
+            ])
+        self.assertIn("KiyoriThemePackSafetyAndConsumersTest", errors.getvalue())
+        self.fixture("apps/android/src/test/java/KiyoriThemePackSafetyAndConsumersTest.kt",
+                     "package com.kiyori.design.theme\nclass KiyoriThemePackSafetyAndConsumersTest { @Test fun a() {} }")
+        self.assertEqual(self.select(source), [
+            "./gradlew :app:testDebugUnitTest --tests com.kiyori.design.theme.KiyoriThemePackSafetyAndConsumersTest"
+            " --no-daemon --console=plain", reader,
+        ])
+
+    def test_toolbox_includes_page_consumer_and_rejects_incomplete_filter(self):
+        path = "apps/android/src/main/java/com/kiyori/feature/toolbox/ToolboxCatalog.kt"
+        names = [
+            "com.kiyori.feature.anime.AnimeScreenTest", "com.kiyori.feature.toolbox.AiDrawerShortcutsTest",
+            "com.kiyori.feature.toolbox.ToolboxCatalogTest", "com.kiyori.feature.toolbox.ToolboxImageMigrationTest",
+            "com.kiyori.feature.toolbox.ToolboxInitialLayoutTest",
+            "com.kiyori.runtime.extensions.plugins.MemoryLibraryPluginTest",
+        ]
+        for name in names:
+            package, suite = name.rsplit(".", 1)
+            self.fixture(f"apps/android/src/test/java/{suite}.kt",
+                         f"package {package}\nclass {suite} {{ @Test fun x() {{}} }}")
+        self.assertEqual(self.select(path, path), [
+            "./gradlew :app:testDebugUnitTest" + "".join(f" --tests {n}" for n in names)
+            + " --no-daemon --console=plain"
+        ])
+        self.fixture("apps/android/src/test/java/ToolboxInitialLayoutTest.kt", "package changed\nclass Helper")
+        self.assertEqual(self.select(path), ["./gradlew :app:testDebugUnitTest --no-daemon --console=plain"])
+
+    def test_tool_discovery_keeps_ci_and_never_echoes_unsafe_filenames(self):
+        roots = ("tools/anima", "tools/example_packages", "tools/local_image_generation/native",
+                 "tools/local_image_generation/qnn", "tools/nightmare_mobile", "tools/webtoapp")
+        paths = [self.fixture(f"{root}/test_local.py", "") for root in roots]
+        ci = "python -B -m unittest discover -s ci/test"
+        self.assertEqual(self.select(*reversed(paths), paths[0]), [ci] + [
+            f"python -B -m unittest discover -s {root} -p test_local.py" for root in roots
+        ])
+        expected = [ci, "python -B -m unittest discover -s tools/anima"]
+        removed = "tools/anima/test_old.py"
+        self.assertEqual(self.select(paths[0], removed), expected)
+        self.assertEqual(self.select(removed, paths[0]), expected)
+        self.assertEqual(self.select(self.fixture("tools/anima/test_a&b.py", "")), expected)
+        self.assertEqual(self.select("tools/anima-other/test_local.py"), [ci])
+
+    def test_repository_tool_suites_are_included_in_their_own_selection(self):
+        for directory in ("tools/anima", "tools/example_packages", "tools/local_image_generation/qnn"):
+            files = sorted((router.ROOT / directory).glob("test_*.py"))
+            self.assertTrue(files, directory)
+            for path in files:
+                with self.subTest(path=path):
+                    self.assertIn(f"python -B -m unittest discover -s {directory} -p {path.name}",
+                                  router.select(router.ROOT, [str(path)]))
 
     def test_ci_alias_direct_test_and_discovery(self):
         test = self.fixture("ci/test/test_android_build_mode.py", "")

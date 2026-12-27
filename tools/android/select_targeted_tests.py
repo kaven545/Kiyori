@@ -13,7 +13,16 @@ MODULES = {
     "app": ("apps/android", "apps/android"),
     "reader": ("libraries/reader", "libraries/reader/app"),
     "webtoapp": ("libraries/webtoapp", "libraries/webtoapp"),
+    "codex-runtime": ("apps/codex-runtime", "apps/codex-runtime"),
+    "antigravity-runtime": ("apps/antigravity-runtime", "apps/antigravity-runtime"),
+    "nightmare": ("libraries/nightmare", "libraries/nightmare"),
 }
+# These suites live outside ci/test. Never interpolate an arbitrary path in a command.
+TOOL_SUITES = {
+    "tools/anima", "tools/example_packages", "tools/local_image_generation/native",
+    "tools/local_image_generation/qnn", "tools/nightmare_mobile", "tools/webtoapp",
+}
+SHARED_RUNTIME = ("app", "codex-runtime", "antigravity-runtime")
 CI_TESTS = {
     "tools/android/check_android_mode.py": "test_android_build_mode",
     "tools/android/audit_android.py": "test_android_audit",
@@ -29,7 +38,27 @@ RELATED = {
     "com/kiyori/ui/components/KiyoriMediaHubChrome.kt": {"AnimeScreenTest", "BiliAnimeAndQuestionBankRefactorTest"},
     "io/legado/app/ui/theme/AppTheme.kt": {"ReaderPresentationTest"},
     "io/legado/app/ui/config/ConfigNavScreen.kt": {"ReaderPresentationTest"},
-    "io/legado/app/embedded/ReaderDesign.kt": {"ReaderPresentationTest", "ReaderMistTokensTest"},
+}
+# Keep the normal prefix matches as well. Missing or renamed consumers must not
+# silently narrow a selection just because a different suite still matches.
+CONSUMERS = {
+    "apps/android/src/main/java/com/kiyori/feature/toolbox/ToolboxCatalog.kt": {
+        "app": {
+            "com.kiyori.feature.toolbox.ToolboxCatalogTest",
+            "com.kiyori.feature.toolbox.AiDrawerShortcutsTest",
+            "com.kiyori.feature.toolbox.ToolboxImageMigrationTest",
+            "com.kiyori.feature.toolbox.ToolboxInitialLayoutTest",
+            "com.kiyori.feature.anime.AnimeScreenTest",
+            "com.kiyori.runtime.extensions.plugins.MemoryLibraryPluginTest",
+        },
+    },
+    "libraries/reader/app/src/main/java/io/legado/app/embedded/ReaderDesign.kt": {
+        "reader": {
+            "io.legado.app.ui.theme.ReaderPresentationTest",
+            "io.legado.app.embedded.ReaderMistTokensTest",
+        },
+        "app": {"com.kiyori.design.theme.KiyoriThemePackSafetyAndConsumersTest"},
+    },
 }
 PACKAGE = re.compile(r"^\s*package\s+([A-Za-z_][\w.]*)", re.MULTILINE)
 CLASS = re.compile(r"^(?:(?:public|internal|open|final)\s+)*class\s+([A-Za-z_]\w*)", re.MULTILINE)
@@ -63,6 +92,16 @@ def test_classes(source: Path) -> list[str]:
     ]
 
 
+def test_sources(module: Path, sources: dict[Path, list[Path]]) -> list[Path]:
+    if module not in sources:
+        sources[module] = [
+            candidate for kind in ("test", "testComic")
+            for candidate in (module / "src" / kind).rglob("*Test.*")
+            if candidate.suffix in {".kt", ".java"}
+        ]
+    return sources[module]
+
+
 def android_tests(module: Path, path: Path, sources: dict[Path, list[Path]]) -> set[str]:
     if path.suffix not in {".kt", ".java"}:
         return set()
@@ -71,21 +110,52 @@ def android_tests(module: Path, path: Path, sources: dict[Path, list[Path]]) -> 
         return set(test_classes(path))
     if not any(path.is_relative_to(module / "src" / kind) for kind in ("main", "comic", "compatibility", "debug")):
         return set()
-    # Index filenames once per changed module. Only read matching source files.
-    if module not in sources:
-        sources[module] = [
-            candidate for directory in roots for candidate in directory.rglob("*Test.*")
-            if candidate.suffix in {".kt", ".java"}
-        ]
     # Include domain-specific variants, e.g. MultiServiceManagerConfigRefreshTest.
     relative = path.relative_to(module / "src")
     related = RELATED.get("/".join(relative.parts[2:]), set())
-    return {
+    tests = {
         name
-        for candidate in sources[module]
+        for candidate in test_sources(module, sources)
         if candidate.stem.startswith(path.stem) or candidate.stem in related
         for name in test_classes(candidate)
     }
+    missing = related - {name.rsplit(".", 1)[-1] for name in tests}
+    if missing:
+        print(f"Missing suites {sorted(missing)}; selecting all tests in {module.name}", file=sys.stderr)
+        return set()
+    return tests
+
+
+def android_targets(root: Path, path: Path, sources: dict[Path, list[Path]]) -> dict[str, set[str]]:
+    # An empty filter set selects the entire module, including on a deleted input.
+    if path.is_relative_to("libraries/agent-runtime-contract"):
+        return {module: set() for module in SHARED_RUNTIME}
+    key = path.as_posix()
+    targets = {}
+    consumers = CONSUMERS.get(key, {})
+    for module, (owner, folder) in MODULES.items():
+        if not path.is_relative_to(owner):
+            continue
+        matches = android_tests(root / folder, root / path, sources)
+        if module in {"codex-runtime", "antigravity-runtime", "nightmare"}:
+            targets["app"] = set()  # Preserve the host coverage of these former unknown inputs.
+        targets[module] = matches
+        break
+    if not targets:
+        return {"app": set()}
+    for module, required in consumers.items():
+        stems = {name.rsplit(".", 1)[-1] for name in required}
+        found = {
+            name for candidate in test_sources(root / MODULES[module][1], sources)
+            if candidate.stem in stems for name in test_classes(candidate)
+        }
+        missing = required - found
+        if missing:
+            print(f"Missing suites {sorted(missing)}; selecting all tests in {module}", file=sys.stderr)
+            targets[module] = set()
+        else:
+            targets.setdefault(module, set()).update(required)
+    return targets
 
 
 def select(root: Path, paths: list[str]) -> list[str]:
@@ -93,6 +163,8 @@ def select(root: Path, paths: list[str]) -> list[str]:
     filters: dict[str, set[str]] = defaultdict(set)
     full = set()
     python = set()
+    tool_suites: dict[str, set[str]] = defaultdict(set)
+    full_tools = set()
     discover = False
     for value in paths:
         path = Path(value.replace("\\", "/"))
@@ -108,6 +180,13 @@ def select(root: Path, paths: list[str]) -> list[str]:
             full.update(MODULES)
             discover = True
         elif key.startswith(("ci/", "tools/", ".github/")) or path.suffix == ".md":
+            directory = path.parent.as_posix()
+            if directory in TOOL_SUITES and path.match("test_*.py"):
+                if (root / path).is_file() and re.fullmatch(r"test_[A-Za-z0-9_]+\.py", path.name):
+                    tool_suites[directory].add(path.name)
+                else:
+                    full_tools.add(directory)
+                    print(f"Missing or unsupported test filename; discovering {directory}", file=sys.stderr)
             target = CI_TESTS.get(key, "test_" + path.stem.removeprefix("check_"))
             if path.parent == Path("ci/test") and path.stem.startswith("test_"):
                 target = path.stem
@@ -118,18 +197,11 @@ def select(root: Path, paths: list[str]) -> list[str]:
             else:
                 discover = True
         else:
-            for module, (owner, folder) in MODULES.items():
-                if path.is_relative_to(owner):
-                    if module not in full:
-                        tests = android_tests(root / folder, root / path, sources)
-                        if tests:
-                            filters[module].update(tests)
-                        else:
-                            full.add(module)
-                    break
-            else:
-                # Other Android libraries, native sources and unknown inputs reach the host.
-                full.add("app")
+            for module, tests in android_targets(root, path, sources).items():
+                if tests:
+                    filters[module].update(tests)
+                else:
+                    full.add(module)
 
     commands = []
     for module in MODULES:
@@ -142,6 +214,12 @@ def select(root: Path, paths: list[str]) -> list[str]:
         commands.append("python -B -m unittest discover -s ci/test")
     elif python:
         commands.append("python -B -m unittest " + " ".join(sorted(python)))
+    for directory in sorted(full_tools | tool_suites.keys()):
+        command = f"python -B -m unittest discover -s {directory}"
+        if directory in full_tools:
+            commands.append(command)
+        else:
+            commands.extend(f"{command} -p {name}" for name in sorted(tool_suites[directory]))
     return commands
 
 
