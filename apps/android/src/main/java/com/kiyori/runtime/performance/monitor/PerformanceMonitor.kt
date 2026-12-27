@@ -22,6 +22,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -101,15 +102,7 @@ class PerformanceMonitor private constructor(private val context: Context) {
     fun releaseServiceSession(token: Long) = scope.launch {
         controls.withLock {
             if (token != activeServiceSession) return@withLock
-            stopSampler()
-            closeWriter()
-            mutableState.value = state.value.copy(
-                recording = false,
-                overlay = false,
-                recordId = null,
-                recordStartedMs = null,
-            )
-            reconcile()
+            stopRecording(RecordingStop.Service)
         }
     }
 
@@ -188,17 +181,7 @@ class PerformanceMonitor private constructor(private val context: Context) {
     fun endRecordingFromService() = scope.launch { finishRecording() }
 
     fun stopAllServiceLeases() = scope.launch {
-        controls.withLock {
-            stopSampler()
-            closeWriter()
-            mutableState.value = state.value.copy(
-                recording = false,
-                overlay = false,
-                recordId = null,
-                recordStartedMs = null,
-            )
-            reconcile()
-        }
+        controls.withLock { stopRecording(RecordingStop.Service) }
     }
 
     suspend fun beginRecording() = controls.withLock {
@@ -221,17 +204,22 @@ class PerformanceMonitor private constructor(private val context: Context) {
     }
 
     suspend fun finishRecording() = controls.withLock {
-        val wasRecording = state.value.recording
-        stopSampler()
-        closeWriter()
-        if (wasRecording) {
-            mutableState.value = state.value.copy(
-                recording = false,
-                recordId = null,
-                recordStartedMs = null,
-            )
+        stopRecording(RecordingStop.Manual)
+    }
+
+    /** 仅由持有 controls 的命令调用。先排空追加，再决定是否仍有预览或悬浮窗需要采样。 */
+    private suspend fun stopRecording(reason: RecordingStop) {
+        val droppingOverlay = reason == RecordingStop.Service && state.value.overlay
+        if (!state.value.recording && writer == null && !droppingOverlay) {
+            // 建档失败也可能已经停掉预览，释放空租约时仍要核对存活的预览请求。
+            reconcile()
+            return
         }
-        reconcile()
+        withContext(NonCancellable) {
+            stopSampler(publishStopped = false)
+            settleRecording(reason)
+            reconcile()
+        }
     }
 
     private fun control(action: suspend () -> Unit) = scope.launch {
@@ -247,22 +235,19 @@ class PerformanceMonitor private constructor(private val context: Context) {
         }
     }
 
-    private suspend fun stopSampler() {
+    private suspend fun stopSampler(publishStopped: Boolean = true) {
         sampler?.cancelAndJoin()
         sampler = null
-        mutableState.value = state.value.copy(running = false)
+        if (publishStopped) mutableState.value = state.value.copy(running = false)
     }
 
-    private suspend fun closeWriter() {
+    /** 采样器到达上限或失败时直接进入。不能反向等待正在 cancelAndJoin 采样器的 controls。 */
+    private suspend fun settleRecording(reason: RecordingStop) {
         val closing = writer
         writer = null
-        if (closing != null) {
-            try {
-                withContext(Dispatchers.IO + NonCancellable) { closing.finish() }
-            } catch (error: Exception) {
-                KiyoriLogger.e("PerformanceMonitor", "记录封口失败，保留中断文件", error)
-                reportError("记录封口失败；原始中断文件已保留")
-            }
+        val outcome = closeAndPublish(mutableState, reason, closing?.let { it::finish })
+        if (outcome is RecordingSeal.Interrupted) {
+            KiyoriLogger.e("PerformanceMonitor", "记录封口失败，保留中断文件", outcome.cause)
         }
     }
 
@@ -281,34 +266,16 @@ class PerformanceMonitor private constructor(private val context: Context) {
                 while (isActive) {
                     val sample = probe.sample()
                     ensureActive()
-                    writer?.let { recording ->
-                        withContext(Dispatchers.IO) { recording.append(sample) }
-                    }
-                    val current = state.value
-                    val count = current.recordSamples + if (current.recording) 1 else 0
-                    val nextHistory = (current.history + sample).takeLast(HISTORY_WINDOW)
-                    val nextStats = computeLiveStats(nextHistory)
-                    val activePkg = sample.foregroundPackage?.takeIf { config.autoDetectForeground }
-                        ?: config.packageName
-
-                    mutableState.value = current.copy(
-                        sample = sample,
-                        history = nextHistory,
-                        sessionStats = nextStats,
-                        recordSamples = count,
-                        activePackage = activePkg,
-                    )
-                    if (current.recording && count >= PerformanceRecords.MAX_SAMPLES) {
-                        closeWriter()
-                        mutableState.value = state.value.copy(
-                            recording = false,
-                            recordId = null,
-                            recordStartedMs = null,
-                            paused = true,
-                            running = false,
-                            error = "已达到 ${PerformanceRecords.MAX_SAMPLES} 个样本上限，记录已自动封口保存",
-                        )
-                        break
+                    val recording = writer
+                    if (recording == null) {
+                        check(!state.value.recording) { "采样已停止" }
+                        publishSample(sample, config, state.value.recordSamples)
+                    } else {
+                        val reachedLimit = appendAndPublish(state.value.recordSamples, { recording.append(sample) }) { count ->
+                            publishSample(sample, config, count)
+                            if (count == PerformanceRecords.MAX_SAMPLES) settleRecording(RecordingStop.Limit)
+                        }
+                        if (reachedLimit) break
                     }
                     delay((config.intervalMs - sample.samplingMs).coerceAtLeast(100))
                 }
@@ -316,17 +283,21 @@ class PerformanceMonitor private constructor(private val context: Context) {
                 throw cancelled
             } catch (error: Exception) {
                 KiyoriLogger.e("PerformanceMonitor", "采样停止，等待显式重试", error)
-                closeWriter()
-                mutableState.value = state.value.copy(
-                    running = false,
-                    recording = false,
-                    recordId = null,
-                    recordStartedMs = null,
-                    paused = true,
-                    error = error.message ?: "采样失败；请检查权限后重试",
-                )
+                settleRecording(RecordingStop.SamplingFailure(error.message ?: "采样失败，请检查权限后重试"))
             }
         }
+    }
+
+    private fun publishSample(sample: MonitorSample, config: MonitorConfig, count: Int) {
+        val current = state.value
+        val nextHistory = (current.history + sample).takeLast(HISTORY_WINDOW)
+        mutableState.value = current.copy(
+            sample = sample,
+            history = nextHistory,
+            sessionStats = computeLiveStats(nextHistory),
+            recordSamples = count,
+            activePackage = sample.foregroundPackage?.takeIf { config.autoDetectForeground } ?: config.packageName,
+        )
     }
 
     private fun computeLiveStats(history: List<MonitorSample>): LiveSessionStats {
@@ -374,8 +345,76 @@ class PerformanceMonitor private constructor(private val context: Context) {
         pendingPrefs.trySend(intervalMs to overlayConfig)
     }
 
+    internal sealed interface RecordingStop {
+        data object Manual : RecordingStop
+        data object Service : RecordingStop
+        data object Limit : RecordingStop
+        data class SamplingFailure(val message: String) : RecordingStop
+    }
+
+    internal sealed interface RecordingSeal {
+        data object NoWriter : RecordingSeal
+        data object Sealed : RecordingSeal
+        data class Interrupted(val cause: Exception) : RecordingSeal
+    }
+
     companion object {
         const val HISTORY_WINDOW = 180
+
+        /** 暂停可能恰好发生在写盘返回时。已落盘的点必须计数，最后一点还要完成封口。 */
+        internal suspend fun appendAndPublish(
+            previousCount: Int,
+            append: () -> Unit,
+            publish: suspend (Int) -> Unit,
+        ): Boolean = withContext(NonCancellable) {
+            check(previousCount in 0 until PerformanceRecords.MAX_SAMPLES) { "记录样本已达上限" }
+            withContext(Dispatchers.IO) { append() }
+            val count = previousCount + 1
+            publish(count)
+            count == PerformanceRecords.MAX_SAMPLES
+        }
+
+        private suspend fun closeWriter(finish: (() -> Unit)?): RecordingSeal {
+            if (finish == null) return RecordingSeal.NoWriter
+            return try {
+                withContext(Dispatchers.IO) { finish() }
+                RecordingSeal.Sealed
+            } catch (error: Exception) {
+                RecordingSeal.Interrupted(error)
+            }
+        }
+
+        /** 非取消区同时覆盖 IO 返回和状态发布。取消采样器不能把已经成功的改名误报为失败。 */
+        internal suspend fun closeAndPublish(
+            state: MutableStateFlow<MonitorState>,
+            reason: RecordingStop,
+            finish: (() -> Unit)?,
+        ): RecordingSeal = withContext(NonCancellable) {
+            val result = closeWriter(finish)
+            val stoppedBy = when (reason) {
+                RecordingStop.Limit -> "已达到 ${PerformanceRecords.MAX_SAMPLES} 个样本上限"
+                is RecordingStop.SamplingFailure -> reason.message
+                else -> null
+            }
+            state.update { current ->
+                val status = when (result) {
+                    RecordingSeal.NoWriter -> if (current.recording) "缺少记录写入器，无法确认保存状态" else null
+                    RecordingSeal.Sealed -> if (reason == RecordingStop.Limit) "记录已自动封口保存" else null
+                    is RecordingSeal.Interrupted -> "记录封口失败，请在记录页检查中断文件"
+                }
+                val message = listOfNotNull(stoppedBy, status).joinToString("，")
+                current.copy(
+                    recording = false,
+                    running = false,
+                    recordId = null,
+                    recordStartedMs = null,
+                    paused = current.paused || stoppedBy != null,
+                    overlay = current.overlay && reason != RecordingStop.Service,
+                    error = message.takeIf { it.isNotBlank() } ?: current.error,
+                )
+            }
+            result
+        }
 
         /** 供唯一写入通道与测试复用的受检原子写盘：唯一临时文件 + fsync + 原子替换。 */
         internal fun writePrefsAtomically(

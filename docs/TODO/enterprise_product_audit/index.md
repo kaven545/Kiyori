@@ -5,6 +5,15 @@ observed_on: 2026-12-11
 
 # 企业级产品全面审计
 
+## 性能记录停止与封口（W061 · F32-10）
+
+W061 依赖 W023。本切片只核对记录停止时的文件封口和状态提示，保留既有存储格式与中断证据。
+V32-10 保持 `verification_pending`。本轮仅静态核对，未执行构建、测试或设备命令。
+候选命令为 `./gradlew.bat :app:testDebugUnitTest --tests "*PerformanceMonitorLifecycleTest" --tests "*PerformanceRecordsTest"`。
+需在临时目录和隔离设备验证 3,600 点上限、同步与改名失败、手动停止和服务释放交叠，
+确认失败不报保存、可用原件未删除、预览与悬浮窗租约独立。回退前排空采样并等待封口，
+不删除 `.pending`。统计性能 V32-11、服务指令与启动身份 V05-10 分开验收。
+
 ## 三轮整改统一交付（2026-12-11）
 
 用户授权将三轮审计相关改动全部提交并推送至 `origin/main`。本轮基线为
