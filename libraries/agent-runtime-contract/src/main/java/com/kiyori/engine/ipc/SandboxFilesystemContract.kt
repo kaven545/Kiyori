@@ -24,6 +24,11 @@ object SandboxFilesystemContract {
     const val MAX_VIRTUAL_PATH_LENGTH: Int = 1024
     const val MAX_DIR_ENTRIES: Int = 2000
     const val MAX_FILE_OPEN_BYTES: Long = 64L * 1024L * 1024L
+    // 普通 AIDL String 回包包含成功状态、字符串长度、UTF-16 内容及末尾 NUL。
+    // 总预算是 4 的倍数，原始长度不超过预算时，向上对齐到 4 字节仍能放下。
+    private const val MAX_DIR_REPLY_BYTES = 128 * 1024
+    private const val MAX_DIR_JSON_UNITS = (MAX_DIR_REPLY_BYTES - 2 * Int.SIZE_BYTES) / Char.SIZE_BYTES - 1
+    private const val TOO_LARGE = "SANDBOX_FILE_TOO_LARGE"
 
     fun normalizeVirtualPath(raw: String?): String? {
         if (raw == null || raw.length > MAX_VIRTUAL_PATH_LENGTH) return null
@@ -36,25 +41,52 @@ object SandboxFilesystemContract {
     }
 
     fun encodeDirListing(listing: SandboxDirListing): String {
-        val root = JSONObject()
+        if (listing.entries.size > MAX_DIR_ENTRIES || listing.path.length > MAX_DIR_JSON_UNITS ||
+            (listing.errorCode?.length ?: 0) > MAX_DIR_JSON_UNITS
+        ) return rejectOversizedListing(listing)
+
+        val entries = JSONArray()
+        val root = dirEnvelope(listing, entries)
+        // 先扣除含空数组的完整包络，再按实际 JSON 转义结果扣每一项及分隔符。
+        // 预算耗尽必须拒绝整个请求，不能让递归复制把部分目录当作完整结果。
+        var remaining = MAX_DIR_JSON_UNITS - root.toString().length
+        if (remaining < 0) return rejectOversizedListing(listing)
+        for (entry in listing.entries) {
+            if (entry.name.length > remaining) return rejectOversizedListing(listing)
+            val item = JSONObject()
+                .put("name", entry.name)
+                .put("isDirectory", entry.isDirectory)
+                .put("sizeBytes", entry.sizeBytes)
+                .put("lastModifiedMs", entry.lastModifiedMs)
+                .put("inUse", entry.inUse)
+                .put("writable", entry.writable)
+            remaining -= item.toString().length + if (entries.length() == 0) 0 else 1
+            if (remaining < 0) return rejectOversizedListing(listing)
+            entries.put(item)
+        }
+        return root.toString()
+    }
+
+    private fun dirEnvelope(listing: SandboxDirListing, entries: JSONArray): JSONObject =
+        JSONObject()
             .put("accepted", listing.accepted)
             .put("path", listing.path)
             .put("errorCode", listing.errorCode)
             .put("truncated", listing.truncated)
-        val arr = JSONArray()
-        listing.entries.forEach { e ->
-            arr.put(
-                JSONObject()
-                    .put("name", e.name)
-                    .put("isDirectory", e.isDirectory)
-                    .put("sizeBytes", e.sizeBytes)
-                    .put("lastModifiedMs", e.lastModifiedMs)
-                    .put("inUse", e.inUse)
-                    .put("writable", e.writable),
-            )
-        }
-        root.put("entries", arr)
-        return root.toString()
+            .put("entries", entries)
+
+    private fun rejectOversizedListing(listing: SandboxDirListing): String {
+        // epoch 校验及路径校验失败也会回显原始路径。保留已有拒绝原因，避免把超长输入原样发回。
+        val code = listing.errorCode?.takeIf { !listing.accepted && it.length <= MAX_DIR_JSON_UNITS && it.isNotBlank() }
+        val failure = SandboxDirListing(
+            accepted = false,
+            path = listing.path.takeIf { it.length <= MAX_VIRTUAL_PATH_LENGTH } ?: "/",
+            errorCode = code ?: TOO_LARGE,
+            truncated = listing.truncated,
+        )
+        val response = dirEnvelope(failure, JSONArray()).toString()
+        if (response.length <= MAX_DIR_JSON_UNITS) return response
+        return dirEnvelope(failure.copy(errorCode = TOO_LARGE), JSONArray()).toString()
     }
 
     fun decodeDirListing(json: String): SandboxDirListing? = runCatching {

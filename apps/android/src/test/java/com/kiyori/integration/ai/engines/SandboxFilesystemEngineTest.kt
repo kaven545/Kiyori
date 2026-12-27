@@ -2,6 +2,8 @@ package com.kiyori.integration.ai.engines
 
 import com.kiyori.engine.ipc.SandboxBucketRoot
 import com.kiyori.engine.ipc.SandboxBucketSpec
+import com.kiyori.engine.ipc.SandboxDirEntry
+import com.kiyori.engine.ipc.SandboxDirListing
 import com.kiyori.engine.ipc.SandboxFilesystemContract
 import com.kiyori.engine.ipc.SandboxFilesystemEngine
 import com.kiyori.engine.ipc.SandboxStorageContract
@@ -95,5 +97,82 @@ class SandboxFilesystemEngineTest {
         val dir = SandboxFilesystemEngine.listDir(emptyList(), "/")
         val decoded = SandboxFilesystemContract.decodeDirListing(SandboxFilesystemContract.encodeDirListing(dir))
         assertEquals(dir, decoded)
+    }
+
+    private fun entry(name: String) = SandboxDirEntry(
+        name = name, isDirectory = false, sizeBytes = 12L, lastModifiedMs = 34L, inUse = true, writable = false,
+    )
+
+    private fun checkedReply(input: SandboxDirListing): SandboxDirListing {
+        val json = SandboxFilesystemContract.encodeDirListing(input)
+        val bytes = (4 + 4 + (json.length + 1) * 2 + 3) and -4
+        assertTrue(bytes <= 128 * 1024)
+        return requireNotNull(SandboxFilesystemContract.decodeDirListing(json))
+    }
+
+    @Test
+    fun exactParcelBoundaryIncludesPathQuotesSurrogatesAndArraySeparators() {
+        val base = SandboxDirListing(
+            accepted = true,
+            path = "/目录/引号\"与📁",
+            entries = listOf(entry("前\"后"), entry("换\n行"), entry("文📄件")),
+            truncated = true,
+        )
+        val fixed = SandboxFilesystemContract.encodeDirListing(base).length
+        val padding = "a".repeat((128 * 1024 - 8) / 2 - 1 - fixed)
+        fun padded(extra: String) = base.copy(
+            entries = base.entries.dropLast(1) + entry(base.entries.last().name + padding + extra),
+        )
+        val full = padded("")
+        assertEquals(full, checkedReply(full))
+        val refused = checkedReply(padded("a"))
+        assertFalse(refused.accepted)
+        assertTrue(refused.entries.isEmpty())
+        assertTrue(refused.truncated)
+        assertEquals(base.path, refused.path)
+        assertEquals("SANDBOX_FILE_TOO_LARGE", refused.errorCode)
+    }
+
+    @Test
+    fun jsonEscapingAloneCanExhaustTheBudgetWithoutChangingTheEntryCount() {
+        fun listing(character: String) = SandboxDirListing(
+            accepted = true, path = "/目录",
+            entries = List(180) { entry(it.toString() + character.repeat(220)) },
+        )
+        val plain = listing("首")
+        assertEquals(plain, checkedReply(plain))
+        val escaped = listing("\"")
+        assertEquals(plain.entries.size, escaped.entries.size)
+        val refused = checkedReply(escaped)
+        assertEquals(SandboxDirListing(false, "/目录", errorCode = "SANDBOX_FILE_TOO_LARGE"), refused)
+    }
+
+    @Test
+    fun longDirectoryAndOversizedSingleNameNeverReturnAPartialSuccess() {
+        val count = SandboxFilesystemContract.MAX_DIR_ENTRIES
+        assertEquals(2000, count)
+        for (entries in listOf(
+            List(count) { entry(it.toString() + "x".repeat(200)) },
+            List(count + 1) { entry(it.toString()) },
+            listOf(entry("small"), entry("x".repeat(128 * 1024))),
+        )) {
+            val refused = checkedReply(SandboxDirListing(true, "/", entries))
+            assertFalse(refused.accepted)
+            assertTrue(refused.entries.isEmpty())
+            assertFalse(refused.truncated)
+            assertEquals("SANDBOX_FILE_TOO_LARGE", refused.errorCode)
+        }
+    }
+
+    @Test
+    fun rejectedRepliesRemainBoundedAndPreserveEpochOrPathFailure() {
+        for (code in listOf("HOST_EPOCH_MISMATCH", "INVALID_PATH", "NOT_FOUND", "NOT_A_DIRECTORY")) {
+            val error = SandboxDirListing(false, "/目录", errorCode = code)
+            assertEquals(error, checkedReply(error))
+            assertEquals(error.copy(path = "/"), checkedReply(error.copy(path = "\"".repeat(40_000))))
+        }
+        val oversized = checkedReply(SandboxDirListing(false, "/", errorCode = "\n".repeat(40_000)))
+        assertFalse(oversized.accepted)
+        assertEquals("SANDBOX_FILE_TOO_LARGE", oversized.errorCode)
     }
 }
