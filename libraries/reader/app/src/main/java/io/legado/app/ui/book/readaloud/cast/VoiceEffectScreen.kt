@@ -1,7 +1,5 @@
 package io.legado.app.ui.book.readaloud.cast
 
-import android.content.Context
-import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -62,6 +60,7 @@ import io.legado.app.ui.widget.components.topbar.GlassMediumFlexibleTopAppBar
 import io.legado.app.ui.widget.components.topbar.GlassTopAppBarDefaults
 import io.legado.app.ui.widget.components.topbar.TopBarActionButton
 import io.legado.app.ui.widget.components.topbar.TopBarNavigationButton
+import io.legado.app.utils.rememberReaderImport
 import io.legado.app.utils.toastOnUi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -105,21 +104,20 @@ fun VoiceEffectScreen(
     // 试听用的池与音色记在页面级：它不属于任何一份预设，换着预设听同一把声音才比得出差别
     val audition = remember { EffectAuditionState() }
     val scrollBehavior = GlassTopAppBarDefaults.defaultScrollBehavior()
-    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri?.let {
-            readEffectDocument(context, it) { onIntent(VoiceEffectIntent.ImportFrom(it)) }
-        }
+    val importer = rememberReaderImport()
+    val importPicker = importer.rememberPicker {
+        onIntent(VoiceEffectIntent.ImportFrom(it))
     }
     val exporter = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json"),
     ) { uri ->
         uri?.let { onIntent(VoiceEffectIntent.ExportTo(it)) }
     }
-    LaunchedEffect(effects) {
+    LaunchedEffect(effects, importer) {
         effects.collectLatest { effect ->
             when (effect) {
                 is VoiceEffectEffect.ShowToast -> context.toastOnUi(effect.message)
-                VoiceEffectEffect.OpenImporter -> importer.launch(arrayOf("application/json", "*/*"))
+                VoiceEffectEffect.OpenImporter -> importPicker(arrayOf("application/json", "*/*"))
                 is VoiceEffectEffect.SaveExporter -> exporter.launch(effect.fileName)
             }
         }
@@ -444,12 +442,6 @@ private fun VoiceEffectEditDialog(
             }
         }
     }
-}
-
-private fun readEffectDocument(context: Context, uri: Uri, onText: (String) -> Unit) {
-    runCatching {
-        context.contentResolver.openInputStream(uri)?.use { it.reader().readText() }
-    }.getOrNull()?.let(onText)
 }
 
 /**

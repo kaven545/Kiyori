@@ -50,6 +50,7 @@ import io.legado.app.ui.widget.components.rules.RuleEditFields
 import io.legado.app.ui.widget.components.rules.RuleEditSheet
 import io.legado.app.ui.widget.components.rules.RuleListScaffold
 import io.legado.app.ui.widget.components.rules.TestLineResult
+import io.legado.app.utils.rememberReaderImport
 import io.legado.app.utils.toastOnUi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -153,17 +154,8 @@ fun TxtRuleScreen(
         }
     }
 
-    val importDoc = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument(),
-        onResult = { uri ->
-            uri?.let {
-                context.contentResolver.openInputStream(it)?.use { stream ->
-                    val text = stream.reader().readText()
-                    onIntent(TxtTocRuleIntent.ImportSource(text))
-                }
-            }
-        }
-    )
+    val importer = rememberReaderImport()
+    val importDoc = importer.rememberPicker { onIntent(TxtTocRuleIntent.ImportSource(it)) }
 
     val exportDoc = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json"),
@@ -203,10 +195,11 @@ fun TxtRuleScreen(
         onDismissRequest = { showImportSheet = false },
         title = stringResource(R.string.import_txt_toc_rule),
         onSelectSysFile = { types ->
-            importDoc.launch(types)
+            importDoc(types)
             showImportSheet = false
         },
         onManualInput = {
+            importer.cancel()
             showUrlInput = true
             showImportSheet = false
         },
@@ -374,7 +367,11 @@ fun TxtRuleScreen(
             )
             RoundDropdownMenuItem(
                 text = stringResource(R.string.import_built_in_rules),
-                onClick = { onIntent(TxtTocRuleIntent.ImportBuiltInRules); dismiss() }
+                onClick = {
+                    importer.cancel()
+                    onIntent(TxtTocRuleIntent.ImportBuiltInRules)
+                    dismiss()
+                }
             )
         }
     ) { paddingValues ->

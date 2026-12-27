@@ -32,7 +32,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -60,6 +59,7 @@ import io.legado.app.ui.widget.components.lazylist.FastScrollLazyColumn
 import io.legado.app.ui.widget.components.menuItem.RoundDropdownMenuItem
 import io.legado.app.ui.widget.components.rules.RuleListScaffold
 import io.legado.app.ui.widget.components.tabRow.AppTabRow
+import io.legado.app.utils.rememberReaderImport
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
@@ -112,7 +112,7 @@ fun ReplaceRuleScreen(
     onNavigateToEdit: (ReplaceEditRoute) -> Unit,
 ) {
 
-    val context = LocalContext.current
+    val importer = rememberReaderImport()
     val currentResources by rememberUpdatedState(LocalResources.current)
     val scope = rememberCoroutineScope()
 
@@ -147,17 +147,7 @@ fun ReplaceRuleScreen(
         state.sortMode == "asc" || state.sortMode == "desc"
     }
 
-    val importDoc = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument(),
-        onResult = { uri ->
-            uri?.let {
-                context.contentResolver.openInputStream(it)?.use { stream ->
-                    val text = stream.reader().readText()
-                    onIntent(ReplaceRuleIntent.ImportSource(text))
-                }
-            }
-        }
-    )
+    val importDoc = importer.rememberPicker { onIntent(ReplaceRuleIntent.ImportSource(it)) }
 
     val exportDoc = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json"),
@@ -181,10 +171,11 @@ fun ReplaceRuleScreen(
         onDismissRequest = { showImportSheet = false },
         title = stringResource(R.string.import_replace_rule),
         onSelectSysFile = { types ->
-            importDoc.launch(types)
+            importDoc(types)
             showImportSheet = false
         },
         onManualInput = {
+            importer.cancel()
             showUrlInput = true
             showImportSheet = false
         },

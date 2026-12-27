@@ -25,7 +25,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -47,6 +46,7 @@ import io.legado.app.ui.widget.components.importComponents.SourceInputDialog
 import io.legado.app.ui.widget.components.lazylist.FastScrollLazyColumn
 import io.legado.app.ui.widget.components.menuItem.RoundDropdownMenuItem
 import io.legado.app.ui.widget.components.rules.RuleListScaffold
+import io.legado.app.utils.rememberReaderImport
 import kotlinx.coroutines.flow.Flow
 import org.koin.androidx.compose.koinViewModel
 import sh.calvin.reorderable.rememberReorderableLazyListState
@@ -83,7 +83,7 @@ fun HighlightTagRuleScreen(
     onBackClick: () -> Unit,
 ) {
 
-    val context = LocalContext.current
+    val importer = rememberReaderImport()
 
     val rules = state.items
     val selectedIds = state.selectedIds
@@ -142,17 +142,7 @@ fun HighlightTagRuleScreen(
         }
     }
 
-    val importDoc = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument(),
-        onResult = { uri ->
-            uri?.let {
-                context.contentResolver.openInputStream(it)?.use { stream ->
-                    val text = stream.reader().readText()
-                    onIntent(HighlightTagRuleIntent.ImportSource(text))
-                }
-            }
-        }
-    )
+    val importDoc = importer.rememberPicker { onIntent(HighlightTagRuleIntent.ImportSource(it)) }
 
     val exportDoc = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json"),
@@ -192,10 +182,11 @@ fun HighlightTagRuleScreen(
         onDismissRequest = { showImportSheet = false },
         title = stringResource(R.string.import_highlight_tag_rule),
         onSelectSysFile = { types ->
-            importDoc.launch(types)
+            importDoc(types)
             showImportSheet = false
         },
         onManualInput = {
+            importer.cancel()
             showUrlInput = true
             showImportSheet = false
         },

@@ -27,7 +27,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -50,6 +49,7 @@ import io.legado.app.ui.widget.components.lazylist.FastScrollLazyColumn
 import io.legado.app.ui.widget.components.menuItem.RoundDropdownMenu
 import io.legado.app.ui.widget.components.menuItem.RoundDropdownMenuItem
 import io.legado.app.ui.widget.components.rules.RuleListScaffold
+import io.legado.app.utils.rememberReaderImport
 import kotlinx.coroutines.flow.Flow
 import org.koin.androidx.compose.koinViewModel
 import sh.calvin.reorderable.rememberReorderableLazyListState
@@ -83,7 +83,7 @@ fun RssSourceScreen(
     onEditSource: (RssSource) -> Unit,
     onAddSource: () -> Unit,
 ) {
-    val context = LocalContext.current
+    val importer = rememberReaderImport()
     val groups = state.groups
 
     val rules = state.items
@@ -130,17 +130,7 @@ fun RssSourceScreen(
         }
     }
 
-    val importDoc = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument(),
-        onResult = { uri ->
-            uri?.let {
-                context.contentResolver.openInputStream(it)?.use { stream ->
-                    val text = stream.reader().readText()
-                    onIntent(RssSourceIntent.Import(text))
-                }
-            }
-        }
-    )
+    val importDoc = importer.rememberPicker { onIntent(RssSourceIntent.Import(it)) }
 
     val exportDoc = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json"),
@@ -309,6 +299,7 @@ fun RssSourceScreen(
                         onClick = {
                             showImportMenu = false
                             dismiss()
+                            importer.cancel()
                             showUrlInput = true
                         }
                     )
@@ -317,7 +308,7 @@ fun RssSourceScreen(
                         onClick = {
                             showImportMenu = false
                             dismiss()
-                            importDoc.launch(arrayOf("text/plain", "application/json"))
+                            importDoc(arrayOf("text/plain", "application/json"))
                         }
                     )
                     RoundDropdownMenuItem(
@@ -325,6 +316,7 @@ fun RssSourceScreen(
                         onClick = {
                             showImportMenu = false
                             dismiss()
+                            importer.cancel()
                             onIntent(RssSourceIntent.ImportDefault)
                         }
                     )
