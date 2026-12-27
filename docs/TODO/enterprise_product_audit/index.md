@@ -5,6 +5,17 @@ observed_on: 2026-12-11
 
 # 企业级产品全面审计
 
+## 网页 HTML 卡片复核（2026-12-27）
+
+W017 / G337 / F43-04 沿用[消息展示契约](../../doc-src/contracts/ai_execution.md#ai-消息中的可视化回答)，
+核对光标、普通气泡和宽版气泡共用的结构化消息入口。仅限制已闭合 HTML 卡片的节点、属性、
+导航和资源加载。普通文本、Markdown、原生解析与已有消息身份保持不变。
+
+W003 前置和 V43-04 均为 `verification_pending`。主机待运行 `node apps/web-chat/scripts/check-html-card.mjs`、
+`npm --prefix apps/web-chat run typecheck` 和 `npm --prefix apps/web-chat run build`，
+再用 `npm --prefix apps/web-chat run preview -- --host 127.0.0.1` 本地核对合成样本。
+逐入口确认合法文本与链接、拒绝提示、无额外请求或导航，另验生成资产同步。撤回时仍须拒绝未获准的内容。
+
 ## 三轮整改统一交付（2026-12-11）
 
 用户授权将三轮审计相关改动全部提交并推送至 `origin/main`。本轮基线为
