@@ -17,6 +17,16 @@
 
 默认构建连接 `https://kiyori.newapi.com.cn`，并随包分发票据签名的公开校验密钥。测试实例使用配对的 `kiyori.accountOrigin` 和 `kiyori.accountTicketKeys` 覆盖，后者为逗号分隔的 `kid=Base64url-SPKI` 信任集合。Debug 可以显式使用 loopback HTTP 或标准模拟器测试地址。构建可以把两项同时显式留空以停用账号接入，图片生成的已有数据入口仍可访问。
 
+## 退出与本机清理
+
+退出时先停用当前进程的会话与票据，立即撤下账号和模块投影。本机清理必须确认
+`AtomicFile` 主件、备份和临时件均不存在。删除失败或无法确认时显示本机清理提示，
+允许重试本机清理。进程重启仍按原规则读取并验证加密记录，未清除的旧会话可能恢复。
+
+存在会话时，主动退出会独立尝试一次服务器注销。取消继续传播，未收到确认时提示核对
+活跃会话。重试本机清理不会重发注销、保留待重发凭据或恢复权益。服务端已确认改密时，
+只清理本机登录数据，确认清理后才自动打开登录表单。现行模块准入策略不变。
+
 ## 业务准入
 
 - 当前阶段不对未绑定激活码的账户限制任何模块与功能（`KiyoriEntitlementCatalog` 中全部模块的 `enforcedLocally = false`），`KiyoriAccountRepository.requireEntitlement`、`KiyoriEntitlementProvider` 与图片生成路由均直接放行；激活码兑换、设备管理、票据校验与跨进程仲裁基础设施保留，待后续按需启用。

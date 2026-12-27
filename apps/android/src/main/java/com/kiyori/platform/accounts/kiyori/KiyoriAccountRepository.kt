@@ -39,6 +39,63 @@ import org.json.JSONObject
 internal const val MODEL_TOOL_ENTITLEMENT = KiyoriModuleId.TOOLBOX_MODEL
 internal class AccountRequestException(val code: String) : IOException(code)
 
+internal enum class SessionCleanup { PENDING, CLEARED, UNCONFIRMED }
+internal enum class SessionRevocation { NOT_REQUESTED, PENDING, CONFIRMED, UNCONFIRMED }
+
+internal data class AccountExit(
+    val local: SessionCleanup,
+    val remote: SessionRevocation,
+) {
+    val pending: Boolean
+        get() = local == SessionCleanup.PENDING || remote == SessionRevocation.PENDING
+
+    val state: String
+        get() = when {
+            local == SessionCleanup.UNCONFIRMED -> "local_cleanup_unconfirmed"
+            pending -> "logout_pending"
+            remote == SessionRevocation.UNCONFIRMED -> "remote_logout_unconfirmed"
+            else -> "signed_out"
+        }
+
+    fun view(configured: Boolean) = AccountView(configured = configured, state = state, exit = this)
+}
+
+// 本机清理与在线注销独立结算。取消也要保留已知的本机结果，不保留用于重发的凭据。
+internal suspend fun finishAccountExit(
+    clear: () -> Boolean,
+    revoke: (suspend () -> Unit)?,
+    priorRevocation: SessionRevocation = SessionRevocation.NOT_REQUESTED,
+    publish: (AccountExit) -> Unit,
+) {
+    var local = SessionCleanup.PENDING
+    var remote = if (revoke == null) priorRevocation else SessionRevocation.PENDING
+    publish(AccountExit(local, remote))
+    try {
+        local = try {
+            if (clear()) SessionCleanup.CLEARED else SessionCleanup.UNCONFIRMED
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            SessionCleanup.UNCONFIRMED
+        }
+        if (revoke != null) {
+            publish(AccountExit(local, remote))
+            remote = try {
+                revoke()
+                SessionRevocation.CONFIRMED
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                SessionRevocation.UNCONFIRMED
+            }
+        }
+    } finally {
+        if (local == SessionCleanup.PENDING) local = SessionCleanup.UNCONFIRMED
+        if (remote == SessionRevocation.PENDING) remote = SessionRevocation.UNCONFIRMED
+        publish(AccountExit(local, remote))
+    }
+}
+
 internal data class AccountView(
     val configured: Boolean,
     val nickname: String? = null,
@@ -51,6 +108,7 @@ internal data class AccountView(
     val expiresAt: String? = null,
     val plan: String? = null,
     val modules: Set<String> = emptySet(),
+    val exit: AccountExit? = null,
 )
 
 internal enum class RegistrationAvailability { OPEN, CLOSED, EMAIL_UNAVAILABLE, SERVER_UPGRADE_REQUIRED }
@@ -250,6 +308,9 @@ internal class KiyoriAccountRepository private constructor(private val context: 
 
     suspend fun login(login: String, password: String) = serialized {
         loadLocked()
+        if (mutableView.value.exit?.local == SessionCleanup.UNCONFIRMED) {
+            throw AccountRequestException("local_cleanup_unconfirmed")
+        }
         val tokens = post("auth/login", JSONObject().put("login", login).put("password", password))
         val profile = tokens.getJSONObject("profile")
         try {
@@ -328,21 +389,26 @@ internal class KiyoriAccountRepository private constructor(private val context: 
 
     suspend fun logout() = serialized {
         loadLocked()
-        val session = cache
-        clearLocalSession()
-        if (session != null) {
-            try { post("auth/logout", JSONObject(), session) } catch (_: IOException) { /* local logout remains authoritative */ }
-        }
+        val session = cache ?: return@serialized
+        clearLocalSession { post("auth/logout", JSONObject(), session) }
     }
 
-    private fun clearLocalSession() {
+    suspend fun retryLocalCleanup() = serialized {
+        val exit = mutableView.value.exit ?: return@serialized
+        if (cache != null || exit.local != SessionCleanup.UNCONFIRMED) return@serialized
+        clearLocalSession(priorRevocation = exit.remote)
+    }
+
+    private suspend fun clearLocalSession(
+        priorRevocation: SessionRevocation = SessionRevocation.NOT_REQUESTED,
+        revoke: (suspend () -> Unit)? = null,
+    ) {
         gate = null
         cache = null
         verified = null
-        try {
-            store.clear()
-        } finally {
-            render("signed_out")
+        finishAccountExit(store::clear, revoke, priorRevocation) { exit ->
+            // 立即撤下旧 UID、模块和票据投影，不等待存储或网络。
+            mutableView.value = exit.view(configured = origin != null)
         }
     }
 

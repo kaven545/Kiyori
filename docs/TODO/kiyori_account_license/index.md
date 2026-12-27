@@ -1,5 +1,14 @@
 # Kiyori 账号、卡密与模型授权
 
+## 2026-12-27 本机清理与服务器注销
+
+- W004 / G253 处理 F33-01，按[退出与本机清理](../../doc-src/contracts/kiyori_account.md#退出与本机清理)
+  分开确认存储和远端结果。覆盖主动退出、改密、取消及仅重试本机清理。
+- V33-01、V47-04 保持 `verification_pending`。本轮仅静态审阅，未运行测试、构建、文档检查
+  或设备验证。后续运行 `KiyoriAccountTransitionTest`、`KiyoriTicketVerifierTest` 和
+  `KiyoriEntitlementCatalogTest`，核实删除受阻、离线、终止进程后重读、重试与页面提示。
+  刷新跨过票据截止时间的 F33-09 另验。
+
 ## 2026-12-10 企业级账号中心、自助安全与双端体验升级
 
 - 服务端（`Kiyori-CN/Kiyori-Server` `main` 提交 `03f6382`、`8d7c5b9`）在零数据库迁移下新增邮箱换绑（校验当前密码 + 新邮箱验证码并注销旧找回码）、设备重命名、凭当前密码自助撤销非当前设备、活跃会话列表与单会话/全端下线、近期安全动态与分场景双版本 HTML+纯文本验证码邮件；根路径 `/` 上线同源「Kiyori 账号中心」Web 门户（`/login`、`/register`、`/recover`、`/account/*`），`/admin` 全面升级为企业级管理控制台（含语义状态徽章、按状态过滤的上下文操作模态、用户 360° 详情页、一次性卡密保险箱、近期审计流与浅/深色切换），严格保持零外部 CDN 与 `style-src 'self'; script-src 'self'` CSP。

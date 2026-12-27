@@ -6,6 +6,8 @@ import android.security.keystore.KeyProperties
 import android.util.AtomicFile
 import java.io.File
 import java.math.BigInteger
+import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.security.KeyFactory
 import java.security.KeyPairGenerator
 import java.security.KeyStore
@@ -60,6 +62,12 @@ internal class AccountDeviceKey(userId: String) {
     }
 }
 
+// AtomicFile 兼容旧版 .bak 与新版 .new。无法访问文件时，不能根据 exists() == false 断言已删除。
+internal fun accountFilesAbsent(base: File): Boolean =
+    listOf(base, File(base.path + ".bak"), File(base.path + ".new")).all {
+        Files.notExists(it.toPath(), LinkOption.NOFOLLOW_LINKS)
+    }
+
 internal class EncryptedKiyoriAccount(context: Context) {
     private val file = AtomicFile(File(context.noBackupFilesDir, "accounts/kiyori.v1"))
     private val alias = "kiyori.account.cache.v1"
@@ -97,9 +105,9 @@ internal class EncryptedKiyoriAccount(context: Context) {
         }
     }
 
-    fun clear() {
+    fun clear(): Boolean {
         file.delete()
-        check(!file.baseFile.exists() && !File(file.baseFile.path + ".bak").exists())
+        return accountFilesAbsent(file.baseFile)
     }
 
     private fun key(create: Boolean): SecretKey {

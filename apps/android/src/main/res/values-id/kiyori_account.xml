@@ -251,6 +251,9 @@
     <string name="kiyori_account_service_bangumi_desc">Favorit anime &amp; sinkronisasi progres</string>
     <string name="kiyori_account_status_count">%1$d akun</string>
     <string name="kiyori_account_status_logout_pending">Keluar tertunda</string>
+    <string name="kiyori_account_cleanup_unconfirmed">Penghapusan data masuk di perangkat ini belum dapat dipastikan. Sesi lama mungkin kembali setelah perangkat dimulai ulang. Coba hapus lagi.</string>
+    <string name="kiyori_account_logout_unconfirmed">Server belum mengonfirmasi bahwa Anda sudah keluar. Periksa sesi aktif di pusat akun.</string>
+    <string name="kiyori_account_retry_cleanup">Coba hapus data lokal lagi</string>
     <string name="kiyori_account_status_unpaired">Belum dipasangkan</string>
     <string name="kiyori_account_status_pending_login">Perlu masuk</string>
     <string name="kiyori_account_status_api_short">Hanya API</string>

@@ -251,6 +251,9 @@
     <string name="kiyori_account_service_bangumi_desc">Kegemaran anime &amp; penyegerakan kemajuan</string>
     <string name="kiyori_account_status_count">%1$d akaun</string>
     <string name="kiyori_account_status_logout_pending">Log keluar tertunda</string>
+    <string name="kiyori_account_cleanup_unconfirmed">Pemadaman data log masuk pada peranti ini tidak dapat disahkan. Sesi lama mungkin kembali selepas dimulakan semula. Cuba padam sekali lagi.</string>
+    <string name="kiyori_account_logout_unconfirmed">Pelayan belum mengesahkan log keluar. Semak sesi aktif di pusat akaun.</string>
+    <string name="kiyori_account_retry_cleanup">Cuba padam data setempat lagi</string>
     <string name="kiyori_account_status_unpaired">Belum diganding</string>
     <string name="kiyori_account_status_pending_login">Perlu log masuk</string>
     <string name="kiyori_account_status_api_short">API sahaja</string>

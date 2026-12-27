@@ -250,6 +250,9 @@
     <string name="kiyori_account_service_bangumi_desc">番剧收藏与追番进度同步</string>
     <string name="kiyori_account_status_count">%1$d 个账号</string>
     <string name="kiyori_account_status_logout_pending">退出待确认</string>
+    <string name="kiyori_account_cleanup_unconfirmed">无法确认本机登录数据已清除。重启后旧会话可能恢复，请重试本机清理。</string>
+    <string name="kiyori_account_logout_unconfirmed">服务器尚未确认注销。请在账号中心查看活跃会话。</string>
+    <string name="kiyori_account_retry_cleanup">重试本机清理</string>
     <string name="kiyori_account_status_unpaired">未配对</string>
     <string name="kiyori_account_status_pending_login">待登录</string>
     <string name="kiyori_account_status_api_short">仅 API</string>
