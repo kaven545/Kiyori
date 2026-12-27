@@ -11,6 +11,7 @@ import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.OperitPaths
 import com.kiyori.runtime.workflows.NodeExecutionState
 import com.kiyori.runtime.workflows.WorkflowExecutor
+import com.kiyori.runtime.workflows.WorkflowSchedule
 import com.kiyori.runtime.workflows.WorkflowScheduler
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -31,6 +32,34 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+
+internal enum class ScheduleSubmission { DISABLED, INVALID, REJECTED, REQUESTED }
+
+internal class SavedWorkflowScheduleRejected(val savedWorkflow: Workflow, message: String) :
+    IllegalStateException(message)
+
+// 写文件失败向上传递。只有已写入的停用或移除才撤旧，有效请求由唯一工作名直接替换。
+internal fun saveAndSchedule(
+    schedule: WorkflowSchedule,
+    save: () -> Unit,
+    cancel: () -> Unit,
+    request: (WorkflowSchedule.Request) -> Boolean
+): ScheduleSubmission {
+    if (schedule == WorkflowSchedule.Invalid) return ScheduleSubmission.INVALID
+    save()
+    return try {
+        if (schedule is WorkflowSchedule.Request) {
+            if (request(schedule)) ScheduleSubmission.REQUESTED else ScheduleSubmission.REJECTED
+        } else {
+            cancel()
+            ScheduleSubmission.DISABLED
+        }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        ScheduleSubmission.REJECTED
+    }
+}
 
 /**
  * 工作流仓库
@@ -163,8 +192,24 @@ class WorkflowRepository(private val context: Context) {
         }
     }
 
-    private fun hasScheduleTrigger(workflow: Workflow): Boolean {
-        return workflow.nodes.filterIsInstance<TriggerNode>().any { it.triggerType == "schedule" }
+    private fun saveWorkflow(workflow: Workflow, creating: Boolean = false): Result<Workflow> {
+        val submission = saveAndSchedule(
+            schedule = WorkflowScheduler.prepareSchedule(workflow),
+            save = { getWorkflowFile(workflow.id).writeText(json.encodeToString(workflow)) },
+            cancel = { if (!creating) scheduler.cancelWorkflow(workflow.id) },
+            request = { scheduler.requestSchedule(it) }
+        )
+        if (submission == ScheduleSubmission.INVALID) {
+            return Result.failure(IllegalArgumentException(context.getString(R.string.workflow_error_cannot_schedule)))
+        }
+        notifyWorkflowsChanged()
+        if (submission == ScheduleSubmission.REJECTED) {
+            AppLogger.w(TAG, "Workflow saved, schedule change rejected")
+            val message = context.getString(R.string.config_saved) + " · " +
+                context.getString(R.string.workflow_error_schedule_failed)
+            return Result.failure(SavedWorkflowScheduleRejected(workflow, message))
+        }
+        return Result.success(workflow)
     }
     
     /**
@@ -236,20 +281,9 @@ class WorkflowRepository(private val context: Context) {
     suspend fun createWorkflow(workflow: Workflow): Result<Workflow> = withContext(Dispatchers.IO) {
         try {
             require(workflow.id.isNotBlank()) { "Workflow id cannot be empty" }
-            val file = getWorkflowFile(workflow.id)
-            val content = json.encodeToString(workflow)
-            file.writeText(content)
-            
-            AppLogger.d(TAG, "Workflow created: ${workflow.id}")
-            
-            // Schedule if enabled and has schedule trigger
-            if (workflow.enabled && hasScheduleTrigger(workflow)) {
-                scheduleWorkflow(workflow.id)
-            }
-
-            notifyWorkflowsChanged()
-            
-            Result.success(workflow)
+            saveWorkflow(workflow, creating = true)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
             AppLogger.e(TAG, "Failed to create workflow", e)
             Result.failure(e)
@@ -262,23 +296,9 @@ class WorkflowRepository(private val context: Context) {
     suspend fun updateWorkflow(workflow: Workflow): Result<Workflow> = withContext(Dispatchers.IO) {
         try {
             require(workflow.id.isNotBlank()) { "Workflow id cannot be empty" }
-            val updatedWorkflow = workflow.copy(updatedAt = System.currentTimeMillis())
-            val file = getWorkflowFile(updatedWorkflow.id)
-            val content = json.encodeToString(updatedWorkflow)
-            file.writeText(content)
-            
-            AppLogger.d(TAG, "Workflow updated: ${updatedWorkflow.id}")
-            
-            // Keep WorkManager in sync with the latest workflow state.
-            if (updatedWorkflow.enabled && hasScheduleTrigger(updatedWorkflow)) {
-                rescheduleWorkflow(updatedWorkflow.id)
-            } else {
-                unscheduleWorkflow(updatedWorkflow.id)
-            }
-
-            notifyWorkflowsChanged()
-            
-            Result.success(updatedWorkflow)
+            saveWorkflow(workflow.copy(updatedAt = System.currentTimeMillis()))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
             AppLogger.e(TAG, "Failed to update workflow", e)
             Result.failure(e)
@@ -294,21 +314,9 @@ class WorkflowRepository(private val context: Context) {
             }
 
             val workflow = readWorkflowFile(file, id)
-            val updatedWorkflow = workflow.copy(enabled = enabled)
-            val content = json.encodeToString(updatedWorkflow)
-            file.writeText(content)
-
-            AppLogger.d(TAG, "Workflow enabled state updated: ${updatedWorkflow.id} -> $enabled")
-
-            if (updatedWorkflow.enabled && hasScheduleTrigger(updatedWorkflow)) {
-                rescheduleWorkflow(updatedWorkflow.id)
-            } else {
-                unscheduleWorkflow(updatedWorkflow.id)
-            }
-
-            notifyWorkflowsChanged()
-
-            Result.success(updatedWorkflow)
+            saveWorkflow(workflow.copy(enabled = enabled))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
             AppLogger.e(TAG, "Failed to update workflow enabled state", e)
             Result.failure(e)
@@ -543,15 +551,6 @@ class WorkflowRepository(private val context: Context) {
                 return false
             }
             
-            if (!workflow.enabled) {
-                AppLogger.d(TAG, "Workflow is disabled, not scheduling: $id")
-                return false
-            }
-
-            if (!hasScheduleTrigger(workflow)) {
-                return false
-            }
-            
             scheduler.scheduleWorkflow(workflow)
         } catch (e: Exception) {
             AppLogger.e(TAG, "Failed to schedule workflow: $id", e)
@@ -572,10 +571,9 @@ class WorkflowRepository(private val context: Context) {
     }
     
     /**
-     * Reschedule a workflow (cancel + schedule)
+     * A valid request replaces its own unique work without cancelling first.
      */
     fun rescheduleWorkflow(id: String): Boolean {
-        unscheduleWorkflow(id)
         return scheduleWorkflow(id)
     }
     

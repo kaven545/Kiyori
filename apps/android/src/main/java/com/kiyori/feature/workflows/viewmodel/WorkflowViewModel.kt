@@ -21,6 +21,7 @@ import com.ai.assistance.operit.data.model.TriggerNode
 import com.ai.assistance.operit.data.model.Workflow
 import com.ai.assistance.operit.data.model.WorkflowExecutionRecord
 import com.ai.assistance.operit.data.model.WorkflowNodeConnection
+import com.kiyori.data.repository.SavedWorkflowScheduleRejected
 import com.kiyori.data.repository.WorkflowRepository
 import com.kiyori.runtime.extensions.toolpkg.PackageManager
 import com.kiyori.runtime.tools.AIToolHandler
@@ -38,6 +39,35 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/** 已保存的回执优先显示到用户确认。异步详情刷新只能修改自己的错误。 */
+internal class WorkflowSaveFeedback {
+    private var scheduleWarning by mutableStateOf<String?>(null)
+    var operationError by mutableStateOf<String?>(null)
+    val visibleError: String? get() = scheduleWarning ?: operationError
+
+    fun dismiss() {
+        if (scheduleWarning != null) scheduleWarning = null else operationError = null
+    }
+
+    fun consume(
+        result: Result<Workflow>,
+        onSuccess: (Workflow) -> Unit,
+        onFailure: (Throwable) -> Unit,
+        onSavedWithWarning: (Workflow) -> Unit = onSuccess
+    ) {
+        when (val failure = result.exceptionOrNull()) {
+            null -> onSuccess(result.getOrThrow())
+            is CancellationException -> throw failure
+            is SavedWorkflowScheduleRejected -> {
+                scheduleWarning = failure.message
+                // 写入已经完成，关闭编辑框并保留已保存值，禁止按写失败回滚或重复添加节点。
+                onSavedWithWarning(failure.savedWorkflow)
+            }
+            else -> onFailure(failure)
+        }
+    }
+}
 
 /**
  * 工作流ViewModel
@@ -66,8 +96,10 @@ class WorkflowViewModel(application: Application) : AndroidViewModel(application
     val isLoading: Boolean
         get() = operationLoading || listReadState.isLoading || detailReadState.isLoading
     
-    var error by mutableStateOf<String?>(null)
-        private set
+    private val saveFeedback = WorkflowSaveFeedback()
+    var error: String?
+        get() = saveFeedback.visibleError
+        private set(value) { saveFeedback.operationError = value }
     
     var currentWorkflow by mutableStateOf<Workflow?>(null)
         private set
@@ -140,7 +172,7 @@ class WorkflowViewModel(application: Application) : AndroidViewModel(application
                 description = ""
             )
 
-            repository.createWorkflow(workflow).fold(
+            saveFeedback.consume(repository.createWorkflow(workflow),
                 onSuccess = {
                     loadWorkflows()
                     onSuccess(it)
@@ -164,7 +196,7 @@ class WorkflowViewModel(application: Application) : AndroidViewModel(application
                 description = ""
             )
 
-            repository.createWorkflow(workflow).fold(
+            saveFeedback.consume(repository.createWorkflow(workflow),
                 onSuccess = {
                     loadWorkflows()
                     onSuccess(it)
@@ -188,7 +220,7 @@ class WorkflowViewModel(application: Application) : AndroidViewModel(application
                 description = ""
             )
 
-            repository.createWorkflow(workflow).fold(
+            saveFeedback.consume(repository.createWorkflow(workflow),
                 onSuccess = {
                     loadWorkflows()
                     onSuccess(it)
@@ -230,7 +262,7 @@ class WorkflowViewModel(application: Application) : AndroidViewModel(application
                         updatedAt = System.currentTimeMillis()
                     )
 
-                    repository.updateWorkflow(updatedWorkflow).fold(
+                    saveFeedback.consume(repository.updateWorkflow(updatedWorkflow),
                         onSuccess = {
                             currentWorkflow = it
                             loadWorkflows()
@@ -258,7 +290,7 @@ class WorkflowViewModel(application: Application) : AndroidViewModel(application
                 description = ""
             )
 
-            repository.createWorkflow(workflow).fold(
+            saveFeedback.consume(repository.createWorkflow(workflow),
                 onSuccess = {
                     loadWorkflows()
                     onSuccess(it)
@@ -282,7 +314,7 @@ class WorkflowViewModel(application: Application) : AndroidViewModel(application
                 description = ""
             )
 
-            repository.createWorkflow(workflow).fold(
+            saveFeedback.consume(repository.createWorkflow(workflow),
                 onSuccess = {
                     loadWorkflows()
                     onSuccess(it)
@@ -307,7 +339,7 @@ class WorkflowViewModel(application: Application) : AndroidViewModel(application
                 description = ""
             )
 
-            repository.createWorkflow(workflow).fold(
+            saveFeedback.consume(repository.createWorkflow(workflow),
                 onSuccess = {
                     loadWorkflows()
                     onSuccess(it)
@@ -332,7 +364,7 @@ class WorkflowViewModel(application: Application) : AndroidViewModel(application
                 description = ""
             )
 
-            repository.createWorkflow(workflow).fold(
+            saveFeedback.consume(repository.createWorkflow(workflow),
                 onSuccess = {
                     loadWorkflows()
                     onSuccess(it)
@@ -356,7 +388,7 @@ class WorkflowViewModel(application: Application) : AndroidViewModel(application
                 description = ""
             )
 
-            repository.createWorkflow(workflow).fold(
+            saveFeedback.consume(repository.createWorkflow(workflow),
                 onSuccess = {
                     loadWorkflows()
                     onSuccess(it)
@@ -377,13 +409,16 @@ class WorkflowViewModel(application: Application) : AndroidViewModel(application
             operationLoading = true
             error = null
 
-            withContext(Dispatchers.IO) {
+            val imported = withContext(Dispatchers.IO) {
                 packageManager.importToolPkgWorkflowTemplate(containerPackageName, templateId)
-            }.fold(
+            }
+            saveFeedback.consume(imported,
                 onSuccess = {
                     loadWorkflows(showLoading = false)
                     onSuccess(it)
                 },
+                // 留在列表展示调度失败，避免导航到另一个 ViewModel 时丢失提示。
+                onSavedWithWarning = { loadWorkflows(showLoading = false) },
                 onFailure = {
                     error = it.message ?: app.getString(R.string.workflow_create_failed)
                 }
@@ -1080,7 +1115,7 @@ class WorkflowViewModel(application: Application) : AndroidViewModel(application
                 description = description
             )
             
-            repository.createWorkflow(workflow).fold(
+            saveFeedback.consume(repository.createWorkflow(workflow),
                 onSuccess = { 
                     loadWorkflows()
                     onSuccess(it)
@@ -1118,7 +1153,7 @@ class WorkflowViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             error = null
 
-            repository.setWorkflowEnabled(workflowId, enabled).fold(
+            saveFeedback.consume(repository.setWorkflowEnabled(workflowId, enabled),
                 onSuccess = { savedWorkflow ->
                     replaceWorkflowInState(savedWorkflow)
                     onSuccess()
@@ -1139,7 +1174,7 @@ class WorkflowViewModel(application: Application) : AndroidViewModel(application
             operationLoading = true
             error = null
             
-            repository.updateWorkflow(workflow).fold(
+            saveFeedback.consume(repository.updateWorkflow(workflow),
                 onSuccess = { 
                     currentWorkflow = it
                     loadWorkflows()
@@ -1289,7 +1324,7 @@ class WorkflowViewModel(application: Application) : AndroidViewModel(application
                         nodes = workflow.nodes + node,
                         updatedAt = System.currentTimeMillis()
                     )
-                    repository.updateWorkflow(updatedWorkflow).fold(
+                    saveFeedback.consume(repository.updateWorkflow(updatedWorkflow),
                         onSuccess = {
                             currentWorkflow = it
                             loadWorkflows()
@@ -1323,7 +1358,7 @@ class WorkflowViewModel(application: Application) : AndroidViewModel(application
                         },
                         updatedAt = System.currentTimeMillis()
                     )
-                    repository.updateWorkflow(updatedWorkflow).fold(
+                    saveFeedback.consume(repository.updateWorkflow(updatedWorkflow),
                         onSuccess = {
                             currentWorkflow = it
                             loadWorkflows()
@@ -1354,7 +1389,7 @@ class WorkflowViewModel(application: Application) : AndroidViewModel(application
                         nodes = workflow.nodes.map { if (it.id == nodeId) updatedNode else it },
                         updatedAt = System.currentTimeMillis()
                     )
-                    repository.updateWorkflow(updatedWorkflow).fold(
+                    saveFeedback.consume(repository.updateWorkflow(updatedWorkflow),
                         onSuccess = {
                             currentWorkflow = it
                             loadWorkflows()
@@ -1415,7 +1450,7 @@ class WorkflowViewModel(application: Application) : AndroidViewModel(application
                         updatedAt = System.currentTimeMillis()
                     )
                     
-                    repository.updateWorkflow(updatedWorkflow).fold(
+                    saveFeedback.consume(repository.updateWorkflow(updatedWorkflow),
                         onSuccess = {
                             currentWorkflow = it
                             loadWorkflows()
@@ -1450,7 +1485,7 @@ class WorkflowViewModel(application: Application) : AndroidViewModel(application
                         connections = workflow.connections.filter { it.id != connectionId },
                         updatedAt = System.currentTimeMillis()
                     )
-                    repository.updateWorkflow(updatedWorkflow).fold(
+                    saveFeedback.consume(repository.updateWorkflow(updatedWorkflow),
                         onSuccess = {
                             currentWorkflow = it
                             loadWorkflows()
@@ -1493,7 +1528,7 @@ class WorkflowViewModel(application: Application) : AndroidViewModel(application
                         nodes = updatedNodes,
                         updatedAt = System.currentTimeMillis()
                     )
-                    repository.updateWorkflow(updatedWorkflow).fold(
+                    saveFeedback.consume(repository.updateWorkflow(updatedWorkflow),
                         onSuccess = {
                             currentWorkflow = it
                             onSuccess()
@@ -1516,7 +1551,7 @@ class WorkflowViewModel(application: Application) : AndroidViewModel(application
      * 清除错误
      */
     fun clearError() {
-        error = null
+        saveFeedback.dismiss()
     }
     
     /**

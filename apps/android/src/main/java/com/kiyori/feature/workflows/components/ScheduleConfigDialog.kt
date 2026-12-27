@@ -2,7 +2,6 @@ package com.kiyori.feature.workflows.components
 
 import com.kiyori.ui.components.KiyoriExposedDropdownMenu
 
-import android.annotation.SuppressLint
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import androidx.compose.foundation.clickable
@@ -22,17 +21,19 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.runtime.workflows.WorkflowScheduler
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriOutlinedTextField
-import java.text.SimpleDateFormat
-import java.util.*
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
 
 /**
  * Schedule Configuration Dialog
  * 
  * Provides a user-friendly interface for configuring workflow schedules
  */
-@SuppressLint("RememberReturnType")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ScheduleConfigDialog(
@@ -53,28 +54,24 @@ fun ScheduleConfigDialog(
     var intervalUnit by remember { mutableStateOf("minutes") }
     var intervalUnitExpanded by remember { mutableStateOf(false) }
     
-    // Specific time configuration - 使用 Calendar 来管理日期和时间
-    val calendar = remember { Calendar.getInstance() }
-    
-    // 尝试从初始配置解析日期时间
-    remember(initialConfig, currentLocale) {
-        initialConfig["specific_time"]?.let { dateTimeStr ->
-            try {
-                val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", currentLocale)
-                sdf.parse(dateTimeStr)?.let { date ->
-                    calendar.time = date
-                }
-            } catch (e: Exception) {
-                // 解析失败，使用默认时间
+    // 选择器可以从今天打开，但未解析成功的字段必须留空，不能把当前时间写回旧配置。
+    val zone = remember(initialConfig) { ZoneId.systemDefault() }
+    val original = initialConfig["specific_time"]
+    val initialTime = remember(original, zone) {
+        original?.let { WorkflowScheduler.parseSpecificTime(it, zone)?.toLocalDateTime() }
+    }
+    var selectedDate by remember(initialConfig) { mutableStateOf(initialTime?.toLocalDate()) }
+    var selectedTime by remember(initialConfig) { mutableStateOf(initialTime?.toLocalTime()) }
+    val specificTime = remember(selectedDate, selectedTime, original, zone) {
+        selectedDate?.let { date ->
+            selectedTime?.let { time ->
+                WorkflowScheduler.formatSpecificTime(LocalDateTime.of(date, time), zone, original)
             }
         }
     }
-    
-    var selectedYear by remember { mutableIntStateOf(calendar.get(Calendar.YEAR)) }
-    var selectedMonth by remember { mutableIntStateOf(calendar.get(Calendar.MONTH)) }
-    var selectedDay by remember { mutableIntStateOf(calendar.get(Calendar.DAY_OF_MONTH)) }
-    var selectedHour by remember { mutableIntStateOf(calendar.get(Calendar.HOUR_OF_DAY)) }
-    var selectedMinute by remember { mutableIntStateOf(calendar.get(Calendar.MINUTE)) }
+    val target = remember(specificTime, zone) {
+        specificTime?.let { WorkflowScheduler.parseSpecificTime(it, zone)?.toInstant() }
+    }
     
     // Cron configuration
     var cronExpression by remember { mutableStateOf(initialConfig["cron_expression"] ?: "0 0 * * *") }
@@ -82,7 +79,19 @@ fun ScheduleConfigDialog(
     
     // Common settings
     var repeat by remember { mutableStateOf(initialConfig["repeat"]?.toBoolean() ?: true) }
-    var enabled by remember { mutableStateOf(initialConfig["enabled"]?.toBoolean() ?: true) }
+    val initialEnabled = initialConfig["enabled"]
+    var enabled by remember(initialConfig) { mutableStateOf(initialEnabled?.toBoolean() ?: true) }
+    var invalidEnabled by remember(initialConfig) {
+        mutableStateOf(initialEnabled != null && !initialEnabled.equals("true", true) && !initialEnabled.equals("false", true))
+    }
+    var confirmRejected by remember(selectedDate, selectedTime, enabled) { mutableStateOf(false) }
+    val keepDisabled = !enabled && original != null && selectedDate == null && selectedTime == null
+    fun validTime(): Boolean {
+        if (invalidEnabled) return false
+        if (keepDisabled) return true
+        if (target == null || zone != ZoneId.systemDefault()) return false
+        return !enabled || target.toEpochMilli() > System.currentTimeMillis()
+    }
     
     val scheduleTypes = mapOf(
         "interval" to stringResource(R.string.workflow_schedule_type_interval),
@@ -226,21 +235,22 @@ fun ScheduleConfigDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
+                                    val date = selectedDate ?: LocalDate.now(zone)
                                     DatePickerDialog(
                                         context,
                                         { _, year, month, dayOfMonth ->
-                                            selectedYear = year
-                                            selectedMonth = month
-                                            selectedDay = dayOfMonth
+                                            selectedDate = LocalDate.of(year, month + 1, dayOfMonth)
                                         },
-                                        selectedYear,
-                                        selectedMonth,
-                                        selectedDay
+                                        date.year,
+                                        date.monthValue - 1,
+                                        date.dayOfMonth
                                     ).show()
                                 }
                         ) {
                             KiyoriOutlinedTextField(
-                                value = String.format(currentLocale, "%04d-%02d-%02d", selectedYear, selectedMonth + 1, selectedDay),
+                                value = selectedDate?.let {
+                                    String.format(currentLocale, "%04d-%02d-%02d", it.year, it.monthValue, it.dayOfMonth)
+                                }.orEmpty(),
                                 onValueChange = {},
                                 readOnly = true,
                                 label = { Text(stringResource(R.string.workflow_date_label)) },
@@ -269,20 +279,22 @@ fun ScheduleConfigDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
+                                    val time = selectedTime ?: LocalTime.now(zone)
                                     TimePickerDialog(
                                         context,
                                         { _, hourOfDay, minute ->
-                                            selectedHour = hourOfDay
-                                            selectedMinute = minute
+                                            selectedTime = LocalTime.of(hourOfDay, minute, selectedTime?.second ?: 0)
                                         },
-                                        selectedHour,
-                                        selectedMinute,
+                                        time.hour,
+                                        time.minute,
                                         true // 24小时制
                                     ).show()
                                 }
                         ) {
                             KiyoriOutlinedTextField(
-                                value = String.format(currentLocale, "%02d:%02d", selectedHour, selectedMinute),
+                                value = selectedTime?.let {
+                                    String.format(currentLocale, "%02d:%02d:%02d", it.hour, it.minute, it.second)
+                                }.orEmpty(),
                                 onValueChange = {},
                                 readOnly = true,
                                 label = { Text(stringResource(R.string.workflow_time_label)) },
@@ -306,21 +318,20 @@ fun ScheduleConfigDialog(
                         
                         Spacer(modifier = Modifier.height(8.dp))
                         
-                        // 显示完整的日期时间
-                        val fullDateTime = String.format(
-                            currentLocale,
-                            "%04d-%02d-%02d %02d:%02d:00",
-                            selectedYear,
-                            selectedMonth + 1,
-                            selectedDay,
-                            selectedHour,
-                            selectedMinute
-                        )
-                        Text(
-                            text = stringResource(R.string.workflow_schedule_execute_time_format, fullDateTime),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
+                        val displayTime = specificTime ?: original
+                        if (displayTime != null) {
+                            Text(
+                                text = stringResource(R.string.workflow_schedule_execute_time_format, "$displayTime (${zone.id})"),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        if (confirmRejected || (displayTime != null && (target == null || !validTime()))) {
+                            Text(
+                                text = stringResource(R.string.workflow_error_cannot_schedule),
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
                     }
                     
                     "cron" -> {
@@ -418,7 +429,10 @@ fun ScheduleConfigDialog(
                     Text(stringResource(R.string.workflow_schedule_enabled_label))
                     com.kiyori.ui.components.KiyoriSwitch(
                         checked = enabled,
-                        onCheckedChange = { enabled = it }
+                        onCheckedChange = {
+                            enabled = it
+                            invalidEnabled = false
+                        }
                     )
                 }
             }
@@ -442,17 +456,12 @@ fun ScheduleConfigDialog(
                             config["interval_ms"] = (value * multiplier * 60 * 1000).toString()
                         }
                         "specific_time" -> {
-                            // 构造日期时间字符串
-                            val dateTimeStr = String.format(
-                                currentLocale,
-                                "%04d-%02d-%02d %02d:%02d:00",
-                                selectedYear,
-                                selectedMonth + 1,
-                                selectedDay,
-                                selectedHour,
-                                selectedMinute
-                            )
-                            config["specific_time"] = dateTimeStr
+                            val raw = if (keepDisabled) original else specificTime
+                            if (raw == null || !validTime()) {
+                                confirmRejected = true
+                                return@TextButton
+                            }
+                            config["specific_time"] = raw
                         }
                         "cron" -> {
                             if (cronExpression.isNotBlank()) {
