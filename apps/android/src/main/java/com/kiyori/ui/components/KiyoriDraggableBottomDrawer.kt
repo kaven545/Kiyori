@@ -15,18 +15,24 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.onConsumedWindowInsetsChanged
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -50,6 +56,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -89,6 +96,7 @@ private fun kiyoriBottomDrawerAnimationSpec(reducedMotion: Boolean): FiniteAnima
         )
     }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun KiyoriDraggableBottomDrawer(
     isVisible: Boolean,
@@ -123,12 +131,18 @@ internal fun KiyoriDraggableBottomDrawer(
     var thresholdHapticFired by remember { mutableStateOf(false) }
     val presentedFraction = if (isDragging) draggedFraction else offsetFraction.value
 
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val statusBarInset = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
-        val drawerHeight = (maxHeight - statusBarInset).coerceAtLeast(1.dp)
+    // 同窗抽屉可能已由宿主避开键盘或系统栏，独立 Dialog 则从自己的窗口开始计算。
+    var consumed by remember { mutableStateOf(WindowInsets(0, 0, 0, 0)) }
+    val sheetMaxWidth = maxWidth ?: 600.dp
+    BoxWithConstraints(modifier = modifier.fillMaxSize().onConsumedWindowInsetsChanged { consumed = it }) {
+        val topInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top)
+        val bottomInsets = kiyoriBottomActionInsets()
+        val sideInsets = bottomInsets.only(WindowInsetsSides.Horizontal)
+        val remainingTop = with(density) { topInsets.exclude(consumed).getTop(this).toDp() }
+        val drawerHeight = (maxHeight - remainingTop).coerceAtLeast(1.dp)
         val drawerHeightPx = with(density) { drawerHeight.toPx() }.coerceAtLeast(1f)
         // 键盘显示时提高部分展开锚点，给 Header / Footer 留出真实视口；不能仅在屏幕外 padding。
-        val imeHeightPx = WindowInsets.ime.getBottom(density)
+        val imeHeightPx = WindowInsets.ime.exclude(consumed).getBottom(density)
         val minimumVisibleFraction = if (imeHeightPx > 0) {
             (imeHeightPx + with(density) { 240.dp.toPx() }) / drawerHeightPx
         } else 0f
@@ -259,7 +273,10 @@ internal fun KiyoriDraggableBottomDrawer(
 
         val mistColors = kiyoriMistBackdropColors()
         val resolvedAppearance = LocalKiyoriResolvedAppearance.current
-        val sheetMaxWidth = maxWidth ?: if (this.maxWidth >= 600.dp) 600.dp else Dp.Unspecified
+        val direction = LocalLayoutDirection.current
+        val sides = sideInsets.exclude(consumed)
+        val safeWidthPx = constraints.maxWidth - sides.getLeft(density, direction) - sides.getRight(density, direction)
+        val constrained = sheetMaxWidth != Dp.Unspecified && safeWidthPx > with(density) { sheetMaxWidth.roundToPx() }
         // 对齐 dsh-Go SlidingGlass(tier = sheet) 降级与边缘高光纪律：
         // 无系统实时模糊时使用实润 sheetFallbackFill 叠晨雾竖向渐变，防底层正文透字，
         // 同时绘制顶部 28dp 连续圆角发丝描边与柔和顶缘高光（rim）。宽屏自动居中限宽 600dp。
@@ -267,9 +284,11 @@ internal fun KiyoriDraggableBottomDrawer(
             modifier =
                 Modifier
                     .align(Alignment.BottomCenter)
+                    .consumeWindowInsets(topInsets)
                     .then(
-                        if (sheetMaxWidth != Dp.Unspecified) {
-                            Modifier.widthIn(max = sheetMaxWidth).fillMaxWidth()
+                        if (constrained) {
+                            // 先让出两侧再限宽，使面板在非对称安全区内居中。
+                            Modifier.windowInsetsPadding(sideInsets).widthIn(max = sheetMaxWidth).fillMaxWidth()
                         } else {
                             Modifier.fillMaxWidth()
                         },
@@ -321,7 +340,9 @@ internal fun KiyoriDraggableBottomDrawer(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .kiyoriMistBackdrop(mistColors, glow = false, appearance = resolvedAppearance),
+                    .kiyoriMistBackdrop(mistColors, glow = false, appearance = resolvedAppearance)
+                    // 窄窗背景铺到边缘，拉柄与正文在内侧避让。限宽面板此处已消费。
+                    .windowInsetsPadding(sideInsets),
             ) {
                 if (dismissal != KiyoriSheetDismissal.BUTTON) {
                     val handleDescription =
@@ -380,7 +401,7 @@ internal fun KiyoriDraggableBottomDrawer(
                                 // 抽屉 Surface 保持完整高度以稳定偏移动画；内容视口必须跟随实际可见高度，
                                 // 否则部分展开时列表会测量到屏幕外，末尾项目与固定操作区无法触达。
                                 .height(contentViewportHeight)
-                                .navigationBarsPadding()
+                                .windowInsetsPadding(bottomInsets.only(WindowInsetsSides.Bottom))
                                 .imePadding(),
                         content = content,
                     )

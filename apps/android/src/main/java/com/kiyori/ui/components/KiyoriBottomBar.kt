@@ -70,11 +70,17 @@ import com.kiyori.design.theme.resolveKiyoriIsDarkSurface
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
+/** 同侧导航与挖孔取并集。键盘由页面或抽屉单独处理，显式传入的边距仍由调用方决定。 */
+@Composable
+internal fun kiyoriBottomActionInsets(): WindowInsets =
+    WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+        .union(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+
 /** 固定内容行与安全区分开测量；外层已消费安全区的页面传入零 inset。 */
 @Composable
 internal fun KiyoriBottomBarRow(
     modifier: Modifier = Modifier,
-    windowInsets: WindowInsets = WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
+    windowInsets: WindowInsets = kiyoriBottomActionInsets(),
     horizontalPadding: Dp = KiyoriBottomBarGeometry.horizontalPadding.dp,
     horizontalArrangement: Arrangement.Horizontal = Arrangement.Start,
     content: @Composable RowScope.() -> Unit,
@@ -308,7 +314,7 @@ internal fun RowScope.KiyoriActionBarAction(
 @Composable
 internal fun KiyoriFloatingCapsuleBottomBar(
     modifier: Modifier = Modifier,
-    windowInsets: WindowInsets = WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
+    windowInsets: WindowInsets = kiyoriBottomActionInsets(),
     horizontalMargin: Dp = KiyoriBottomBarGeometry.floatingHorizontalMargin.dp,
     bottomMargin: Dp = KiyoriBottomBarGeometry.floatingBottomMargin.dp,
     topPadding: Dp = 0.dp,
@@ -351,7 +357,7 @@ internal fun KiyoriSplitFloatingBottomBar(
     leadingSelected: Boolean = false,
     leadingEnabled: Boolean = true,
     leadingTint: Color = if (leadingSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-    windowInsets: WindowInsets = WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
+    windowInsets: WindowInsets = kiyoriBottomActionInsets(),
     horizontalMargin: Dp = KiyoriBottomBarGeometry.floatingHorizontalMargin.dp,
     bottomMargin: Dp = KiyoriBottomBarGeometry.floatingBottomMargin.dp,
     topPadding: Dp = 0.dp,
@@ -540,11 +546,11 @@ internal fun KiyoriFloatingGlassChrome(
  */
 internal val LocalKiyoriFloatingBottomBarClearance = compositionLocalOf { 0.dp }
 
-/** 计算纯悬浮圆角胶囊底栏（含当前系统导航栏）在窗口底部所需的叠加留白。 */
+/** 列表与悬浮栏是兄弟层，按同一窗口的底部安全区预留叠加高度。 */
 @Composable
 internal fun rememberKiyoriFloatingBottomBarClearance(): Dp {
-    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    return KiyoriBottomBarGeometry.floatingClearance.dp + navBottom
+    val safeBottom = kiyoriBottomActionInsets().asPaddingValues().calculateBottomPadding()
+    return KiyoriBottomBarGeometry.floatingClearance.dp + safeBottom
 }
 
 /**
@@ -554,7 +560,7 @@ internal fun rememberKiyoriFloatingBottomBarClearance(): Dp {
 @Composable
 internal fun KiyoriSafeFloatingBottomBar(
     modifier: Modifier = Modifier,
-    windowInsets: WindowInsets = WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
+    windowInsets: WindowInsets = kiyoriBottomActionInsets(),
     showTopHairline: Boolean = true,
     topPadding: Dp = KiyoriBottomBarGeometry.floatingSafeTopPadding.dp,
     bottomMargin: Dp = 8.dp,

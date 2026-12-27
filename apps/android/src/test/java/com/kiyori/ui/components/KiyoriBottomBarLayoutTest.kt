@@ -19,11 +19,16 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.ai.assistance.operit.ui.features.documents.*
 import com.kiyori.design.theme.KiyoriBottomBarGeometry
 import com.kiyori.feature.bilibili.BiliHubBottomBar
@@ -49,6 +54,19 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.annotation.LooperMode
+
+// 在 Compose 根视图注入同窗遮挡，覆盖默认参数及嵌套消费，避免测试只验证传入的固定 padding。
+internal fun KiyoriRenderedLayout.setBottomActionInsets(navigation: Insets, cutout: Insets, ime: Int = 0) {
+    val insets = WindowInsetsCompat.Builder()
+        .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, 24, 0, 0))
+        .setInsets(WindowInsetsCompat.Type.navigationBars(), navigation)
+        .setInsets(WindowInsetsCompat.Type.displayCutout(), cutout)
+        .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, ime))
+        .setVisible(WindowInsetsCompat.Type.ime(), ime > 0)
+        .build()
+    ViewCompat.dispatchApplyWindowInsets(view.getChildAt(0), insets)
+    settle()
+}
 
 /** 实测生产Compose布局及触摸，不以源码中出现height(50.dp)替代验收。 */
 @RunWith(RobolectricTestRunner::class)
@@ -145,6 +163,80 @@ class KiyoriBottomBarLayoutTest {
         }.use {
             assertEquals(74f, bounds.getValue("direct").height, .1f)
             assertEquals(50f, bounds.getValue("consumed").height, .1f)
+        }
+    }
+
+    @Test @Config(sdk = [35])
+    fun sideCutoutsProtectBothEndsAndDoNotOverrideExplicitInsets() {
+        for (direction in LayoutDirection.entries) {
+            val areas = mutableMapOf<String, Rect>()
+            val clicked = mutableListOf<String>()
+            fun track(key: String) = Modifier.onGloballyPositioned { areas[key] = it.boundsInRoot() }
+            renderKiyoriLayout(width = 420, font = 2f) {
+                CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                    val slots: @Composable RowScope.() -> Unit = {
+                        for (name in listOf("first", "last")) {
+                            KiyoriFloatingCapsuleBottomBarItem(name, { clicked += name }, modifier = track(name)) {
+                                Icon(Icons.Outlined.Home, null, it)
+                            }
+                        }
+                    }
+                    Column {
+                        KiyoriFloatingCapsuleBottomBar(modifier = track("capsule"), horizontalMargin = 0.dp, content = slots)
+                        Box(Modifier.windowInsetsPadding(WindowInsets(left = 16, right = 4, bottom = 12))) {
+                            KiyoriSafeFloatingBottomBar(modifier = track("safe"), horizontalMargin = 0.dp) {
+                                Spacer(Modifier.weight(1f).height(48.dp).then(track("safeSlot")))
+                            }
+                        }
+                        KiyoriSplitFloatingBottomBar(
+                            Icons.Outlined.Home, "leading", { clicked += "leading" },
+                            modifier = track("split"), horizontalMargin = 0.dp,
+                        ) {
+                            Spacer(Modifier.weight(1f).height(48.dp).then(track("splitSlot")))
+                        }
+                        KiyoriBottomBarRow(modifier = track("row"), horizontalPadding = 0.dp) {
+                            Spacer(Modifier.weight(1f).height(48.dp).then(track("rowSlot")))
+                        }
+                        KiyoriFloatingCapsuleBottomBar(
+                            modifier = track("zero"), windowInsets = WindowInsets(0, 0, 0, 0), horizontalMargin = 0.dp,
+                        ) {
+                            Spacer(Modifier.weight(1f).height(48.dp).then(track("zeroSlot")))
+                        }
+                        Spacer(Modifier.height(rememberKiyoriFloatingBottomBarClearance()).width(1.dp).then(track("clearance")))
+                    }
+                }
+            }.use { ui ->
+                for (nav in listOf(0, 24, 48)) {
+                    val rtl = direction == LayoutDirection.Rtl
+                    val left = if (rtl) 20 else 52
+                    val right = if (rtl) 52 else 20
+                    val bottom = maxOf(16, nav)
+                    ui.setBottomActionInsets(Insets.of(20, 0, 20, nav), Insets.of(left, 36, right, 16))
+                    val first = areas.getValue("first")
+                    val last = areas.getValue("last")
+                    assertEquals(left + 5f, minOf(first.left, last.left), .5f)
+                    assertEquals(420f - right - 5, maxOf(first.right, last.right), .5f)
+                    assertEquals(rtl, first.left > last.left)
+                    assertEquals(70f + bottom, areas.getValue("capsule").height, .5f)
+                    assertEquals(70f + bottom, areas.getValue("split").height, .5f)
+                    assertEquals(74f + bottom - 12, areas.getValue("safe").height, .5f)
+                    assertEquals(left + 5f, areas.getValue("safeSlot").left, .5f)
+                    assertEquals(415f - right, areas.getValue("safeSlot").right, .5f)
+                    assertEquals(50f + bottom, areas.getValue("row").height, .5f)
+                    assertEquals(left.toFloat(), areas.getValue("rowSlot").left, .5f)
+                    assertEquals(420f - right, areas.getValue("rowSlot").right, .5f)
+                    assertEquals(70f, areas.getValue("zero").height, .5f)
+                    assertEquals(410f, areas.getValue("zeroSlot").width, .5f)
+                    assertEquals(KiyoriBottomBarGeometry.floatingClearance + bottom.toFloat(), areas.getValue("clearance").height, .5f)
+                    val leading = ui.nodes().single { it.config.getOrNull(SemanticsProperties.ContentDescription) == listOf("leading") }.boundsInRoot
+                    val splitSlot = areas.getValue("splitSlot")
+                    assertEquals(left + if (rtl) 5f else 0f, minOf(leading.left, splitSlot.left), .5f)
+                    assertEquals(420f - right - if (rtl) 0f else 5f, maxOf(leading.right, splitSlot.right), .5f)
+                    clicked.clear()
+                    for (area in listOf(first, last, leading)) ui.tap(area.center.x, area.center.y)
+                    assertEquals(listOf("first", "last", "leading"), clicked)
+                }
+            }
         }
     }
 
