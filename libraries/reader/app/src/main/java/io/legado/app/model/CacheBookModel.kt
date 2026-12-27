@@ -297,30 +297,16 @@ class CacheBookModel(
         }
         synchronized(this) {
             isStopped = false
-            val selected = selectionIndices(request.selection)
-            // An explicit request resumes only its selected chapters. Reader preloads must not
-            // override a user's pause for this book or the global download queue.
-            if (isPaused && request.source != CacheDownloadSource.ReadPreload) {
-                releaseBookPauseKeepingOnly(selected)
-                isPaused = false
-            }
-            when (val selection = request.selection) {
-                is ChapterSelection.Range -> {
-                    canceledDownloadSet.removeAll { it in selection.start..selection.end }
-                    pausedChapterSet.removeAll { it in selection.start..selection.end }
-                }
-                is ChapterSelection.Indices -> selection.values.forEach {
-                    canceledDownloadSet.remove(it)
-                    pausedChapterSet.remove(it)
-                }
-                is ChapterSelection.Single -> {
-                    canceledDownloadSet.remove(selection.index)
-                    pausedChapterSet.remove(selection.index)
-                }
+            val selection = request.selection
+            // 只有手动和批量请求能恢复指定章节，预读不能清除用户暂停或在途取消。
+            if (enqueueExplicit) {
+                releaseBookPauseKeepingOnly(selection)
+                canceledDownloadSet.removeAll { it in selection }
+                pausedChapterSet.removeAll { it in selection }
             }
             queue.enqueue(request)
             // 单章/少量章节提到队首，避免排在失败重试之后；大 Range 保持懒游标
-            when (val selection = request.selection) {
+            when (selection) {
                 is ChapterSelection.Single -> queue.prioritize(selection.index)
                 is ChapterSelection.Indices -> {
                     if (selection.values.size <= 16) {
@@ -328,6 +314,21 @@ class CacheBookModel(
                     }
                 }
                 is ChapterSelection.Range -> Unit
+            }
+            if (!enqueueExplicit && pausedChapterSet.isNotEmpty()) {
+                // Range 入队会清掉原有排除项，prioritize 也会重新加入单章。
+                // 在同一锁内、发布队列前恢复暂停孔，区间不展开成逐章集合。
+                when (selection) {
+                    is ChapterSelection.Single -> if (selection.index in pausedChapterSet) {
+                        queue.removeChapter(selection.index)
+                    }
+                    is ChapterSelection.Indices -> selection.values.forEach {
+                        if (it in pausedChapterSet) queue.removeChapter(it)
+                    }
+                    is ChapterSelection.Range -> pausedChapterSet.forEach {
+                        if (it in selection) queue.removeChapter(it)
+                    }
+                }
             }
             host.cacheBookMap[book.bookUrl] = this
             isLoading = false
@@ -469,7 +470,7 @@ class CacheBookModel(
         // 整书暂停时 isPaused(index) 对等待中章节为 true，但章节不在 pausedChapterSet
         if (!fromChapterPause && !bookPaused) return false
         if (bookPaused) {
-            releaseBookPauseKeepingOnly(setOf(index))
+            releaseBookPauseKeepingOnly(ChapterSelection.Single(index))
         }
         if (!queue.isWaiting(index)) {
             queue.enqueue(ChapterSelection.Single(index))
@@ -483,7 +484,7 @@ class CacheBookModel(
     /**
      * 解除整书暂停：仅 [keepRunnable] 留在等待队列，其余等待章转入单章暂停。
      */
-    private fun releaseBookPauseKeepingOnly(keepRunnable: Set<Int>) {
+    private fun releaseBookPauseKeepingOnly(keepRunnable: ChapterSelection) {
         if (!isPaused) return
         for (idx in queue.waitingIndices()) {
             if (idx !in keepRunnable) {
@@ -494,12 +495,10 @@ class CacheBookModel(
         isPaused = false
     }
 
-    private fun selectionIndices(selection: ChapterSelection): Set<Int> {
-        return when (selection) {
-            is ChapterSelection.Range -> (selection.start..selection.end).toSet()
-            is ChapterSelection.Indices -> selection.values
-            is ChapterSelection.Single -> setOf(selection.index)
-        }
+    private operator fun ChapterSelection.contains(chapter: Int): Boolean = when (this) {
+        is ChapterSelection.Range -> chapter in start..end
+        is ChapterSelection.Indices -> chapter in values
+        is ChapterSelection.Single -> chapter == index
     }
 
     /**

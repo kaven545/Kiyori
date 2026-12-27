@@ -118,6 +118,80 @@ class CacheBookModelResumeTest {
     }
 
     @Test
+    fun readerPreloadsDoNotReleaseAPausedChapterOrHideItsNeighbor() {
+        val paused = 4
+        val neighbor = 5
+        for (selection in listOf(
+            ChapterSelection.Single(paused),
+            ChapterSelection.Indices(setOf(paused, neighbor)),
+            ChapterSelection.Range(paused, neighbor),
+        )) {
+            val host = FakeHost()
+            val model = newModel(host)
+            model.addRequest(CacheDownloadRequest(BOOK_URL, ChapterSelection.Single(paused)))
+            assertTrue(model.pauseDownload(paused))
+            repeat(2) {
+                model.addRequest(CacheDownloadRequest(BOOK_URL, selection, CacheDownloadSource.ReadPreload))
+                if (selection is ChapterSelection.Single) {
+                    assertFalse(model.isWaiting(paused))
+                    model.addRequest(
+                        CacheDownloadRequest(BOOK_URL, ChapterSelection.Single(neighbor), CacheDownloadSource.ReadPreload)
+                    )
+                }
+            }
+
+            assertTrue(model.isPaused(paused))
+            assertFalse(model.isWaiting(paused))
+            assertTrue(model.isWaiting(neighbor))
+            assertTrue(model.hasLaunchableChapters())
+            assertEquals(1, model.diagnostics().waitingChapterCount)
+            val state = checkNotNull(host.stateStore.bookState(BOOK_URL))
+            assertEquals(setOf(paused), state.pausedIndices)
+            assertEquals(1, state.waitingCount)
+
+            assertTrue(model.resumeDownload(paused))
+            assertFalse(model.resumeDownload(paused))
+            assertFalse(model.isPaused(paused))
+            assertTrue(model.isWaiting(paused))
+            assertTrue(model.isWaiting(neighbor))
+            assertEquals(2, model.diagnostics().waitingChapterCount)
+        }
+    }
+
+    @Test
+    fun preloadingOnlyPausedChaptersLeavesNothingLaunchable() {
+        val model = newModel()
+        model.addRequest(CacheDownloadRequest(BOOK_URL, ChapterSelection.Range(0, 2)))
+        for (index in 0..2) assertTrue(model.pauseDownload(index))
+        model.addRequest(CacheDownloadRequest(BOOK_URL, ChapterSelection.Range(0, 2), CacheDownloadSource.ReadPreload))
+        assertFalse(model.isPaused())
+        assertFalse(model.hasLaunchableChapters())
+        assertEquals(0, model.diagnostics().waitingChapterCount)
+        assertEquals(setOf(0, 1, 2), model.pausedIndices())
+
+        model.addRequest(CacheDownloadRequest(BOOK_URL, ChapterSelection.Range(1, 2), CacheDownloadSource.Batch))
+        assertEquals(setOf(0), model.pausedIndices())
+        assertFalse(model.isWaiting(0))
+        assertTrue(model.isWaiting(1))
+        assertTrue(model.isWaiting(2))
+        assertEquals(2, model.diagnostics().waitingChapterCount)
+    }
+
+    @Test
+    fun chapterPausesSurviveOverlappingLargePreloadRanges() {
+        val model = newModel()
+        val paused = setOf(10, 50_000, 99_999)
+        model.addRequest(CacheDownloadRequest(BOOK_URL, ChapterSelection.Indices(paused)))
+        paused.forEach { assertTrue(model.pauseDownload(it)) }
+        model.addDownload(0, 60_000)
+        model.addDownload(40_000, 99_999)
+        assertEquals(100_000 - paused.size, model.diagnostics().waitingChapterCount)
+        assertEquals(paused, model.pausedIndices())
+        paused.forEach { assertFalse(model.isWaiting(it)) }
+        assertTrue(model.isWaiting(50_001))
+    }
+
+    @Test
     fun resumeBook_restoresAllPausedChaptersOnlyForThatModel() {
         val model = newModel()
         model.addRequest(
