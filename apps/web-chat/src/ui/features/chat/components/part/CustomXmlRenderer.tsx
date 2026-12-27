@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { DetailsTagRenderer } from './DetailsTagRenderer';
 import { MarkdownRenderer } from './MarkdownRenderer';
+import { SafeHtmlCard } from './SafeHtmlCard';
 import { AnimatedExpandBody, StructuredExpandRow } from './StructuredExpand';
 import { ToolDisplayComponent } from './ToolDisplayComponents';
 import { ToolResultDisplay } from './ToolResultDisplay';
@@ -385,7 +386,7 @@ function renderXmlBlock(
   }
 
   if (tagName === 'html') {
-    return <div className="structured-html-card" dangerouslySetInnerHTML={{ __html: block.content ?? '' }} />;
+    return <SafeHtmlCard attributes={block.attrs} content={block.content ?? ''} />;
   }
 
   if (tagName === 'font') {
