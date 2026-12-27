@@ -24,6 +24,7 @@ import io.legado.app.model.analyzeRule.AnalyzeUrl
 import io.legado.app.utils.HtmlFormatter
 import io.legado.app.utils.NetworkUtils
 import io.legado.app.utils.mapAsync
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.flow
@@ -161,38 +162,32 @@ object BookContent {
                 }
             }
         }
-        var contentStr = contentBuilder.toString()
-        val titleRule = contentRule.title //先正文再章节名称
-        if (!titleRule.isNullOrBlank()) {
-            var title = analyzeRule.runCatching {
-                getString(titleRule)
-            }.onFailure {
-                Debug.log(bookSource.bookSourceUrl, "获取标题出错, ${it.localizedMessage}")
-            }.getOrNull()
-            if (!title.isNullOrBlank()) {
-                val matchResult = AppPattern.imgRegex.find(title)
-                if (matchResult != null) {
-                    matchResult.groupValues[1]
-                    val (group1,group2) = matchResult.destructured
-                    title = if (group1 != "") {
-                        group1
-                    } else {
-                        bookChapter.title
-                    }
-                    bookChapter.reviewImg = group2
+        val contentStr = finishChapterContent(
+            chapter = bookChapter,
+            needSave = needSave,
+            titleRule = contentRule.title,
+            readTitle = { draft, rule ->
+                analyzeRule.setChapter(draft)
+                analyzeRule.getString(rule)
+            },
+            onTitleError = { error ->
+                Debug.log(bookSource.bookSourceUrl, "获取标题出错, ${error.javaClass.simpleName}")
+            },
+            buildContent = { draft ->
+                val original = contentBuilder.toString()
+                val replaceRegex = contentRule.replaceRegex
+                if (replaceRegex.isNullOrEmpty()) {
+                    original
+                } else {
+                    analyzeRule.setChapter(draft)
+                    val trimmed = original.split(AppPattern.LFRegex).joinToString("\n") { it.trim() }
+                    analyzeRule.getString(replaceRegex, trimmed)
+                        .split(AppPattern.LFRegex).joinToString("\n") { "　　$it" }
                 }
-                bookChapter.title = title
-                bookChapter.titleMD5 = null
-                appDb.bookChapterDao.update(bookChapter)
-            }
-        }
-        //全文替换
-        val replaceRegex = contentRule.replaceRegex
-        if (!replaceRegex.isNullOrEmpty()) {
-            contentStr = contentStr.split(AppPattern.LFRegex).joinToString("\n") { it.trim() }
-            contentStr = analyzeRule.getString(replaceRegex, contentStr)
-            contentStr = contentStr.split(AppPattern.LFRegex).joinToString("\n") { "　　$it" }
-        }
+            },
+            updateTitle = { appDb.bookChapterDao.update(it) },
+            saveContent = { BookHelp.saveContent(bookSource, book, bookChapter, it) }
+        )
         Debug.log(bookSource.bookSourceUrl, "┌获取章节名称")
         Debug.log(bookSource.bookSourceUrl, "└${bookChapter.title}")
         Debug.log(bookSource.bookSourceUrl, "┌获取正文内容")
@@ -201,13 +196,71 @@ object BookContent {
         } else {
             Debug.log(bookSource.bookSourceUrl, "└\n$contentStr")
         }
-        if (!bookChapter.isVolume && contentStr.isBlank()) {
+        return contentStr
+    }
+
+    internal suspend fun finishChapterContent(
+        chapter: BookChapter,
+        needSave: Boolean,
+        titleRule: String?,
+        readTitle: (BookChapter, String) -> String,
+        onTitleError: (Exception) -> Unit,
+        buildContent: (BookChapter) -> String,
+        updateTitle: (BookChapter) -> Unit,
+        saveContent: (String) -> Unit
+    ): String {
+        coroutineContext.ensureActive()
+        // 即使没有标题规则，全文替换脚本也能修改 chapter；两步共用同一份临时章节。
+        val draft = chapter.copy().also { it.titleMD5 = chapter.titleMD5 }
+        var hasTitle = false
+        if (!titleRule.isNullOrBlank()) {
+            val title = try {
+                readTitle(draft, titleRule)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                onTitleError(error)
+                null
+            }
+            if (!title.isNullOrBlank()) {
+                val image = AppPattern.imgRegex.find(title)
+                if (image == null) {
+                    draft.title = title
+                } else {
+                    val (name, url) = image.destructured
+                    if (name.isNotEmpty()) draft.title = name
+                    draft.reviewImg = url
+                }
+                draft.titleMD5 = null
+                hasTitle = true
+            }
+        }
+        coroutineContext.ensureActive()
+        val content = buildContent(draft)
+        coroutineContext.ensureActive()
+        if (!chapter.isVolume && content.isBlank()) {
             throw ContentEmptyException("内容为空")
         }
-        if (needSave) {
-            BookHelp.saveContent(bookSource, book, bookChapter, contentStr)
+        check(draft.bookUrl == chapter.bookUrl && draft.url == chapter.url)
+        if (hasTitle || draft.title != chapter.title) draft.titleMD5 = null
+        if (needSave && hasTitle) {
+            coroutineContext.ensureActive()
+            updateTitle(draft)
         }
-        return contentStr
+        chapter.title = draft.title
+        chapter.reviewImg = draft.reviewImg
+        chapter.titleMD5 = draft.titleMD5
+        // 标题与替换规则的 put 仍对调用方可见，包括已初始化的惰性变量表。
+        if (chapter.variable != draft.variable) {
+            chapter.variable = draft.variable
+            chapter.variableMap.clear()
+            chapter.variableMap.putAll(draft.variableMap)
+        }
+        if (needSave) {
+            coroutineContext.ensureActive()
+            saveContent(content)
+        }
+        return content
     }
 
     @Throws(Exception::class)
