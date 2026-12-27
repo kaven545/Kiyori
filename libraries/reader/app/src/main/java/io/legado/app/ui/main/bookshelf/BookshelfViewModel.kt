@@ -27,6 +27,8 @@ import io.legado.app.domain.model.isPrivateBook
 import io.legado.app.domain.model.settings.PrivateAccessSettings
 import io.legado.app.domain.usecase.AddBookUseCase
 import io.legado.app.domain.usecase.BatchCacheDownloadUseCase
+import io.legado.app.domain.usecase.BookshelfImportIssue
+import io.legado.app.domain.usecase.BookshelfImportReport
 import io.legado.app.domain.usecase.DeleteBooksUseCase
 import io.legado.app.domain.usecase.ExportBookshelfUseCase
 import io.legado.app.domain.usecase.ImportBookshelfUseCase
@@ -50,6 +52,7 @@ import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.collections.immutable.toImmutableSet
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -109,6 +112,7 @@ class BookshelfViewModel(
     private val searchKeyFlow = MutableStateFlow("")
     private val searchModeFlow = MutableStateFlow(false)
     private val loadingTextFlow = MutableStateFlow<String?>(null)
+    private val importLoadingFlow = MutableStateFlow<String?>(null)
     private val activeOverlayFlow = MutableStateFlow<BookshelfOverlay?>(null)
     private val isEditModeFlow = MutableStateFlow(false)
     private val selectedBookUrlsFlow = MutableStateFlow<Set<String>>(emptySet())
@@ -491,7 +495,7 @@ class BookshelfViewModel(
 
     private val internalStateFlow = combine(
         groupIdFlow,
-        loadingTextFlow,
+        combine(loadingTextFlow, importLoadingFlow) { adding, importing -> importing ?: adding },
         updatingBooksFlow,
         upBooksCountFlow,
         pendingOpenBookUrlFlow
@@ -1386,30 +1390,16 @@ class BookshelfViewModel(
     }
 
     fun importBookshelf(str: String, groupId: Long) {
-        execute {
-            importBookshelfUseCase.import(str, groupId) {
-                loadingTextFlow.value = it
-            }.getOrThrow()
-        }.onSuccess {
-            showMessage(R.string.legado_md3_success)
-        }.onError {
-            showMessage(it.localizedMessage ?: "ERROR")
-        }.onFinally {
-            loadingTextFlow.value = null
-        }
+        startImport { importBookshelfUseCase.import(str, groupId) }
     }
 
     fun importBookshelf(uri: Uri, groupId: Long) {
-        execute {
-            importBookshelfUseCase.import(uri, groupId) {
-                loadingTextFlow.value = it
-            }.getOrThrow()
-        }.onSuccess {
-            showMessage(R.string.legado_md3_success)
-        }.onError {
-            showMessage(it.localizedMessage ?: "ERROR")
-        }.onFinally {
-            loadingTextFlow.value = null
+        startImport { importBookshelfUseCase.import(uri, groupId) }
+    }
+
+    private fun startImport(load: suspend () -> BookshelfImportReport) {
+        viewModelScope.launch {
+            showMessage(runBookshelfImport(importLoadingFlow, load))
         }
     }
 
@@ -1427,4 +1417,35 @@ class BookshelfViewModel(
         _effects.tryEmit(BookshelfEffect.ShowSnackbar(message))
     }
 
+}
+
+internal suspend fun runBookshelfImport(
+    loading: MutableStateFlow<String?>,
+    load: suspend () -> BookshelfImportReport,
+): String {
+    if (!loading.compareAndSet(null, "导入中...")) return "正在导入书架，请勿重复操作"
+    return try {
+        load().message()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        "导入中断，请先核对书架"
+    } finally {
+        loading.value = null
+    }
+}
+
+private fun BookshelfImportReport.message(): String {
+    val summary = "已保存 $saved 本，跳过 $skipped 本，未匹配 $unmatched 本，检索失败 $searchFailed 本"
+    return when (issue) {
+        BookshelfImportIssue.BUSY -> "正在导入书架，请勿重复操作"
+        BookshelfImportIssue.READ -> "无法读取书架，未导入"
+        BookshelfImportIssue.INVALID -> "书架格式有误，请检查书名和字段类型，未导入"
+        BookshelfImportIssue.EMPTY -> "书架列表为空，未导入"
+        BookshelfImportIssue.SOURCES -> "$summary。书源不可用，剩余 $remaining 本未处理"
+        BookshelfImportIssue.CHECK -> "$summary。书架查询失败，剩余 $remaining 本未处理"
+        BookshelfImportIssue.SAVE_UNCONFIRMED ->
+            "$summary。另有 1 本保存结果未确认，请先核对书架，剩余 $remaining 本未处理"
+        null -> summary
+    }
 }
