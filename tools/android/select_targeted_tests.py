@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 from collections import defaultdict
+from dataclasses import dataclass
 from pathlib import Path
 import re
 import subprocess
@@ -126,23 +127,32 @@ def android_tests(module: Path, path: Path, sources: dict[Path, list[Path]]) -> 
     return tests
 
 
-def android_targets(root: Path, path: Path, sources: dict[Path, list[Path]]) -> dict[str, set[str]]:
-    # An empty filter set selects the entire module, including on a deleted input.
+@dataclass(frozen=True)
+class Target:
+    module: str
+    class_name: str | None
+    reason: str
+
+
+def targets_for(path: Path, *, root: Path = ROOT, sources: dict[Path, list[Path]] | None = None) -> set[Target]:
+    """Return JVM targets for one repository-relative input. None means the whole module."""
+    if sources is None:
+        sources = {}
     if path.is_relative_to("libraries/agent-runtime-contract"):
-        return {module: set() for module in SHARED_RUNTIME}
+        return {Target(module, None, "shared runtime contract") for module in SHARED_RUNTIME}
     key = path.as_posix()
-    targets = {}
+    targets: set[Target] = set()
     consumers = CONSUMERS.get(key, {})
-    for module, (owner, folder) in MODULES.items():
+    for module, (owner, folder) in sorted(MODULES.items(), key=lambda item: -len(item[1][0])):
         if not path.is_relative_to(owner):
             continue
         matches = android_tests(root / folder, root / path, sources)
         if module in {"codex-runtime", "antigravity-runtime", "nightmare"}:
-            targets["app"] = set()  # Preserve the host coverage of these former unknown inputs.
-        targets[module] = matches
+            targets.add(Target("app", None, "host consumer"))
+        targets.update(Target(module, name, "source or suite match") for name in matches)
+        if not matches and module not in consumers:
+            targets.add(Target(module, None, "no reliable suite match"))
         break
-    if not targets:
-        return {"app": set()}
     for module, required in consumers.items():
         stems = {name.rsplit(".", 1)[-1] for name in required}
         found = {
@@ -152,10 +162,10 @@ def android_targets(root: Path, path: Path, sources: dict[Path, list[Path]]) -> 
         missing = required - found
         if missing:
             print(f"Missing suites {sorted(missing)}; selecting all tests in {module}", file=sys.stderr)
-            targets[module] = set()
+            targets.add(Target(module, None, "missing consumer: " + ", ".join(sorted(missing))))
         else:
-            targets.setdefault(module, set()).update(required)
-    return targets
+            targets.update(Target(module, name, "registered consumer") for name in required)
+    return targets or {Target("app", None, "unknown input")}
 
 
 def select(root: Path, paths: list[str]) -> list[str]:
@@ -197,11 +207,11 @@ def select(root: Path, paths: list[str]) -> list[str]:
             else:
                 discover = True
         else:
-            for module, tests in android_targets(root, path, sources).items():
-                if tests:
-                    filters[module].update(tests)
+            for target in targets_for(path, root=root, sources=sources):
+                if target.class_name is not None:
+                    filters[target.module].add(target.class_name)
                 else:
-                    full.add(module)
+                    full.add(target.module)
 
     commands = []
     for module in MODULES:

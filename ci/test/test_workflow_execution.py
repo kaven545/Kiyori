@@ -1,4 +1,5 @@
 """Contracts for the terminal input in a cold CI checkout. No network or Gradle."""
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -10,6 +11,67 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "ci" / "script"))
 import prepare_terminal as terminal  # noqa: E402
+
+
+class ColdCheckoutTest(unittest.TestCase):
+    """Exercise Git's real index, config serialization and submodule layout offline."""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve()
+        # Restoring all of os.environ on Windows may drop empty Git config values.
+        for key, value in {
+            "GIT_ALLOW_PROTOCOL": "file", "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_CONFIG_GLOBAL": str(self.root / "no-global"), "GIT_TERMINAL_PROMPT": "0",
+        }.items():
+            if key in os.environ:
+                self.addCleanup(os.environ.__setitem__, key, os.environ[key])
+            else:
+                self.addCleanup(os.environ.pop, key, None)
+            os.environ[key] = value
+        self.source = self.root / "source"
+        self.candidate = self.root / "candidate"
+        for repo in (self.source, self.candidate):
+            repo.mkdir()
+            terminal.git(repo, "init", "-q")
+            terminal.git(repo, "config", "user.name", "Fixture")
+            terminal.git(repo, "config", "user.email", "fixture@example.invalid")
+        url = self.source.as_uri()
+        expected = patch.object(terminal, "EXPECTED_TERMINAL_URL", url)
+        expected.start()
+        self.addCleanup(expected.stop)
+        (self.source / "fixture").write_text("pin", encoding="utf-8")
+        terminal.git(self.source, "add", "fixture")
+        terminal.git(self.source, "commit", "-qm", "pin")
+        self.pin = terminal.git(self.source, "rev-parse", "HEAD").strip()
+        # The default branch has moved. A shallow checkout must still fetch the older pin.
+        terminal.git(self.source, "commit", "--allow-empty", "-qm", "later")
+        terminal.git(self.candidate, "config", "-f", ".gitmodules", "submodule.terminal.path", terminal.TERMINAL)
+        terminal.git(self.candidate, "config", "-f", ".gitmodules", "submodule.terminal.url", url)
+        terminal.git(self.candidate, "add", ".gitmodules")
+        terminal.git(self.candidate, "update-index", "--add", "--cacheinfo", "160000", self.pin, terminal.TERMINAL)
+        terminal.git(self.candidate, "commit", "-qm", "candidate")
+        (self.candidate / terminal.TERMINAL).mkdir(parents=True)
+        self.sha = terminal.git(self.candidate, "rev-parse", "HEAD").strip()
+
+    def test_empty_checkout_materializes_only_the_pin(self):
+        terminal.prepare(self.candidate, self.sha)
+        checkout = self.candidate / terminal.TERMINAL
+        self.assertEqual((checkout / "fixture").read_text(encoding="utf-8"), "pin")
+        self.assertEqual(terminal.git(checkout, "rev-parse", "HEAD").strip(), self.pin)
+        self.assertEqual(terminal.git(self.candidate, "status", "--porcelain"), "")
+
+    def test_config_drift_is_rejected_before_checkout(self):
+        terminal.git(self.candidate, "config", "submodule.terminal.url", self.root.as_uri())
+        with self.assertRaisesRegex(RuntimeError, "unexpected configured terminal URL"):
+            terminal.prepare(self.candidate, self.sha)
+        self.assertFalse((self.candidate / terminal.TERMINAL / ".git").exists())
+
+    def test_missing_source_cannot_pass_the_gate(self):
+        self.source.rename(self.root / "unavailable")
+        with self.assertRaises(subprocess.CalledProcessError):
+            terminal.prepare(self.candidate, self.sha)
 
 
 class TerminalPreparationTest(unittest.TestCase):

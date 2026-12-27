@@ -53,6 +53,8 @@ python -B -m unittest ci.test.test_select_targeted_tests ci.test.test_android_bu
 共享运行时协议同时选宿主和两个配套应用，Nightmare 上游资源同时选宿主和 Nightmare。
 工具箱目录构建函数额外覆盖页面和直接消费者，阅读设计变更同时选择阅读模块及宿主主题契约。
 显式登记的测试类失效时在标准错误中提示并扩大到对应模块全量。其余间接依赖仍需人工复核。
+需要追溯 JVM 选择依据时，`targets_for(Path(...))` 接收仓库相对路径，返回带有模块、类名和理由的目标集合。
+类名为 `None` 表示该模块全量。命令行标准输出只含建议命令。
 
 Python 优先选 `ci/test` 对应单测，未知工具用 discovery。修改 `tools` 下 Anima、示例包、
 本地图像生成 native 和 QNN、Nightmare 移动端及 WebToApp 的 `test_*.py` 时，额外打印

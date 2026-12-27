@@ -83,6 +83,11 @@ class TargetedTestsTest(unittest.TestCase):
         self.assertEqual(self.select("gradlew.bat"), self.select("gradle.properties"))
 
     def test_shared_contract_and_nightmare_keep_host_and_add_consumers(self):
+        contract = Path("libraries/agent-runtime-contract/src/main/aidl/IRuntime.aidl")
+        targets = router.targets_for(contract, root=self.root)
+        self.assertEqual({(t.module, t.class_name) for t in targets},
+                         {("app", None), ("codex-runtime", None), ("antigravity-runtime", None)})
+        self.assertTrue(all(t.reason for t in targets))
         def full(*modules):
             return [f"./gradlew :{m}:testDebugUnitTest --no-daemon --console=plain" for m in modules]
 
@@ -153,13 +158,22 @@ class TargetedTestsTest(unittest.TestCase):
         self.assertEqual(self.select("tools/anima-other/test_local.py"), [ci])
 
     def test_repository_tool_suites_are_included_in_their_own_selection(self):
-        for directory in ("tools/anima", "tools/example_packages", "tools/local_image_generation/qnn"):
+        for directory in ("tools/anima", "tools/example_packages", "tools/local_image_generation/qnn",
+                          "tools/local_image_generation/native", "tools/nightmare_mobile", "tools/webtoapp"):
             files = sorted((router.ROOT / directory).glob("test_*.py"))
             self.assertTrue(files, directory)
             for path in files:
                 with self.subTest(path=path):
                     self.assertIn(f"python -B -m unittest discover -s {directory} -p {path.name}",
                                   router.select(router.ROOT, [str(path)]))
+
+    def test_real_consumer_contracts_resolve_without_full_module_expansion(self):
+        for source, expected in router.CONSUMERS.items():
+            self.assertTrue((router.ROOT / source).is_file(), source)
+            targets = router.targets_for(Path(source))
+            self.assertFalse(any(t.class_name is None for t in targets), source)
+            for module, suites in expected.items():
+                self.assertLessEqual(suites, {t.class_name for t in targets if t.module == module})
 
     def test_ci_alias_direct_test_and_discovery(self):
         test = self.fixture("ci/test/test_android_build_mode.py", "")
