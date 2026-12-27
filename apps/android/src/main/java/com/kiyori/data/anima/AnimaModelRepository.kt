@@ -161,23 +161,27 @@ internal class AnimaModelRepository private constructor(context: Context) {
         manifest.files.mapNotNull { it.bundledAsset }.forEach { asset ->
             app.assets.open(asset).use { require(it.read() == 0x1f && it.read() == 0x8b) { "ANIMA_BUNDLED_ASSET_INVALID" } }
         }
-        val pending = if (installed == null) store.pendingBytes(catalog.id) else 0L
-        val baseBytes = if (installed == null) manifest.totalBytes - pending else 0L
-        val extraBytes = if (installed?.manifest?.supportedSteps?.containsAll(complete.supportedSteps) == true) 0L else AnimaHaremManifest.EXTRA_BYTES
-        if (installed != null && extraBytes == 0L) return@operate
-        require(transferRoot.usableSpace >= baseBytes + extraBytes + 512L * 1024 * 1024) { "ANIMA_INSTALL_SPACE_REQUIRED" }
+        if (installed == null) {
+            val baseBytes = manifest.totalBytes - store.pendingBytes(catalog.id)
+            require(transferRoot.usableSpace >= baseBytes + AnimaHaremManifest.EXTRA_BYTES + 512L * 1024 * 1024) {
+                "ANIMA_INSTALL_SPACE_REQUIRED"
+            }
+        } else {
+            if (installed.manifest.json.contentEquals(complete.json)) return@operate
+            require(installed.manifest.json.contentEquals(manifest.json)) { "ANIMA_DIRECTORY_MANIFEST_INVALID" }
+            AnimaModelStore.requireExtraStepSpace(installed.directory, complete.files.drop(manifest.files.size),
+                installed.directory.usableSpace, cancelled = { cancel.get() })
+        }
         withForegroundTransfer(cancel) {
             // 保持既有下载事务的34文件身份，不能直接换扩展清单而破坏断点续传。
             // 基础模型原子发布后才追加配方；取消/失败仍保留已安装的8/12步。
             if (installed == null) store.installDirectory(manifest, cancelled = { cancel.get() },
                 progress = throttledProgress(), receive = directoryReceiver(source, cancel))
-            if (extraBytes > 0) {
-                checkCancelled(cancel)
-                mutableState.value = mutableState.value.copy(operation = "补全 6 / 10 步配方", completedBytes = 0,
-                    totalBytes = AnimaHaremManifest.EXTRA_BYTES)
-                store.installExtraSteps(complete, cancelled = { cancel.get() }, progress = throttledProgress(),
-                    receive = directoryReceiver(source, cancel))
-            }
+            checkCancelled(cancel)
+            mutableState.value = mutableState.value.copy(operation = "补全 6 / 10 步配方", completedBytes = 0,
+                totalBytes = AnimaHaremManifest.EXTRA_BYTES)
+            store.installExtraSteps(complete, cancelled = { cancel.get() }, progress = throttledProgress(),
+                receive = directoryReceiver(source, cancel))
         }
     }
 
