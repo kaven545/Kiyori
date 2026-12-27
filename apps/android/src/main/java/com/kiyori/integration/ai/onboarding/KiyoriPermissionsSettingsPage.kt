@@ -79,6 +79,8 @@ import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -115,7 +117,7 @@ internal fun kiyoriPermissionActionLabel(action: KiyoriPermissionActionKind, sta
         KiyoriPermissionActionKind.NONE -> null
     }
 
-private data class ActiveCapabilitiesState(
+internal data class ActiveCapabilitiesState(
     val accessibilityEnabled: Boolean,
     val accessibilityConnected: Boolean,
     val legacyAccessibilityEnabled: Boolean,
@@ -136,6 +138,103 @@ private fun readActiveCapabilitiesState(context: Context): ActiveCapabilitiesSta
         rootGranted = RootAuthorizer.hasRootAccess.value,
     )
 
+internal data class PermissionReading(
+    val snapshot: KiyoriPermissionSnapshot,
+    val capabilities: ActiveCapabilitiesState,
+)
+
+// 页面主线程持有刷新资格，授权结果另按操作代认领。返回前台只能结束跳转设置的操作。
+internal class PermissionSnapshotRefresh {
+    var refreshRequestId by mutableLongStateOf(0L)
+        private set
+    var reading by mutableStateOf<PermissionReading?>(null)
+        private set
+    var refreshing by mutableStateOf(false)
+        private set
+    var refreshFailed by mutableStateOf(false)
+        private set
+    var activePermissionId by mutableStateOf<KiyoriPermissionId?>(null)
+        private set
+    private var ownerActive = false
+    private var rootProbePending = false
+    private var operationGeneration = 0L
+    private var waitingForActivityReturn = false
+
+    fun resume() {
+        ownerActive = true
+        if (waitingForActivityReturn) finishOperation(operationGeneration) else requestRefresh()
+    }
+
+    fun pause() {
+        ownerActive = false
+        refreshRequestId++
+        refreshing = false
+    }
+
+    fun dispose() {
+        pause()
+        operationGeneration++
+        activePermissionId = null
+        waitingForActivityReturn = false
+    }
+
+    fun requestRefresh(probeRoot: Boolean = true) {
+        if (!ownerActive) return
+        rootProbePending = rootProbePending || probeRoot
+        refreshing = true
+        refreshRequestId++
+    }
+
+    suspend fun read(
+        request: Long,
+        onFailure: (Exception) -> Unit,
+        load: suspend (probeRoot: Boolean) -> PermissionReading,
+    ) {
+        fun current() = ownerActive && request == refreshRequestId
+        if (!current() || !refreshing) return
+        val probeRoot = rootProbePending
+        rootProbePending = false
+        try {
+            val next = load(probeRoot)
+            currentCoroutineContext().ensureActive()
+            if (current()) {
+                reading = next
+                refreshFailed = false
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            currentCoroutineContext().ensureActive()
+            if (current()) {
+                refreshFailed = true
+                onFailure(error)
+            }
+        } finally {
+            if (current()) refreshing = false
+        }
+    }
+
+    fun beginOperation(permissionId: KiyoriPermissionId, returnsViaActivity: Boolean): Long? {
+        if (!ownerActive || refreshing || reading == null || activePermissionId != null) return null
+        activePermissionId = permissionId
+        waitingForActivityReturn = returnsViaActivity
+        return ++operationGeneration
+    }
+
+    fun ownsOperation(generation: Long) = activePermissionId != null && generation == operationGeneration
+
+    fun setActivityReturn(generation: Long, expected: Boolean) {
+        if (ownsOperation(generation)) waitingForActivityReturn = expected
+    }
+
+    fun finishOperation(generation: Long) {
+        if (!ownsOperation(generation)) return
+        activePermissionId = null
+        waitingForActivityReturn = false
+        requestRefresh()
+    }
+}
+
 @Composable
 internal fun KiyoriPermissionsSettingsPage(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
@@ -145,104 +244,76 @@ internal fun KiyoriPermissionsSettingsPage(onBack: () -> Unit, modifier: Modifie
     val accessibilityConnection by KiyoriAccessibilityService.connection.collectAsState()
     val rootGrantedState by RootAuthorizer.hasRootAccess.collectAsState()
     val deviceRootedState by RootAuthorizer.isRooted.collectAsState()
-    var snapshot by remember(context) { mutableStateOf(readKiyoriPermissionSnapshot(context)) }
-    var capabilities by remember(context) { mutableStateOf(readActiveCapabilitiesState(context)) }
-    var refreshRequestId by remember { mutableLongStateOf(1L) }
-    var refreshing by remember { mutableStateOf(false) }
-    var refreshFailed by remember { mutableStateOf(false) }
-    var activePermissionId by remember { mutableStateOf<KiyoriPermissionId?>(null) }
-    var waitingForActivityReturn by remember { mutableStateOf(false) }
-    var operationGeneration by remember { mutableLongStateOf(0L) }
-
-    fun requestRefresh() {
-        refreshing = true
-        refreshRequestId += 1L
-    }
-
-    fun finishOperation(generation: Long) {
-        if (generation != operationGeneration) return
-        activePermissionId = null
-        waitingForActivityReturn = false
-        requestRefresh()
-    }
-
+    val refresh = remember(context, lifecycleOwner) { PermissionSnapshotRefresh() }
+    var runtimeGeneration by remember(refresh) { mutableStateOf<Long?>(null) }
     val runtimePermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
-    ) { finishOperation(operationGeneration) }
-
-    // 监听无障碍连接与 Root 状态变化，同步更新页面投影。
-    LaunchedEffect(accessibilityConnection, rootGrantedState, deviceRootedState) {
-        val appContext = context.applicationContext
-        val (nextSnapshot, nextCapabilities) = withContext(Dispatchers.IO) {
-            readKiyoriPermissionSnapshot(appContext) to readActiveCapabilitiesState(appContext)
-        }
-        snapshot = nextSnapshot
-        capabilities = nextCapabilities
+    ) {
+        runtimeGeneration?.let(refresh::finishOperation)
+        runtimeGeneration = null
     }
 
-    LaunchedEffect(refreshRequestId) {
-        if (refreshRequestId == 0L) return@LaunchedEffect
-        refreshing = true
-        try {
-            val (nextSnapshot, nextCapabilities) = withContext(Dispatchers.IO) {
-                val appContext = context.applicationContext
-                // 主动执行非侵入式 Root 探测，避免页面从未初始化 RootAuthorizer 而始终显示未检测到。
-                RootAuthorizer.checkRootStatus(appContext)
-                readKiyoriPermissionSnapshot(appContext) to readActiveCapabilitiesState(appContext)
-            }
-            snapshot = nextSnapshot
-            capabilities = nextCapabilities
-            refreshFailed = false
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Exception) {
-            refreshFailed = true
+    LaunchedEffect(refresh, accessibilityConnection, rootGrantedState, deviceRootedState) {
+        // 连接变化只请求重读，避免 Root 探测自己触发下一轮探测。
+        refresh.requestRefresh(probeRoot = false)
+    }
+    val request = refresh.refreshRequestId
+    LaunchedEffect(refresh, request) {
+        refresh.read(request, onFailure = { error ->
             KiyoriLogger.e("KiyoriPermissionsSettings", "刷新设备权限状态失败", error)
-        } finally {
-            refreshing = false
+        }) { probeRoot ->
+            withContext(Dispatchers.IO) {
+                val appContext = context.applicationContext
+                if (probeRoot) RootAuthorizer.checkRootStatus(appContext)
+                PermissionReading(readKiyoriPermissionSnapshot(appContext), readActiveCapabilitiesState(appContext))
+            }
         }
     }
 
-    DisposableEffect(lifecycleOwner) {
-        val shizukuListener: () -> Unit = { requestRefresh() }
+    DisposableEffect(lifecycleOwner, refresh) {
+        val shizukuListener: () -> Unit = { refresh.requestRefresh() }
         ShizukuAuthorizer.addStateChangeListener(shizukuListener)
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                // Root/Shizuku 弹窗等待结果回调，不能因 ON_RESUME 提前解锁并接收旧结果。
-                if (waitingForActivityReturn) finishOperation(operationGeneration) else requestRefresh()
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> refresh.resume()
+                Lifecycle.Event.ON_PAUSE -> refresh.pause()
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
-            operationGeneration++
+            refresh.dispose()
             ShizukuAuthorizer.removeStateChangeListener(shizukuListener)
             lifecycleOwner.lifecycle.removeObserver(observer)
         }
     }
 
     fun requestPermission(permissionId: KiyoriPermissionId, manageRuntime: Boolean = false) {
-        if (activePermissionId != null || refreshing) return
+        val snapshot = refresh.reading?.snapshot ?: return
         val action = if (manageRuntime) KiyoriPermissionActionKind.OPEN_APPLICATION_SETTINGS
             else resolveKiyoriPermissionAction(permissionId, snapshot.status(permissionId))
         if (action == KiyoriPermissionActionKind.NONE) return
-        operationGeneration++
-        val generation = operationGeneration
-        activePermissionId = permissionId
-        waitingForActivityReturn = kiyoriPermissionReturnsViaActivity(action, snapshot.status(permissionId))
+        val generation = refresh.beginOperation(
+            permissionId,
+            kiyoriPermissionReturnsViaActivity(action, snapshot.status(permissionId)),
+        ) ?: return
         try {
             when (action) {
-                KiyoriPermissionActionKind.REQUEST_RUNTIME -> runtimePermissionLauncher.launch(
-                    kiyoriRuntimePermissionsForSdk(Build.VERSION.SDK_INT, setOf(permissionId)).toTypedArray(),
-                )
+                KiyoriPermissionActionKind.REQUEST_RUNTIME -> {
+                    runtimeGeneration = generation
+                    runtimePermissionLauncher.launch(
+                        kiyoriRuntimePermissionsForSdk(Build.VERSION.SDK_INT, setOf(permissionId)).toTypedArray(),
+                    )
+                }
                 KiyoriPermissionActionKind.OPEN_APPLICATION_SETTINGS,
                 KiyoriPermissionActionKind.OPEN_RESTRICTED_SETTINGS,
                 -> launchKiyoriApplicationPermissionSettings(context)
                 KiyoriPermissionActionKind.OPEN_SYSTEM_SETTINGS -> launchKiyoriPermissionSettings(context, permissionId)
                 KiyoriPermissionActionKind.CONFIGURE_ACCESSIBILITY -> performKiyoriAccessibilityAction(context)
                 KiyoriPermissionActionKind.CONFIGURE_SHIZUKU -> {
-                    waitingForActivityReturn = performKiyoriShizukuAction(context) { granted ->
+                    val openedActivity = performKiyoriShizukuAction(context) { granted ->
                         scope.launch {
-                            if (generation != operationGeneration) return@launch
+                            if (!refresh.ownsOperation(generation)) return@launch
                             try {
                                 if (granted) {
                                     activateKiyoriShizukuExecution()
@@ -255,15 +326,17 @@ internal fun KiyoriPermissionsSettingsPage(onBack: () -> Unit, modifier: Modifie
                             } catch (error: Exception) {
                                 KiyoriLogger.e("KiyoriPermissionsSettings", "Shizuku execution activation failed", error)
                                 showKiyoriPermissionActionFailure(context, permissionId)
+                            } finally {
+                                refresh.finishOperation(generation)
                             }
-                            finishOperation(generation)
                         }
                     }
+                    refresh.setActivityReturn(generation, openedActivity)
                 }
                 KiyoriPermissionActionKind.REQUEST_ROOT -> {
                     RootAuthorizer.requestRootPermission(context.applicationContext) { granted ->
                         scope.launch {
-                            if (generation != operationGeneration) return@launch
+                            if (!refresh.ownsOperation(generation)) return@launch
                             feedback.show(
                                 if (granted) {
                                     "Root 超级用户权限已授予并生效"
@@ -271,24 +344,31 @@ internal fun KiyoriPermissionsSettingsPage(onBack: () -> Unit, modifier: Modifie
                                     "未获得 Root 授权，请在 Magisk / KernelSU / APatch 中检查授权规则"
                                 },
                             )
-                            finishOperation(generation)
+                            refresh.finishOperation(generation)
                         }
                     }
                 }
                 KiyoriPermissionActionKind.NONE -> Unit
             }
+        } catch (cancelled: CancellationException) {
+            if (runtimeGeneration == generation) runtimeGeneration = null
+            refresh.finishOperation(generation)
+            throw cancelled
         } catch (error: Exception) {
             KiyoriLogger.e("KiyoriPermissionsSettings", "无法请求权限: $permissionId", error)
-            finishOperation(generation)
+            if (runtimeGeneration == generation) runtimeGeneration = null
+            refresh.finishOperation(generation)
             showKiyoriPermissionActionFailure(context, permissionId)
         }
     }
 
     // Lazy 子组合使用同一帧的活动项，避免旧 operationActive 与新 null 状态混用。
-    val activePermission = activePermissionId
+    val reading = refresh.reading
+    val refreshing = refresh.refreshing
+    val refreshFailed = refresh.refreshFailed
+    val activePermission = refresh.activePermissionId
     val operationActive = activePermission != null
     var statusFilter by rememberSaveable { mutableStateOf(PermissionStatusFilter.ALL) }
-    val summary = remember(snapshot) { summarizeKiyoriPermissions(snapshot) }
     val settingsColors = LocalKiyoriSettingsColors.current
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -306,7 +386,7 @@ internal fun KiyoriPermissionsSettingsPage(onBack: () -> Unit, modifier: Modifie
                         Icon(Icons.Outlined.SettingsApplications, "打开系统应用权限设置")
                     }
                     KiyoriTopBarIconButton(
-                        onClick = ::requestRefresh,
+                        onClick = { refresh.requestRefresh() },
                         enabled = !refreshing && !operationActive,
                     ) {
                         if (refreshing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
@@ -315,6 +395,19 @@ internal fun KiyoriPermissionsSettingsPage(onBack: () -> Unit, modifier: Modifie
                 }
             },
         ) {
+            if (reading == null) {
+                item(key = "kiyori_permissions_unconfirmed") {
+                    KiyoriStateMessage(
+                        title = if (refreshing) "正在检查权限状态" else "权限状态尚未确认",
+                        description = if (refreshFailed) "读取失败，请点击右上角重新检查。" else "",
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                }
+                item(key = "permission_scope") { KiyoriPermissionScopeNote(Modifier.padding(horizontal = 16.dp)) }
+                return@KiyoriCollapsingSettingsPage
+            }
+            val snapshot = reading.snapshot
+            val summary = summarizeKiyoriPermissions(snapshot)
             item(key = "kiyori_permissions_summary") {
                 KiyoriPermissionSummaryCard(
                     snapshot = snapshot,
@@ -341,7 +434,7 @@ internal fun KiyoriPermissionsSettingsPage(onBack: () -> Unit, modifier: Modifie
             }
             item(key = "kiyori_active_capabilities") {
                 KiyoriActiveCapabilitiesCard(
-                    capabilities = capabilities,
+                    capabilities = reading.capabilities,
                     enabled = !operationActive && !refreshing,
                     activePermission = activePermission,
                     onAction = { permissionId -> requestPermission(permissionId) },
