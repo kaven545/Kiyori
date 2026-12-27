@@ -3,6 +3,7 @@ package com.kiyori.feature.toolbox.screens.questionbank.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -87,12 +89,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -996,8 +1002,55 @@ private fun PracticeQuestionPage(
     }
 }
 
+private enum class PracticeActionId { PREVIOUS, JUMP, SUBMIT, FAVORITE, REMOVE, NEXT }
+
+private data class PracticeAction(
+    val id: PracticeActionId,
+    val label: String,
+    val enabled: Boolean = true,
+    val bookmarked: Boolean = false,
+    val onClick: () -> Unit,
+) {
+    val filled get() = id == PracticeActionId.SUBMIT || id == PracticeActionId.NEXT
+    val weight get() = if (filled) FontWeight.SemiBold else FontWeight.Medium
+}
+
 @Composable
-private fun PracticeBottomActionBar(
+private fun PracticeActionButton(action: PracticeAction, modifier: Modifier) = key(action.id) {
+    val padding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+    when {
+        action.id == PracticeActionId.REMOVE -> {
+            IconButton(onClick = action.onClick, modifier = modifier.size(48.dp)) {
+                Icon(Icons.Outlined.DeleteOutline, action.label, Modifier.size(20.dp), tint = QbSemanticPalette.wrongRed)
+            }
+        }
+        action.filled -> Button(
+            onClick = action.onClick,
+            enabled = action.enabled,
+            modifier = modifier.heightIn(min = 48.dp),
+            shape = KiyoriUiShapes.control,
+            contentPadding = padding,
+        ) {
+            Text(action.label, maxLines = 1, style = MaterialTheme.typography.labelLarge, fontWeight = action.weight)
+        }
+        else -> OutlinedButton(
+            onClick = action.onClick,
+            enabled = action.enabled,
+            modifier = modifier.heightIn(min = 48.dp),
+            shape = KiyoriUiShapes.control,
+            contentPadding = padding,
+        ) {
+            if (action.bookmarked) {
+                Icon(Icons.Filled.Bookmark, null, Modifier.size(15.dp), tint = QbSemanticPalette.warmGold)
+                Spacer(Modifier.width(3.dp))
+            }
+            Text(action.label, maxLines = 1, style = MaterialTheme.typography.labelLarge, fontWeight = action.weight)
+        }
+    }
+}
+
+@Composable
+internal fun PracticeBottomActionBar(
     session: PracticeSessionState,
     item: PracticeSessionItem,
     draftAnswer: String,
@@ -1022,93 +1075,94 @@ private fun PracticeBottomActionBar(
                 !isObjective
             )
 
+    val actions = buildList {
+        add(PracticeAction(PracticeActionId.PREVIOUS, "上一题", enabled = hasPrev, onClick = onPrev))
+        add(PracticeAction(PracticeActionId.JUMP, "题号", onClick = onOpenJump))
+        if (showSubmit) {
+            val label = if (session.mode == PracticeMode.TEST) "保存答案" else "提交答案"
+            add(PracticeAction(PracticeActionId.SUBMIT, label, enabled = !busy) {
+                if (!busy) onSubmitCurrent(draftAnswer)
+            })
+        } else {
+            add(PracticeAction(
+                PracticeActionId.FAVORITE, if (item.isFavorite) "已藏" else "收藏",
+                bookmarked = item.isFavorite, onClick = onToggleFavorite,
+            ))
+            if (onRemoveWrong != null) add(PracticeAction(PracticeActionId.REMOVE, "移出错题", onClick = onRemoveWrong))
+        }
+        add(PracticeAction(PracticeActionId.NEXT, "下一题", enabled = hasNext, onClick = onNext))
+    }
     Surface(
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 1.dp,
     ) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
             HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 64.dp)
+            BoxWithConstraints(
+                Modifier.fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                     .padding(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
             ) {
-                OutlinedButton(
-                    onClick = onPrev,
-                    enabled = hasPrev,
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                    shape = KiyoriUiShapes.control,
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                ) {
-                    Text("上一题", maxLines = 1, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
+                val density = LocalDensity.current
+                val availableWidth = constraints.maxWidth
+                val gap = with(density) { 8.dp.roundToPx() }
+                val slot = with(density) { 48.dp.roundToPx() }
+                val measurer = rememberTextMeasurer()
+                val style = MaterialTheme.typography.labelLarge
+                var rowHeight = slot
+                val widths = actions.associate { action ->
+                    val width = if (action.id == PracticeActionId.REMOVE) slot else {
+                        val size = measurer.measure(action.label, style.copy(fontWeight = action.weight), maxLines = 1).size
+                        rowHeight = maxOf(rowHeight, size.height)
+                        with(density) {
+                            val icon = if (action.bookmarked) 15.dp.roundToPx() + 3.dp.roundToPx() else 0
+                            maxOf(slot, size.width + 2 * 6.dp.roundToPx() + icon)
+                        }
+                    }
+                    action.id to width
                 }
-
-                OutlinedButton(
-                    onClick = onOpenJump,
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                    shape = KiyoriUiShapes.control,
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                ) {
-                    Text("题号", maxLines = 1, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
+                val rows = mutableListOf<MutableList<PracticeAction>>()
+                var used = 0
+                for (action in actions) {
+                    val width = widths.getValue(action.id)
+                    if (rows.isEmpty() || used + gap + width > availableWidth) {
+                        rows.add(mutableListOf())
+                        used = 0
+                    }
+                    rows.last().add(action)
+                    used += width + if (used == 0) 0 else gap
                 }
-
-                if (showSubmit) {
-                    Button(
-                        onClick = { onSubmitCurrent(draftAnswer) },
-                        enabled = !busy,
-                        modifier = Modifier.weight(1.1f).heightIn(min = 48.dp),
-                        shape = KiyoriUiShapes.control,
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                    ) {
-                        Text(
-                            if (session.mode == PracticeMode.TEST) "保存答案" else "提交答案",
-                            maxLines = 1,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                        )
+                // 顶栏先测量，题面 Pager 最后分配剩余高度。短屏为它至少预留一行触区。
+                val rowsHeight = rowHeight * rows.size + gap * (rows.size - 1)
+                if (rows.size > 1 && rowsHeight + slot > constraints.maxHeight) {
+                    val primary = actions.first { it.filled }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            actions.filterNot { it.id == primary.id }.forEach { action ->
+                                PracticeActionButton(action, Modifier.width(with(density) { widths.getValue(action.id).toDp() }))
+                            }
+                        }
+                        PracticeActionButton(primary, Modifier.width(with(density) { widths.getValue(primary.id).toDp() }))
                     }
                 } else {
-                    OutlinedButton(
-                        onClick = onToggleFavorite,
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                        shape = KiyoriUiShapes.control,
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                    ) {
-                        if (item.isFavorite) {
-                            Icon(
-                                Icons.Filled.Bookmark,
-                                null,
-                                modifier = Modifier.size(15.dp),
-                                tint = QbSemanticPalette.warmGold,
-                            )
-                            Spacer(Modifier.width(3.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        rows.forEach { row ->
+                            // 只均分多出的整像素，避免按权重取整时从最小触区扣掉一个像素。
+                            val spare = availableWidth - gap * (row.size - 1) - row.sumOf { widths.getValue(it.id) }
+                            val flexible = row.count { it.id != PracticeActionId.REMOVE }
+                            val extra = if (flexible > 0) spare.coerceAtLeast(0) / flexible else 0
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                row.forEach { action ->
+                                    val width = widths.getValue(action.id) + if (action.id == PracticeActionId.REMOVE) 0 else extra
+                                    PracticeActionButton(action, Modifier.width(with(density) { width.toDp() }))
+                                }
+                            }
                         }
-                        Text(
-                            if (item.isFavorite) "已藏" else "收藏",
-                            maxLines = 1,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Medium,
-                        )
                     }
-                }
-
-                if (onRemoveWrong != null && !showSubmit) {
-                    IconButton(onClick = onRemoveWrong, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Outlined.DeleteOutline, contentDescription = "移出错题", tint = QbSemanticPalette.wrongRed, modifier = Modifier.size(20.dp))
-                    }
-                }
-
-                Button(
-                    onClick = onNext,
-                    enabled = hasNext,
-                    modifier = Modifier.weight(1.05f).heightIn(min = 48.dp),
-                    shape = KiyoriUiShapes.control,
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                ) {
-                    Text("下一题", maxLines = 1, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -1270,8 +1324,41 @@ private fun PracticeJumpSheetContent(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PracticeComfortDialog(
+private fun <T> PracticeComfortOptions(
+    title: String,
+    options: List<Pair<T, String>>,
+    value: T,
+    onSelect: (T) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            options.forEach { (choice, label) ->
+                val active = value == choice
+                Surface(
+                    onClick = { onSelect(choice) },
+                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).semantics { selected = active },
+                    shape = KiyoriUiShapes.small,
+                    color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
+                ) {
+                    Box(Modifier.padding(8.dp), contentAlignment = Alignment.Center) {
+                        Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PracticeComfortDialog(
     settings: PracticeComfortSettings,
     canEditCurrentQuestion: Boolean,
     onUpdate: ((PracticeComfortSettings) -> PracticeComfortSettings) -> Unit,
@@ -1280,48 +1367,27 @@ private fun PracticeComfortDialog(
 ) {
     KiyoriAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("刷题与阅读设置") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("刷题字号", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(0 to "小", 1 to "标准", 2 to "大", 3 to "特大").forEach { (lvl, label) ->
-                            val active = settings.fontScaleLevel == lvl
-                            Surface(
-                                onClick = { onUpdate { it.copy(fontScaleLevel = lvl) } },
-                                modifier = Modifier.weight(1f),
-                                shape = KiyoriUiShapes.small,
-                                color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-                                border = BorderStroke(1.dp, if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
-                            ) {
-                                Box(Modifier.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-                                    Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal)
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("快刷选对后自动切题延迟", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(0L to "立即", 350L to "0.35 秒", 800L to "0.8 秒").forEach { (ms, label) ->
-                            val active = settings.speedAdvanceDelayMs == ms
-                            Surface(
-                                onClick = { onUpdate { it.copy(speedAdvanceDelayMs = ms) } },
-                                modifier = Modifier.weight(1f),
-                                shape = KiyoriUiShapes.small,
-                                color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-                                border = BorderStroke(1.dp, if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
-                            ) {
-                                Box(Modifier.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-                                    Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal)
-                                }
-                            }
-                        }
-                    }
-                }
+            // 标题也进入有界正文，避免短屏多行标题挤掉滚动视口。完成按钮仍由弹窗单独布局。
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Text(
+                    "刷题与阅读设置",
+                    modifier = Modifier.semantics { heading() },
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                PracticeComfortOptions(
+                    "刷题字号", listOf(0 to "小", 1 to "标准", 2 to "大", 3 to "特大"), settings.fontScaleLevel,
+                ) { level -> onUpdate { it.copy(fontScaleLevel = level) } }
+                PracticeComfortOptions(
+                    "快刷选对后自动切题延迟",
+                    listOf(0L to "立即", 350L to "0.35 秒", 800L to "0.8 秒"),
+                    settings.speedAdvanceDelayMs,
+                ) { delayMs -> onUpdate { it.copy(speedAdvanceDelayMs = delayMs) } }
 
                 Row(
                     Modifier.fillMaxWidth(),
@@ -1334,6 +1400,7 @@ private fun PracticeComfortDialog(
                     }
                     com.kiyori.ui.components.KiyoriSwitch(
                         checked = settings.swipeEnabled,
+                        modifier = Modifier.semantics { contentDescription = "允许左右滑动切题" },
                         onCheckedChange = { checked -> onUpdate { it.copy(swipeEnabled = checked) } },
                     )
                 }
@@ -1342,7 +1409,7 @@ private fun PracticeComfortDialog(
                     HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                     OutlinedButton(
                         onClick = onEditCurrentQuestion,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         shape = KiyoriUiShapes.control,
                     ) {
                         Icon(Icons.Outlined.Edit, null, modifier = Modifier.size(16.dp))
