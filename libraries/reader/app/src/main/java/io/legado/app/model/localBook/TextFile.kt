@@ -15,7 +15,11 @@ import io.legado.app.utils.MD5Utils
 import io.legado.app.utils.StringUtils
 import io.legado.app.utils.Utf8BomUtils
 import org.koin.core.context.GlobalContext
+import java.io.EOFException
 import java.io.FileNotFoundException
+import java.io.IOException
+import java.io.InputStream
+import java.io.InterruptedIOException
 import java.nio.charset.Charset
 import java.util.regex.PatternSyntaxException
 import kotlin.math.min
@@ -27,7 +31,6 @@ class TextFile(private var book: Book) {
     @Suppress("ConstPropertyName")
     companion object {
         private val padRegex = "^[\\n\\s]+".toRegex()
-        private const val txtBufferSize = 8 * 1024 * 1024
         private var textFile: TextFile? = null
 
         @Synchronized
@@ -67,9 +70,7 @@ class TextFile(private var book: Book) {
 
     private var charset: Charset = book.fileCharset()
 
-    private var txtBuffer: ByteArray? = null
-    private var bufferStart = -1L
-    private var bufferEnd = -1L
+    private val textWindow = TxtWindow()
 
     private fun refreshCharset() {
         charset = book.fileCharset()
@@ -117,36 +118,8 @@ class TextFile(private var book: Book) {
 
     fun getContent(chapter: BookChapter): String {
         refreshCharset()
-        val start = chapter.start!!
-        val end = chapter.end!!
-        if (txtBuffer == null || start > bufferEnd || end < bufferStart) {
-            LocalBook.getBookInputStream(book).use { bis ->
-                bufferStart = txtBufferSize * (start / txtBufferSize)
-                txtBuffer = ByteArray(min(txtBufferSize, bis.available() - bufferStart.toInt()))
-                bufferEnd = bufferStart + txtBuffer!!.size
-                bis.skip(bufferStart)
-                bis.read(txtBuffer)
-            }
-        }
-
-        val count = (end - start).toInt()
-        val buffer = ByteArray(count)
-
-        @Suppress("ConvertTwoComparisonsToRangeCheck")
-        if (start < bufferEnd && end > bufferEnd || start < bufferStart && end > bufferStart) {
-            /** 章节内容在缓冲区交界处 */
-            LocalBook.getBookInputStream(book).use { bis ->
-                bis.skip(start)
-                bis.read(buffer)
-            }
-        } else {
-            /** 章节内容在缓冲区内 */
-            txtBuffer!!.copyInto(
-                buffer,
-                0,
-                (start - bufferStart).toInt(),
-                (end - bufferStart).toInt()
-            )
+        val buffer = textWindow.read(requireNotNull(chapter.start), requireNotNull(chapter.end)) {
+            LocalBook.getBookInputStream(book)
         }
 
         return String(buffer, charset)
@@ -516,4 +489,80 @@ class TextFile(private var book: Book) {
         return rules
     }
 
+}
+
+/** 只缓存一个对齐窗口。流的 available() 不是文件长度，窗口末端只由实际读到的字节决定。 */
+internal class TxtWindow {
+    private val capacity = 8 * 1024 * 1024
+    private data class Window(val start: Long, val bytes: ByteArray)
+    private var cached: Window? = null
+
+    @Synchronized
+    fun read(start: Long, end: Long, open: () -> InputStream): ByteArray {
+        require(start >= 0 && end >= start && end - start <= Int.MAX_VALUE) { "TXT 章节区间无效" }
+        checkInterrupted()
+        if (start == end) return ByteArray(0)
+        val old = cached
+        if (old != null && start >= old.start && end - old.start <= old.bytes.size) {
+            return old.bytes.copyOfRange((start - old.start).toInt(), (end - old.start).toInt())
+        }
+
+        val base = start - start % capacity
+        if (end - base > capacity) {
+            // 跨窗时只读请求区间，避免为一个章节重复打开来源。
+            val length = (end - start).toInt()
+            val bytes = open().use { it.readRange(start, length, length) }
+            checkInterrupted()
+            return bytes
+        }
+        val required = (end - base).toInt()
+        val bytes = open().use { it.readRange(base, required, capacity) }
+        // 跳过、读取、关闭任一步失败都不能把旧窗口替换成未完成的数据。
+        checkInterrupted()
+        cached = Window(base, bytes)
+        return bytes.copyOfRange((start - base).toInt(), required)
+    }
+
+    private fun InputStream.readRange(offset: Long, required: Int, limit: Int): ByteArray {
+        // 不按未经验证的目录长度一次性分配大数组，跳不过的字节复用首块缓冲区丢弃。
+        var bytes = ByteArray(min(limit, 64 * 1024))
+        var remaining = offset
+        while (remaining > 0) {
+            checkInterrupted()
+            val skipped = skip(remaining)
+            if (skipped !in 0L..remaining) throw IOException("TXT 跳过字节数无效")
+            if (skipped > 0) {
+                remaining -= skipped
+            } else {
+                val count = readProgress(bytes, 0, min(remaining, bytes.size.toLong()).toInt())
+                if (count < 0) throw EOFException("TXT 未到章节起点已结束")
+                remaining -= count
+            }
+        }
+
+        var used = 0
+        while (used < limit) {
+            checkInterrupted()
+            if (used == bytes.size) bytes = bytes.copyOf(min(limit.toLong(), used * 2L).toInt())
+            val count = readProgress(bytes, used, bytes.size - used)
+            if (count < 0) break
+            used += count
+        }
+        if (used < required) throw EOFException("TXT 章节数据不完整")
+        return if (used == bytes.size) bytes else bytes.copyOf(used)
+    }
+
+    private fun InputStream.readProgress(bytes: ByteArray, offset: Int, length: Int): Int {
+        val count = read(bytes, offset, length)
+        if (count !in -1..length) throw IOException("TXT 读取字节数无效")
+        if (count != 0) return count
+        val next = read()
+        if (next < 0) return -1
+        bytes[offset] = next.toByte()
+        return 1
+    }
+
+    private fun checkInterrupted() {
+        if (Thread.currentThread().isInterrupted) throw InterruptedIOException("TXT 章节读取中断")
+    }
 }
