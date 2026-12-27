@@ -70,6 +70,7 @@ import com.kiyori.runtime.tools.agent.PhoneAgentJobRegistry
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.coroutineContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -77,6 +78,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -352,6 +354,21 @@ class MessageProcessingDelegate(
             }
         }
 
+        /** 审计与展示分别报告故障，任一失败都不得重入正文保存。 */
+        internal suspend fun observeFinalMessage(
+            onError: suspend (Exception) -> Unit,
+            observe: suspend () -> Unit,
+        ) {
+            coroutineContext.ensureActive()
+            try {
+                observe()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                onError(error)
+            }
+        }
+
         /** 统计和完成通知的消费者不同。群聊及自动续聊只能在回执释放后收到完成信号。 */
         internal suspend fun finalizeTurnStatisticsBeforeRelease(
             shouldNotifyTurnComplete: Boolean,
@@ -461,8 +478,86 @@ class MessageProcessingDelegate(
     val currentTurnToolInvocationCountByChatId: StateFlow<Map<String, Int>> =
         _currentTurnToolInvocationCountByChatId.asStateFlow()
 
+    /** 取消方会在 join 前取得活动流。即使等待超时，也必须看到同一轮的最终写入已经开始。 */
+    internal class FinalAssistantCommit(private val receipt: ChatTurnSubmissionReceipt) {
+        @Volatile var started = false
+            private set
+        @Volatile private var claimedMessage: ChatMessage? = null
+
+        fun claimedFor(owner: ChatTurnSubmissionReceipt): ChatMessage? =
+            if (owner === receipt) claimedMessage else null
+
+        suspend fun requireOwner(coordinator: ChatTurnAdmissionCoordinator, claim: () -> Unit = {}) {
+            coroutineContext.ensureActive()
+            // 与 beginCancellation 互斥，槽锁内只检查和认领，不触发存储或回执回调。
+            val current = coordinator.publishIfRunning(receipt, claim)
+            if (!current) throw CancellationException("Assistant turn no longer owns publication")
+        }
+
+        private suspend fun persistFinal(
+            candidate: ChatMessage,
+            write: suspend (ChatMessage) -> Unit,
+        ): ChatMessage {
+            val snapshot = candidate.copy(contentStream = null)
+            // ChatMessage 的正文可变，显示窗口可能持有写入参数，保留独立的回执副本。
+            write(snapshot.copy())
+            return snapshot
+        }
+
+        suspend fun publish(
+            coordinator: ChatTurnAdmissionCoordinator,
+            candidate: ChatMessage,
+            write: suspend (ChatMessage) -> Unit,
+            onWriteFailure: suspend (Exception) -> EnhancedInputProcessingState.Error,
+            onConfirmed: suspend (ChatMessage) -> Unit,
+        ): EnhancedInputProcessingState {
+            requireOwner(coordinator) {
+                check(!started) { "Final assistant write already attempted" }
+                started = true
+            }
+            val confirmed = try {
+                persistFinal(candidate, write)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                try {
+                    requireOwner(coordinator)
+                } catch (cancelled: CancellationException) {
+                    cancelled.addSuppressed(failure)
+                    throw cancelled
+                }
+                return onWriteFailure(failure)
+            }
+            // 在停止可接管的同一把槽锁中决定快照归属。此后即使发送协程停在回调前，
+            // 取消方也会用已认领的快照结算原回执，不会把它补成 null。
+            requireOwner(coordinator) { claimedMessage = confirmed }
+            receipt.publishFinalAssistantMessage(confirmed)
+            // Deferred 回调可以同步发起停止，不能单凭 Job 尚未取消就继续发完成审计。
+            requireOwner(coordinator)
+            onConfirmed(confirmed)
+            requireOwner(coordinator)
+            return EnhancedInputProcessingState.Completed
+        }
+
+        suspend fun present(
+            coordinator: ChatTurnAdmissionCoordinator,
+            audit: suspend () -> Unit,
+            speak: suspend () -> Unit,
+            scroll: () -> Unit,
+            onError: suspend (Exception) -> Unit,
+        ) {
+            requireOwner(coordinator)
+            audit()
+            requireOwner(coordinator)
+            observeFinalMessage(onError, speak)
+            requireOwner(coordinator)
+            observeFinalMessage(onError) { scroll() }
+        }
+    }
+
     private data class ActiveStreamingTurn(
         val message: ChatMessage,
+        val finalCommit: FinalAssistantCommit,
         val segmentedMessages: MutableList<ChatMessage>? = null,
     )
 
@@ -472,7 +567,7 @@ class MessageProcessingDelegate(
         @Volatile var externalRunner: ExternalEngineTurnRunner? = null,
         var responseStream: SharedStream<String>? = null,
         // 取消收尾必须持有运行态对象；Room 不保存 contentStream，重载后无法识别当前流消息。
-        var activeStreamingTurn: ActiveStreamingTurn? = null,
+        @Volatile var activeStreamingTurn: ActiveStreamingTurn? = null,
         var streamCollectionJob: Job? = null,
         var stateCollectionJob: Job? = null,
         var currentTurnOptions: ChatTurnOptions = ChatTurnOptions(),
@@ -522,6 +617,7 @@ class MessageProcessingDelegate(
         val frozenBuiltInPlanRoute: com.kiyori.capability.engines.ExecutionRoute.BuiltInPlan? = null,
     ) {
         val turnId: Long = receipt.turnId
+        val finalCommit = FinalAssistantCommit(receipt)
         val activeChatId: String = chatId
         val effectivePersistTurn: Boolean = turnOptions.persistTurn
         val effectiveHideUserMessage: Boolean =
@@ -905,6 +1001,7 @@ class MessageProcessingDelegate(
         val chatRuntime = runtimeFor(chatId)
         chatRuntime.cancellationMutex.withLock {
             val receipt = admissionCoordinator.beginCancellation(chatId, expectedTurnId) ?: return@withLock
+            val claimedMessage = chatRuntime.activeStreamingTurn?.finalCommit?.claimedFor(receipt)
             // 接管后必须等待旧 Job 退出，不能因发起取消的调用方离开而放行下一轮。
             withContext(NonCancellable) {
                 try {
@@ -945,7 +1042,7 @@ class MessageProcessingDelegate(
                             chatRuntime.streamCollectionJob?.cancel()
                         }
                     }
-                    if (activeTurn != null) {
+                    if (activeTurn != null && !activeTurn.finalCommit.started) {
                         // 取消清理仍持有本轮槽位。把已经投影的正文交给同一回执，避免续聊后按时间猜测归属。
                         val partial = detachStreamingAiMessage(chatId, activeTurn, snapshot)
                         if (AssistantReplayHistoryProjector.isDurable(partial.content)) {
@@ -959,6 +1056,7 @@ class MessageProcessingDelegate(
                     cleanupRuntimeAfterSend(
                         chatId, chatRuntime, receipt.turnId, EnhancedInputProcessingState.Idle,
                         fromCancellation = true,
+                        finalMessage = claimedMessage,
                     )
                 }
             }
@@ -1537,7 +1635,7 @@ class MessageProcessingDelegate(
                     startAndAwaitAssistantResponseCollection(state)
                     completeAssistantResponse(state)
                 }
-                state.terminalOutcome = "completed"
+                state.terminalOutcome = "provider_completed"
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) {
                     val cancellation =
@@ -1681,10 +1779,19 @@ class MessageProcessingDelegate(
     }
 
     private suspend fun finishSendUserMessageTurn(state: SendUserMessageTurnState) {
-        var deferTurnCompleteToAsyncJob = false
         var finalized = false
         try {
             ensureAssistantTurnTerminalOutcome(state)
+            // 这里已经离开 Provider 的异常处理区。写入结果未知时不能再走失败前缀补写。
+            if (state.terminalOutcome == "provider_completed") {
+                val finalizeMessageStartTime = messageTimingNow()
+                finalizeMessageAndNotify(state)
+                logMessageTiming(
+                    stage = "delegate.finalizeMessage",
+                    startTimeMs = finalizeMessageStartTime,
+                    details = "chatId=${state.activeChatId}, notifyTurnComplete=${state.shouldNotifyTurnComplete}"
+                )
+            }
             // 失败/取消也需保存供应商报告覆盖率，但不能触发 Completed 通知。
             // 请求准备失败时服务可能还带着上一轮累计，必须排除未启动的本轮。
             if (state.terminalOutcome != "completed" && state.providerExecutionStarted &&
@@ -1697,40 +1804,6 @@ class MessageProcessingDelegate(
                     }
                 }
             }
-            val finalizeMessageStartTime = messageTimingNow()
-            deferTurnCompleteToAsyncJob =
-                if (
-                    state.cancellationToPropagate == null &&
-                        state.terminalOutcome == "completed"
-                ) {
-                    finalizeMessageAndNotify(
-                        chatId = state.chatId,
-                        activeChatId = state.activeChatId,
-                        aiMessageProvider = { state.aiMessage },
-                        isWaifuModeEnabled = state.isWaifuModeEnabled,
-                        skipFinalAutoRead =
-                            state.didStreamAutoRead && !state.isWaifuModeEnabled,
-                        syncWaifuMessageMetrics = { sourceMessage ->
-                            syncWaifuMessageMetrics(state, sourceMessage)
-                        },
-                        calculateNextWindowSize = state.calculateNextWindowSize,
-                        turnOptions = state.turnOptions,
-                        receipt = state.receipt
-                    )
-                } else {
-                    AppLogger.d(
-                        TAG,
-                        "非成功回合不执行 Completed 消息收尾: chatId=${state.activeChatId}, " +
-                            "outcome=${state.terminalOutcome}"
-                    )
-                    false
-                }
-            logMessageTiming(
-                stage = "delegate.finalizeMessage",
-                startTimeMs = finalizeMessageStartTime,
-                details = "chatId=${state.activeChatId}, notifyTurnComplete=${state.shouldNotifyTurnComplete}"
-            )
-
             finalized = true
         } finally {
             // 最终消息写入也可能被取消。释放 hook 和准入不能依赖这一步顺利返回。
@@ -1756,7 +1829,7 @@ class MessageProcessingDelegate(
             val finalState = if (finalized) state.finalInputStateAfterSend else null
             finalizeTurnStatisticsBeforeRelease(
                 shouldNotifyTurnComplete = finalized && state.shouldNotifyTurnComplete,
-                deferTurnCompleteToAsyncJob = deferTurnCompleteToAsyncJob,
+                deferTurnCompleteToAsyncJob = false,
                 persistStatistics = {
                     val nextWindowSize = state.calculateNextWindowSize?.invoke()
                     onTurnStatisticsReady(state.activeChatId, state.service, nextWindowSize, state.turnOptions)
@@ -1768,7 +1841,6 @@ class MessageProcessingDelegate(
                     cleanupRuntimeAfterSend(
                         state.chatId, state.chatRuntime, state.turnId,
                         finalState ?: EnhancedInputProcessingState.Idle,
-                        publishTerminalState = !deferTurnCompleteToAsyncJob,
                     )
                 },
                 notifyTurnComplete = {
@@ -2291,6 +2363,7 @@ class MessageProcessingDelegate(
             state.chatRuntime.activeStreamingTurn =
                 ActiveStreamingTurn(
                     message = state.aiMessage,
+                    finalCommit = state.finalCommit,
                     segmentedMessages =
                         if (state.isWaifuModeEnabled) state.waifuEmittedMessages else null,
                 )
@@ -2629,7 +2702,10 @@ class MessageProcessingDelegate(
                     TAG,
                     "autoRead[remaining] firstSegment=$isFirstAutoReadSegment rawLen=${remaining.length} trimmedLen=${remaining.trim().length}"
                 )
-                flushAutoReadSegment(remaining, interrupt = isFirstAutoReadSegment)
+                // 尾段在次级流观察器之外，朗读故障不能触发主流的失败投影。
+                observeFinalMessage(onError = ::logFinalPresentationFailure) {
+                    flushAutoReadSegment(remaining, interrupt = isFirstAutoReadSegment)
+                }
             }
         }
     }
@@ -2779,8 +2855,23 @@ class MessageProcessingDelegate(
                     waitDurationMs = waitDurationMs,
                 ).withProviderUsageAggregate(state.turnProviderUsage)
         }
-        state.aiMessage = state.aiMessage.copy(completedAt = System.currentTimeMillis())
-        if (state.effectivePersistTurn) {
+        // 冻结已经闭合且通过非空检查的正文；后续不再重读流或生成第二个完成时间。
+        state.aiMessage = state.aiMessage.copy(contentStream = null, completedAt = System.currentTimeMillis())
+        if (state.isWaifuModeEnabled) {
+            syncWaifuMessageMetrics(state, state.aiMessage)
+        }
+    }
+
+    private suspend fun recordFinalMessageAudit(state: SendUserMessageTurnState, confirmed: Boolean) {
+        if (!state.effectivePersistTurn) return
+        state.finalCommit.requireOwner(admissionCoordinator)
+        observeFinalMessage(onError = { failure ->
+            AppLogger.e(TAG, "最终回答审计失败: ${failure.javaClass.simpleName}")
+            state.finalCommit.requireOwner(admissionCoordinator)
+            observeFinalMessage(onError = { gap ->
+                AppLogger.e(TAG, "审计中断标记写入失败: ${gap.javaClass.simpleName}")
+            }) { conversationAuditRepository.markRecordingInterrupted(state.chatId) }
+        }) {
             conversationAuditRepository.appendEvent(
                 ConversationAuditEventRequest(
                     chatId = state.chatId,
@@ -2791,7 +2882,7 @@ class MessageProcessingDelegate(
                     messageTimestamp = state.aiMessage.timestamp,
                     variantIndex = 0,
                     terminalState = "COMPLETED",
-                    completeness = ConversationAuditCompletenessStatus.COMPLETE,
+                    completeness = ConversationAuditCompletenessStatus.IN_PROGRESS,
                     payloads =
                         listOf(
                             ConversationAuditPayloadInput.text(
@@ -2818,6 +2909,26 @@ class MessageProcessingDelegate(
                         ),
                 )
             )
+            state.finalCommit.requireOwner(admissionCoordinator)
+            if (!confirmed) {
+                conversationAuditRepository.appendEvent(
+                    ConversationAuditEventRequest(
+                        chatId = state.chatId,
+                        category = "ASSISTANT",
+                        eventType = "ASSISTANT_PROJECTION_UNCONFIRMED",
+                        actor = "KIYORI",
+                        summary = "未能确认最终 AI 回答已写入聊天投影",
+                        messageTimestamp = state.aiMessage.timestamp,
+                        variantIndex = state.aiMessage.selectedVariantIndex,
+                        terminalState = "FAILED",
+                        completeness = ConversationAuditCompletenessStatus.PARTIAL,
+                        failureCode = "ASSISTANT_PROJECTION_UNCONFIRMED",
+                    )
+                )
+                state.finalCommit.requireOwner(admissionCoordinator)
+                conversationAuditRepository.seal(state.chatId, reason = "TURN_FAILED")
+                return@observeFinalMessage
+            }
             conversationAuditRepository.appendEvent(
                 ConversationAuditEventRequest(
                     chatId = state.chatId,
@@ -2839,26 +2950,29 @@ class MessageProcessingDelegate(
                         ),
                 )
             )
+            state.finalCommit.requireOwner(admissionCoordinator)
             conversationAuditRepository.seal(
                 state.chatId,
                 reason = "TURN_COMPLETED",
             )
         }
+    }
 
-        if (state.isWaifuModeEnabled) {
-            syncWaifuMessageMetrics(state, state.aiMessage)
+    private fun markAssistantCompleted(state: SendUserMessageTurnState) {
+        // 审计与朗读可以挂起。恢复时若停止已接管，不得再改动后续回合的摘要显示标记。
+        val summarizing = if (pendingAsyncSummaryUiByChatId.containsKey(state.chatId)) {
+            EnhancedInputProcessingState.Summarizing(context.getString(R.string.message_summarizing))
+        } else null
+        val published = admissionCoordinator.publishIfRunning(state.receipt) {
+            state.terminalOutcome = "completed"
+            state.shouldNotifyTurnComplete = true
+            state.finalInputStateAfterSend = EnhancedInputProcessingState.Completed
+            if (summarizing != null && pendingAsyncSummaryUiByChatId.containsKey(state.chatId)) {
+                setSuppressIdleCompletedStateForChat(state.chatId, true)
+                state.finalInputStateAfterSend = summarizing
+            }
         }
-
-        state.shouldNotifyTurnComplete = true
-        state.finalInputStateAfterSend = EnhancedInputProcessingState.Completed
-
-        if (pendingAsyncSummaryUiByChatId.containsKey(state.chatId)) {
-            setSuppressIdleCompletedStateForChat(state.chatId, true)
-            state.finalInputStateAfterSend =
-                EnhancedInputProcessingState.Summarizing(
-                    context.getString(R.string.message_summarizing)
-                )
-        }
+        if (!published) throw CancellationException("Assistant turn was stopped during finalization")
 
         logMessageTiming(
             stage = "delegate.responseProcessingComplete",
@@ -3328,69 +3442,62 @@ class MessageProcessingDelegate(
         )
     }
 
-    private suspend fun finalizeMessageAndNotify(
-        chatId: String?,
-        activeChatId: String?,
-        aiMessageProvider: () -> ChatMessage,
-        isWaifuModeEnabled: Boolean,
-        skipFinalAutoRead: Boolean,
-        syncWaifuMessageMetrics: suspend (ChatMessage) -> Unit,
-        calculateNextWindowSize: (suspend () -> Int?)? = null,
-        turnOptions: ChatTurnOptions = ChatTurnOptions(),
-        receipt: ChatTurnSubmissionReceipt? = null
-    ): Boolean {
-        try {
-            val aiMessage = aiMessageProvider()
-            // 优先使用共享流的全量重放缓存重建最终文本，避免完成信号早于收集协程处理尾部字符时丢字。
-            val finalContent = resolveFinalContent(aiMessage)
-            val replaySafeContent =
-                AssistantReplayHistoryProjector.project(finalContent).content
-            aiMessage.content = replaySafeContent
-            val completedAt = System.currentTimeMillis()
-
-            withContext(Dispatchers.IO) {
-                if (isWaifuModeEnabled) {
-                    val waifuFinal = aiMessage.copy(content = replaySafeContent, contentStream = null, completedAt = completedAt)
-                    syncWaifuMessageMetrics(waifuFinal)
-                    receipt?.publishFinalAssistantMessage(waifuFinal)
-                    forceEmitScrollToBottom(chatId)
-                } else {
-                    // 普通模式，直接清理流；落库与回执提交保持在 IO 线程，避免长回答收尾阻塞主线程。
-                    val finalMessage =
-                        aiMessage.copy(
-                            content = replaySafeContent,
-                            contentStream = null,
-                            completedAt = completedAt,
-                        )
-                    if (turnOptions.persistTurn && chatId != null) {
-                        addMessageToChat(chatId, finalMessage)
+    private suspend fun finalizeMessageAndNotify(state: SendUserMessageTurnState) {
+        if (state.effectivePersistTurn && !state.isWaifuModeEnabled) {
+            val result = state.finalCommit.publish(
+                coordinator = admissionCoordinator,
+                candidate = state.aiMessage,
+                write = { message -> addMessageToChat(state.chatId, message) },
+                onWriteFailure = { failure ->
+                    state.terminalFailure = failure
+                    AppLogger.e(TAG, "最终回答写入未确认: ${failure.javaClass.simpleName}")
+                    EnhancedInputProcessingState.Error(context.getString(R.string.save_failed))
+                },
+                onConfirmed = { message ->
+                    state.aiMessage = message
+                    presentFinalMessage(state)
+                },
+            )
+            if (result is EnhancedInputProcessingState.Error) {
+                // 内存可能已更新，甚至正文行已提交。不要再尝试保存或声称原记录已丢失。
+                state.terminalOutcome = "final_write_unconfirmed"
+                state.finalInputStateAfterSend = result
+                state.shouldNotifyTurnComplete = false
+                recordFinalMessageAudit(state, confirmed = false)
+                observeFinalMessage(onError = ::logFinalPresentationFailure) {
+                    withContext(Dispatchers.Main) {
+                        admissionCoordinator.publishIfRunning(state.receipt) { showErrorMessage(result.message) }
                     }
-                    // R3-08: 在释放回合槽位前将本次已持久化的专属最终消息快照绑定到 receipt，
-                    // 慢客户端消费终态时绝不会因后续回合 B 落库而串读消息。
-                    receipt?.publishFinalAssistantMessage(finalMessage)
-                    AppLogger.d(
-                        TAG,
-                        "autoRead[final] enabled=${getIsAutoReadEnabled()} skipFinalAutoRead=$skipFinalAutoRead len=${replaySafeContent.length}"
-                    )
-                    // 如果启用了自动朗读，则朗读完整消息
-                    if (getIsAutoReadEnabled() && !skipFinalAutoRead) {
-                        withContext(Dispatchers.Main) {
-                            speakMessageHandler(replaySafeContent, true)
-                        }
-                    }
-                    forceEmitScrollToBottom(chatId)
                 }
+                return
             }
-        } catch (e: UninitializedPropertyAccessException) {
-            AppLogger.d(TAG, "AI消息未初始化，跳过流清理步骤")
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            AppLogger.d(TAG, "消息收尾阶段被取消，跳过waifu收尾处理")
-            throw e
-        } catch (e: Exception) {
-            // 收尾失败时不能再次保存未经投影的正文，否则下一轮会重新暴露未闭合工具事务。
-            AppLogger.e(TAG, "消息收尾失败，未写入不安全的部分消息", e)
+        } else {
+            // 临时回合不落库，分段回合只写各段，均不能在此额外追加一条普通回答。
+            state.receipt.publishFinalAssistantMessage(state.aiMessage)
+            presentFinalMessage(state)
         }
-        return false
+        markAssistantCompleted(state)
+    }
+
+    private suspend fun presentFinalMessage(state: SendUserMessageTurnState) {
+        state.finalCommit.present(
+            coordinator = admissionCoordinator,
+            audit = { recordFinalMessageAudit(state, confirmed = true) },
+            speak = {
+                if (!state.isWaifuModeEnabled && !state.didStreamAutoRead && getIsAutoReadEnabled()) {
+                    withContext(Dispatchers.Main) {
+                        state.finalCommit.requireOwner(admissionCoordinator)
+                        speakMessageHandler(state.aiMessage.content, true)
+                    }
+                }
+            },
+            scroll = { forceEmitScrollToBottom(state.chatId) },
+            onError = ::logFinalPresentationFailure,
+        )
+    }
+
+    private suspend fun logFinalPresentationFailure(error: Exception) {
+        AppLogger.w(TAG, "回答展示或朗读失败: ${error.javaClass.simpleName}")
     }
 
     private fun cleanupRuntimeAfterSend(
@@ -3399,10 +3506,10 @@ class MessageProcessingDelegate(
         turnId: Long,
         finalState: EnhancedInputProcessingState,
         fromCancellation: Boolean = false,
-        publishTerminalState: Boolean = true,
         resetServiceToIdle: EnhancedAIService? = null,
+        finalMessage: ChatMessage? = null,
     ): Boolean = admissionCoordinator.releaseIfMatches(
-        chatId, turnId, finalState, fromCancellation = fromCancellation,
+        chatId, turnId, finalState, finalMessage = finalMessage, fromCancellation = fromCancellation,
     ) {
         // 回执完成后等待者可立即发下一轮，所有旧回合的写操作必须先完成。
         chatRuntime.sendJob = null
@@ -3423,7 +3530,7 @@ class MessageProcessingDelegate(
         }
         chatRuntime.isLoading.value = false
         updateGlobalLoadingState()
-        if (publishTerminalState) setChatInputProcessingState(chatId, finalState)
+        setChatInputProcessingState(chatId, finalState)
         if (fromCancellation) {
             runCatching {
                 EnhancedAIService.getChatInstance(context, chatId)
