@@ -37,10 +37,15 @@ import com.ai.assistance.operit.data.dao.AiMessageUsageRecord
 import com.ai.assistance.operit.data.dao.TopChatTokenUsageRow
 import com.ai.assistance.operit.data.db.AppDatabase
 import com.ai.assistance.operit.data.model.BillingMode
+import com.ai.assistance.operit.data.model.saturatedProviderUsageIntSum
+import com.ai.assistance.operit.data.model.saturatedProviderUsageLongSum
 import com.ai.assistance.operit.data.preferences.ApiPreferences
 import com.kiyori.data.collects.DefaultModelPricingCollect
 import com.kiyori.data.collects.PricingCurrency
-import com.kiyori.data.repository.ChatHistoryManager
+import com.kiyori.data.repository.UsageAmounts
+import com.kiyori.data.repository.UsageHistory
+import com.kiyori.data.repository.UsageWindow
+import com.kiyori.data.repository.readUsageHistory
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
@@ -55,17 +60,16 @@ import com.kiyori.platform.util.AppLogger
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriLazyListScrollHandle
 import com.kiyori.ui.components.KiyoriOutlinedTextField
-import kotlinx.coroutines.flow.first
 import com.kiyori.ui.components.KiyoriTopBarActionPill
 import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.ui.components.settings.kiyoriSettingsOutlinedTextFieldColors
 import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -78,6 +82,10 @@ private data class ModelUsageRowData(
     val outputTokens: Long,
     val cachedInputTokens: Long,
     val requestCount: Int,
+    val cacheHitRate: Double?,
+    val estimated: Boolean,
+    val incomplete: Boolean,
+    val tokensKnown: Boolean,
     val costCny: Double,
     val cacheSavingsCny: Double,
     val inputPriceCny: Double,
@@ -85,9 +93,8 @@ private data class ModelUsageRowData(
     val billingMode: BillingMode,
     val pricePerRequestCny: Double,
 ) {
-    val totalTokens: Long get() = inputTokens + outputTokens
-    val cacheHitRate: Double?
-        get() = if (inputTokens > 0L) (cachedInputTokens.toDouble() / inputTokens.toDouble()).coerceIn(0.0, 1.0) else null
+    val totalTokens: Long get() = saturatedProviderUsageLongSum(inputTokens, outputTokens)
+    val costKnown: Boolean get() = if (billingMode == BillingMode.COUNT) !estimated || requestCount > 0 else tokensKnown
 }
 
 private enum class UsageTimeRange(val label: Int, val days: Int?) {
@@ -124,7 +131,6 @@ fun TokenUsageStatisticsScreen(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val apiPreferences = remember { ApiPreferences.getInstance(context) }
-    val chatHistoryManager = remember { ChatHistoryManager.getInstance(context) }
     val database = remember { AppDatabase.getDatabase(context.applicationContext) }
     val usageHistoryLoadFailedMessage = stringResource(R.string.settings_usage_history_load_failed)
 
@@ -134,11 +140,9 @@ fun TokenUsageStatisticsScreen(
     var shareDimension by rememberSaveable { mutableStateOf(UsageShareDimension.MODEL) }
     var modelSortKey by rememberSaveable { mutableStateOf(ModelSortKey.TOKENS) }
 
-    var totalChats by remember { mutableIntStateOf(0) }
-    var totalMessages by remember { mutableIntStateOf(0) }
-    var recentMessageRecords by remember { mutableStateOf<List<AiMessageUsageRecord>>(emptyList()) }
-    var topChats by remember { mutableStateOf<List<TopChatTokenUsageRow>>(emptyList()) }
-    var chatTitles by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    val window = remember { UsageWindow(System.currentTimeMillis(), ZoneId.systemDefault()) }
+    var history by remember { mutableStateOf<UsageHistory?>(null) }
+    val recentMessageRecords = history?.records.orEmpty()
 
     val providerModelTokenUsage = remember { mutableStateMapOf<String, Triple<Long, Long, Long>>() }
     val providerModelRequestCounts = remember { mutableStateMapOf<String, Int>() }
@@ -244,22 +248,6 @@ fun TokenUsageStatisticsScreen(
         providerModelRequestCounts.putAll(requestCounts)
     }
 
-    LaunchedEffect(recentMessageRecords) {
-        chatTitles = if (recentMessageRecords.isEmpty()) {
-            emptyMap()
-        } else {
-            withContext(Dispatchers.IO) {
-                val neededIds = recentMessageRecords.mapTo(HashSet()) { it.chatId }
-                // 单次批量读取替代 N+1 逐条 getChatById 查询，显著降低大历史量下的主线程唤醒与 SQLite I/O。
-                runCatching { database.chatDao().getAllChats().first() }
-                    .getOrDefault(emptyList())
-                    .asSequence()
-                    .filter { it.id in neededIds }
-                    .associate { it.id to it.title }
-            }
-        }
-    }
-
     LaunchedEffect(Unit) {
         val rate = apiPreferences.getUsdToCnyExchangeRate()
         if (rate > 0.0) {
@@ -268,24 +256,11 @@ fun TokenUsageStatisticsScreen(
         }
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(database, window) {
         try {
-            val thirtyDaysAgo = LocalDate.now()
-                .minusDays(29)
-                .atStartOfDay(ZoneId.systemDefault())
-                .toInstant()
-                .toEpochMilli()
-            val (chatsCount, msgsCount, records, topChatRows) = withContext(Dispatchers.IO) {
-                val c = chatHistoryManager.getTotalChatCount()
-                val m = chatHistoryManager.getTotalMessageCount()
-                val r = database.messageDao().getAiUsageRecordsSince(thirtyDaysAgo)
-                val t = database.chatDao().getTopChatsByTokenUsage(8)
-                Quadruple(c, m, r, t)
-            }
-            totalChats = chatsCount
-            totalMessages = msgsCount
-            recentMessageRecords = records
-            topChats = topChatRows
+            history = withContext(Dispatchers.IO) { readUsageHistory(database, window) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: Exception) {
             AppLogger.e(TOKEN_USAGE_LOG_TAG, "Failed to load chat usage analytics", error)
             snackbarHostState.showSnackbar(usageHistoryLoadFailedMessage)
@@ -295,10 +270,7 @@ fun TokenUsageStatisticsScreen(
     // 费用计算助手（统一返回 CNY 基准，展示时再按 displayCurrency 转换）
     fun computeCostAndSavingsCny(
         providerModel: String,
-        input: Long,
-        output: Long,
-        cached: Long,
-        requests: Int,
+        usage: UsageAmounts,
     ): Pair<Double, Double> {
         val defaults = DefaultModelPricingCollect.getDefaultPricing(providerModel)
         val currency = modelCurrencies[providerModel] ?: defaults.currency
@@ -310,17 +282,12 @@ fun TokenUsageStatisticsScreen(
                     defaults.outputPricePerMillion,
                     defaults.cachedInputPricePerMillion
                 )
-                val clampedCached = cached.coerceIn(0L, input)
-                val nonCached = (input - clampedCached).coerceAtLeast(0L)
-                val costNative = (nonCached / 1_000_000.0 * pricing.first) +
-                    (output / 1_000_000.0 * pricing.second) +
-                    (clampedCached / 1_000_000.0 * pricing.third)
-                val savingsNative = (clampedCached / 1_000_000.0 * (pricing.first - pricing.third).coerceAtLeast(0.0))
+                val (costNative, savingsNative) = usage.tokenCostAndSavings(pricing)
                 convertToCny(costNative, currency, usdToCnyRate) to convertToCny(savingsNative, currency, usdToCnyRate)
             }
             BillingMode.COUNT -> {
                 val pricePerReq = modelPricePerRequest[providerModel] ?: defaults.pricePerRequest
-                convertToCny(requests * pricePerReq, currency, usdToCnyRate) to 0.0
+                convertToCny((usage.requests ?: 0) * pricePerReq, currency, usdToCnyRate) to 0.0
             }
         }
     }
@@ -331,13 +298,9 @@ fun TokenUsageStatisticsScreen(
     }
 
     // 按当前时间窗过滤消息记录
-    val filteredRecords = remember(recentMessageRecords, selectedRange) {
+    val filteredRecords = remember(recentMessageRecords, selectedRange, window) {
         val days = selectedRange.days ?: return@remember recentMessageRecords
-        val startMillis = LocalDate.now()
-            .minusDays((days - 1).toLong())
-            .atStartOfDay(ZoneId.systemDefault())
-            .toInstant()
-            .toEpochMilli()
+        val startMillis = window.start(days)
         recentMessageRecords.filter { it.timestamp >= startMillis }
     }
 
@@ -350,28 +313,28 @@ fun TokenUsageStatisticsScreen(
         modelPricing.toMap(),
         modelBillingMode.toMap(),
         modelPricePerRequest.toMap(),
+        modelCurrencies.toMap(),
         usdToCnyRate,
     ) {
-        val rawMap: Map<String, QuadTokens> = if (selectedRange == UsageTimeRange.ALL) {
+        val rawMap: Map<String, UsageAmounts> = if (selectedRange == UsageTimeRange.ALL) {
             providerModelTokenUsage.mapValues { (key, triple) ->
-                QuadTokens(
+                UsageAmounts(
                     input = triple.first,
                     output = triple.second,
                     cached = triple.third,
+                    cachePrompt = triple.first.takeIf { it > 0L && triple.third > 0L },
                     requests = providerModelRequestCounts[key] ?: 0,
+                    estimated = false,
+                    incomplete = false,
                 )
             }
         } else {
-            val acc = linkedMapOf<String, MutableQuadTokens>()
+            val acc = linkedMapOf<String, UsageAmounts>()
             filteredRecords.forEach { rec ->
                 val key = formatProviderModelKey(rec.provider, rec.modelName)
-                val bucket = acc.getOrPut(key) { MutableQuadTokens() }
-                bucket.input += rec.inputTokens
-                bucket.output += rec.outputTokens
-                bucket.cached += rec.cachedInputTokens
-                bucket.requests += rec.requestCount.coerceAtLeast(1)
+                acc[key] = acc[key]?.plus(rec.amounts) ?: rec.amounts
             }
-            acc.mapValues { (_, v) -> QuadTokens(v.input, v.output, v.cached, v.requests) }
+            acc
         }
 
         rawMap.entries.map { (providerModel, stats) ->
@@ -384,18 +347,20 @@ fun TokenUsageStatisticsScreen(
             )
             val billingMode = modelBillingMode[providerModel] ?: defaults.billingMode
             val pricePerReq = modelPricePerRequest[providerModel] ?: defaults.pricePerRequest
-            val (costCny, savingsCny) = computeCostAndSavingsCny(
-                providerModel, stats.input, stats.output, stats.cached, stats.requests
-            )
+            val (costCny, savingsCny) = computeCostAndSavingsCny(providerModel, stats)
             val split = providerModel.split(":", limit = 2)
             ModelUsageRowData(
                 providerModel = providerModel,
                 provider = split.firstOrNull().orEmpty().ifBlank { "OTHER" },
                 modelName = split.getOrNull(1)?.ifBlank { providerModel } ?: providerModel,
-                inputTokens = stats.input,
-                outputTokens = stats.output,
-                cachedInputTokens = stats.cached,
-                requestCount = stats.requests,
+                inputTokens = stats.input ?: 0L,
+                outputTokens = stats.output ?: 0L,
+                cachedInputTokens = stats.cached ?: 0L,
+                requestCount = stats.requests ?: 0,
+                cacheHitRate = stats.cacheHitRate?.coerceIn(0.0, 1.0),
+                estimated = stats.estimated,
+                incomplete = stats.incomplete,
+                tokensKnown = stats.input != null,
                 costCny = costCny,
                 cacheSavingsCny = savingsCny,
                 inputPriceCny = convertToCny(pricing.first, currency, usdToCnyRate),
@@ -414,15 +379,28 @@ fun TokenUsageStatisticsScreen(
         }
     }
 
-    val totalInputTokens = modelRows.sumOf { it.inputTokens }
-    val totalOutputTokens = modelRows.sumOf { it.outputTokens }
-    val totalCachedInputTokens = modelRows.sumOf { it.cachedInputTokens }
-    val totalTokens = totalInputTokens + totalOutputTokens
-    val totalRequests = modelRows.sumOf { it.requestCount }
+    val totalInputTokens = modelRows.fold(0L) { sum, row -> saturatedProviderUsageLongSum(sum, row.inputTokens) }
+    val totalOutputTokens = modelRows.fold(0L) { sum, row -> saturatedProviderUsageLongSum(sum, row.outputTokens) }
+    val totalCachedInputTokens = modelRows.fold(0L) { sum, row -> saturatedProviderUsageLongSum(sum, row.cachedInputTokens) }
+    val totalTokens = saturatedProviderUsageLongSum(totalInputTokens, totalOutputTokens)
+    val totalRequests = modelRows.fold(0) { sum, row -> saturatedProviderUsageIntSum(sum, row.requestCount) }
     val totalCostCny = modelRows.sumOf { it.costCny }
     val totalCacheSavingsCny = modelRows.sumOf { it.cacheSavingsCny }
-    val activeChatCount = if (selectedRange == UsageTimeRange.ALL) totalChats else filteredRecords.map { it.chatId }.distinct().size
-    val activeMessageCount = if (selectedRange == UsageTimeRange.ALL) totalMessages else filteredRecords.size
+    val activeChatCount = if (selectedRange == UsageTimeRange.ALL) {
+        history?.totalChats ?: 0
+    } else {
+        filteredRecords.map { it.chatId }.distinct().size
+    }
+    val activeMessageCount = if (selectedRange == UsageTimeRange.ALL) history?.totalMessages ?: 0 else filteredRecords.size
+    val windowUsage = remember(selectedRange, filteredRecords) {
+        if (selectedRange == UsageTimeRange.ALL) null
+        else filteredRecords.asSequence().map { it.amounts }.reduceOrNull(UsageAmounts::plus)
+    }
+    val hasCoverageGaps = remember(filteredRecords) {
+        filteredRecords.any {
+            it.amounts.estimated || it.amounts.incomplete || it.amounts.cachePrompt != it.amounts.input
+        }
+    }
 
     // 每日趋势点严格跟随当前时间窗；Room 明细仅加载近 30 天，因此“全部累计”最多展示近 30 天。
     val dailyPoints = remember(
@@ -435,8 +413,8 @@ fun TokenUsageStatisticsScreen(
         modelPricePerRequest.toMap(),
         modelCurrencies.toMap(),
     ) {
-        val zone = ZoneId.systemDefault()
-        val today = LocalDate.now(zone)
+        val zone = window.zone
+        val today = window.today
         val dayCount = when (selectedRange) {
             UsageTimeRange.TODAY -> 1
             UsageTimeRange.LAST_7D -> 7
@@ -450,41 +428,32 @@ fun TokenUsageStatisticsScreen(
         (0 until dayCount).map { offset ->
             val day = today.minusDays((dayCount - 1 - offset).toLong())
             val recs = byDate[day].orEmpty()
-            var uncached = 0L
-            var cached = 0L
-            var out = 0L
-            var costCny = 0.0
-            var reqs = 0
+            var amounts: UsageAmounts? = null
+            var costCny: Double? = null
             recs.forEach { r ->
-                val c = r.cachedInputTokens.coerceIn(0L, r.inputTokens)
-                uncached += (r.inputTokens - c).coerceAtLeast(0L)
-                cached += c
-                out += r.outputTokens
-                reqs += r.requestCount.coerceAtLeast(1)
+                amounts = amounts?.plus(r.amounts) ?: r.amounts
                 val key = formatProviderModelKey(r.provider, r.modelName)
-                costCny += computeCostAndSavingsCny(key, r.inputTokens, r.outputTokens, c, r.requestCount.coerceAtLeast(1)).first
+                val mode = modelBillingMode[key] ?: DefaultModelPricingCollect.getDefaultPricing(key).billingMode
+                val known = if (mode == BillingMode.COUNT) r.amounts.requests != null else r.amounts.input != null
+                if (known) costCny = (costCny ?: 0.0) + computeCostAndSavingsCny(key, r.amounts).first
             }
             UsageDailyPoint(
                 dateKey = day.format(dateFmt),
                 shortLabel = day.format(shortFmt),
-                uncachedInputTokens = uncached,
-                cachedInputTokens = cached,
-                outputTokens = out,
-                costDisplayAmount = toDisplayAmount(costCny),
-                requests = reqs,
+                amounts = amounts,
+                costDisplayAmount = costCny?.let { toDisplayAmount(it) },
             )
         }
     }
 
     // Top 对话同样受时间窗约束；非“全部累计”时按当前窗口消息聚合，标题来自聊天表。
-    val windowTopChats = remember(filteredRecords, topChats, chatTitles, selectedRange) {
+    val windowTopChats = remember(filteredRecords, history, selectedRange) {
         if (selectedRange == UsageTimeRange.ALL) {
-            topChats
+            history?.topChats.orEmpty()
         } else {
             aggregateWindowTopChats(
-                records = filteredRecords,
-                chatTitles = chatTitles,
-                fallbackTitles = topChats.associate { it.chatId to it.title },
+                records = filteredRecords.map { it.forRanking() },
+                chatTitles = history?.titles.orEmpty(),
             )
         }
     }
@@ -494,12 +463,14 @@ fun TokenUsageStatisticsScreen(
         when (shareDimension) {
             UsageShareDimension.MODEL -> {
                 val active = modelRows.filter { it.totalTokens > 0L }.sortedByDescending { it.totalTokens }.take(10)
-                val sum = active.sumOf { it.totalTokens }.coerceAtLeast(1L).toFloat()
+                val sum = active.sumOf { it.totalTokens.toDouble() }.coerceAtLeast(1.0).toFloat()
                 active.mapIndexed { idx, row ->
                     UsageShareBarItem(
                         id = "m_${row.providerModel}",
                         label = row.modelName,
-                        subtitle = "${row.provider} · ${formatCurrencyAmount(toDisplayAmount(row.costCny), displayCurrency)}",
+                        subtitle = if (row.costKnown) {
+                            "${row.provider} · ${formatCurrencyAmount(toDisplayAmount(row.costCny), displayCurrency)}"
+                        } else row.provider,
                         valueText = formatCompactTokenCount(row.totalTokens),
                         tokens = row.totalTokens,
                         fraction = (row.totalTokens / sum).coerceIn(0f, 1f),
@@ -512,16 +483,17 @@ fun TokenUsageStatisticsScreen(
                 val grouped = modelRows
                     .groupBy { it.provider }
                     .map { (provider, list) ->
-                        Triple(provider, list.sumOf { it.totalTokens }, list.sumOf { it.costCny })
+                        val tokens = list.fold(0L) { sum, row -> saturatedProviderUsageLongSum(sum, row.totalTokens) }
+                        Triple(provider, tokens, list.sumOf { it.costCny }.takeIf { list.any { row -> row.costKnown } })
                     }
                     .filter { it.second > 0L }
                     .sortedByDescending { it.second }
-                val sum = grouped.sumOf { it.second }.coerceAtLeast(1L).toFloat()
+                val sum = grouped.sumOf { it.second.toDouble() }.coerceAtLeast(1.0).toFloat()
                 grouped.mapIndexed { idx, (provider, tok, cost) ->
                     UsageShareBarItem(
                         id = "p_$provider",
                         label = provider,
-                        subtitle = formatCurrencyAmount(toDisplayAmount(cost), displayCurrency),
+                        subtitle = cost?.let { formatCurrencyAmount(toDisplayAmount(it), displayCurrency) },
                         valueText = formatCompactTokenCount(tok),
                         tokens = tok,
                         fraction = (tok / sum).coerceIn(0f, 1f),
@@ -531,9 +503,9 @@ fun TokenUsageStatisticsScreen(
             }
             UsageShareDimension.CHAT -> {
                 val active = windowTopChats.take(6)
-                val sum = active.sumOf { it.inputTokens + it.outputTokens }.coerceAtLeast(1L).toFloat()
+                val sum = active.sumOf { it.inputTokens.toDouble() + it.outputTokens }.coerceAtLeast(1.0).toFloat()
                 active.mapIndexed { idx, row ->
-                    val tot = row.inputTokens + row.outputTokens
+                    val tot = saturatedProviderUsageLongSum(row.inputTokens, row.outputTokens)
                     UsageShareBarItem(
                         id = "c_${row.chatId}",
                         label = row.title.ifBlank { row.chatId.take(8) },
@@ -676,11 +648,26 @@ fun TokenUsageStatisticsScreen(
                     }
                 }
 
+                if (hasCoverageGaps && (selectedRange != UsageTimeRange.ALL || section == 0)) {
+                    item(key = "usage_coverage") {
+                        Text(
+                            text = if (selectedRange == UsageTimeRange.ALL) {
+                                "近 30 天趋势含统计不完整的消息。旧消息仅估算用量，请求数只计已记录的次数。"
+                            } else {
+                                "部分记录缺少统计。旧消息仅估算用量，请求数只计已记录的次数。命中率只统计已报告缓存指标的输入。"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = settingsColors.secondaryText,
+                        )
+                    }
+                }
                 if (section == 0) item(key = "hero_dashboard") {
                     UsageHeroDashboardCard(
                         scopeLabel = stringResource(selectedRange.label),
                         scopeHint = stringResource(if (selectedRange == UsageTimeRange.ALL) R.string.assistant_ws_ledger else R.string.assistant_ws_records),
-                        totalCostText = formatCurrencyAmount(toDisplayAmount(totalCostCny), displayCurrency),
+                        totalCostText = if (modelRows.isNotEmpty() && modelRows.none { it.costKnown }) {
+                            stringResource(R.string.chat_stats_unavailable)
+                        } else formatCurrencyAmount(toDisplayAmount(totalCostCny), displayCurrency),
                         cacheSavingsText = totalCacheSavingsCny.takeIf { it > 0.004 }?.let {
                             formatCurrencyAmount(toDisplayAmount(it), displayCurrency)
                         },
@@ -689,6 +676,7 @@ fun TokenUsageStatisticsScreen(
                         totalOutputTokens = totalOutputTokens,
                         totalCachedInputTokens = totalCachedInputTokens,
                         totalRequests = totalRequests,
+                        windowUsage = windowUsage,
                         activeChats = activeChatCount,
                         totalMessages = activeMessageCount,
                         exchangeRateText = "1 USD ≈ ${String.format(Locale.US, "%.2f", usdToCnyRate)} CNY",
@@ -1087,6 +1075,7 @@ private fun TokenUsageModelCard(
 ) {
     val settingsColors = LocalKiyoriSettingsColors.current
     val green = KiyoriSemanticTone.GREEN.resolveColors()
+    val unavailable = stringResource(R.string.chat_stats_unavailable)
 
     val mistColors = kiyoriMistBackdropColors()
     Surface(
@@ -1146,7 +1135,7 @@ private fun TokenUsageModelCard(
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
                             )
                         }
-                        row.cacheHitRate?.takeIf { it > 0.0 }?.let { hit ->
+                        row.cacheHitRate?.let { hit ->
                             Surface(
                                 shape = KiyoriUiShapes.extraSmall,
                                 color = green.container,
@@ -1163,14 +1152,19 @@ private fun TokenUsageModelCard(
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        text = formatCurrencyAmount(toDisplayAmount(row.costCny), displayCurrency),
+                        text = if (row.costKnown) formatCurrencyAmount(toDisplayAmount(row.costCny), displayCurrency) else unavailable,
                         style = MaterialTheme.typography.titleMedium,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary,
                     )
                     Text(
-                        text = "${row.requestCount} 次请求",
+                        text = when {
+                            row.estimated && row.requestCount == 0 -> "本地估算 · 次数未知"
+                            row.estimated -> "含估算 · 已知 ${row.requestCount} 次"
+                            row.incomplete -> "${row.requestCount} 次 · 用量不全"
+                            else -> "${row.requestCount} 次请求"
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1202,7 +1196,7 @@ private fun TokenUsageModelCard(
             ) {
                 ModelMetricMini(
                     label = stringResource(id = R.string.settings_input_tokens),
-                    value = formatCompactTokenCount(row.inputTokens),
+                    value = if (row.tokensKnown) formatCompactTokenCount(row.inputTokens) else unavailable,
                     sub = if (row.billingMode == BillingMode.TOKEN) {
                         formatPricePerMillion(toDisplayAmount(row.inputPriceCny), displayCurrency)
                     } else null,
@@ -1210,7 +1204,7 @@ private fun TokenUsageModelCard(
                 )
                 ModelMetricMini(
                     label = stringResource(id = R.string.settings_output_tokens),
-                    value = formatCompactTokenCount(row.outputTokens),
+                    value = if (row.tokensKnown) formatCompactTokenCount(row.outputTokens) else unavailable,
                     sub = if (row.billingMode == BillingMode.TOKEN) {
                         formatPricePerMillion(toDisplayAmount(row.outputPriceCny), displayCurrency)
                     } else {
@@ -1220,7 +1214,7 @@ private fun TokenUsageModelCard(
                 )
                 ModelMetricMini(
                     label = "总计",
-                    value = formatCompactTokenCount(row.totalTokens),
+                    value = if (row.tokensKnown) formatCompactTokenCount(row.totalTokens) else unavailable,
                     sub = if (row.cachedInputTokens > 0L) "缓存 ${formatCompactTokenCount(row.cachedInputTokens)}" else null,
                     modifier = Modifier.weight(1f),
                 )
@@ -1281,21 +1275,18 @@ private fun ModelMetricMini(
     }
 }
 
-private data class QuadTokens(
-    val input: Long,
-    val output: Long,
-    val cached: Long,
-    val requests: Int,
-)
-
-private class MutableQuadTokens(
-    var input: Long = 0L,
-    var output: Long = 0L,
-    var cached: Long = 0L,
-    var requests: Int = 0,
-)
-
 private data class Quadruple<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
+
+/** 窗口明细与日期趋势使用同一价格口径。缓存写入已经包含在输入中，按普通输入估价。 */
+internal fun UsageAmounts.tokenCostAndSavings(pricing: Triple<Double, Double, Double>): Pair<Double, Double> {
+    val totalInput = input ?: 0L
+    val read = (cached ?: 0L).coerceIn(0L, totalInput)
+    val cost = ((totalInput - read) / 1_000_000.0 * pricing.first) +
+        ((output ?: 0L) / 1_000_000.0 * pricing.second) +
+        (read / 1_000_000.0 * pricing.third)
+    val savings = read / 1_000_000.0 * (pricing.first - pricing.third).coerceAtLeast(0.0)
+    return cost to savings
+}
 
 private fun formatProviderModelKey(provider: String, modelName: String): String {
     val p = provider.trim()
@@ -1344,13 +1335,13 @@ internal fun aggregateWindowTopChats(
             TopChatTokenUsageRow(
                 chatId = chatId,
                 title = chatTitles[chatId] ?: fallbackTitles[chatId].orEmpty(),
-                inputTokens = rows.sumOf { it.inputTokens },
-                outputTokens = rows.sumOf { it.outputTokens },
-                cachedReadTokens = rows.sumOf { it.cachedInputTokens },
-                requestCount = rows.sumOf { it.requestCount.coerceAtLeast(1) },
+                inputTokens = rows.fold(0L) { sum, row -> saturatedProviderUsageLongSum(sum, row.inputTokens) },
+                outputTokens = rows.fold(0L) { sum, row -> saturatedProviderUsageLongSum(sum, row.outputTokens) },
+                cachedReadTokens = rows.fold(0L) { sum, row -> saturatedProviderUsageLongSum(sum, row.cachedInputTokens) },
+                requestCount = rows.fold(0) { sum, row -> saturatedProviderUsageIntSum(sum, row.requestCount) },
                 updatedAt = rows.maxOf { it.timestamp },
             )
         }
-        .filter { it.inputTokens + it.outputTokens > 0L }
-        .sortedByDescending { it.inputTokens + it.outputTokens }
+        .filter { it.inputTokens > 0L || it.outputTokens > 0L }
+        .sortedByDescending { saturatedProviderUsageLongSum(it.inputTokens, it.outputTokens) }
         .take(limit)

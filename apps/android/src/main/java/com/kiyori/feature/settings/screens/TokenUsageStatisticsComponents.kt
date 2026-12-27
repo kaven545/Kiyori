@@ -33,6 +33,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
+import com.ai.assistance.operit.data.model.saturatedProviderUsageLongSum
+import com.kiyori.data.repository.UsageAmounts
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
@@ -45,13 +47,12 @@ import java.util.Locale
 internal data class UsageDailyPoint(
     val dateKey: String,
     val shortLabel: String,
-    val uncachedInputTokens: Long,
-    val cachedInputTokens: Long,
-    val outputTokens: Long,
-    val costDisplayAmount: Double,
-    val requests: Int,
+    val amounts: UsageAmounts?,
+    val costDisplayAmount: Double?,
 ) {
-    val totalTokens: Long get() = uncachedInputTokens + cachedInputTokens + outputTokens
+    val cachedInputTokens: Long get() = amounts?.cached ?: 0L
+    val outputTokens: Long get() = amounts?.output ?: 0L
+    val totalTokens: Long get() = saturatedProviderUsageLongSum(amounts?.input ?: 0L, outputTokens)
 }
 
 internal data class UsageShareBarItem(
@@ -96,6 +97,7 @@ internal fun UsageHeroDashboardCard(
     totalOutputTokens: Long,
     totalCachedInputTokens: Long,
     totalRequests: Int,
+    windowUsage: UsageAmounts?,
     activeChats: Int,
     totalMessages: Int,
     exchangeRateText: String?,
@@ -107,9 +109,13 @@ internal fun UsageHeroDashboardCard(
     val purple = KiyoriSemanticTone.PURPLE.resolveColors().icon
     val orange = KiyoriSemanticTone.ORANGE.resolveColors().icon
 
-    val cacheHitRate = if (totalInputTokens > 0L) {
+    // 全部累计仍使用原模型账本。窗口有记录时，未报告的指标不可由账本或总输入补齐。
+    val cacheHitRate = if (windowUsage != null) windowUsage.cacheHitRate else if (totalInputTokens > 0L) {
         (totalCachedInputTokens.toDouble() / totalInputTokens.toDouble()).coerceIn(0.0, 1.0)
     } else null
+    val unknownTokens = windowUsage != null && windowUsage.input == null
+    val unknownRequests = windowUsage != null && windowUsage.requests == null
+    val unavailable = stringResource(R.string.chat_stats_unavailable)
     val uncachedInput = (totalInputTokens - totalCachedInputTokens).coerceAtLeast(0L)
     val totalSafe = totalTokens.coerceAtLeast(1L).toFloat()
 
@@ -222,7 +228,9 @@ internal fun UsageHeroDashboardCard(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         UsageDotLegend("常规输入 ${formatCompactTokenCount(uncachedInput)}", blue)
-                        UsageDotLegend("缓存读取 ${formatCompactTokenCount(totalCachedInputTokens)}", green.icon)
+                        val cacheLabel = if (windowUsage != null && windowUsage.cached == null) unavailable
+                            else formatCompactTokenCount(totalCachedInputTokens)
+                        UsageDotLegend("缓存读取 $cacheLabel", green.icon)
                         UsageDotLegend("输出 ${formatCompactTokenCount(totalOutputTokens)}", purple)
                     }
                 }
@@ -237,8 +245,13 @@ internal fun UsageHeroDashboardCard(
                     DashboardKpiCell(
                         icon = Icons.Outlined.DataUsage,
                         label = stringResource(R.string.settings_total_tokens),
-                        value = formatCompactTokenCount(totalTokens),
-                        sub = String.format(Locale.US, "%,d", totalTokens),
+                        value = if (unknownTokens) "—" else formatCompactTokenCount(totalTokens),
+                        sub = when {
+                            unknownTokens -> unavailable
+                            windowUsage?.estimated == true -> "含本地估算"
+                            windowUsage?.incomplete == true -> "仅已报告用量"
+                            else -> String.format(Locale.US, "%,d", totalTokens)
+                        },
                         tint = blue,
                         modifier = Modifier.weight(1f),
                     )
@@ -246,7 +259,11 @@ internal fun UsageHeroDashboardCard(
                         icon = Icons.Outlined.Cached,
                         label = "缓存命中率",
                         value = cacheHitRate?.let { String.format(Locale.US, "%.1f%%", it * 100.0) } ?: "—",
-                        sub = "命中 ${formatCompactTokenCount(totalCachedInputTokens)}",
+                        sub = when {
+                            windowUsage == null -> "命中 ${formatCompactTokenCount(totalCachedInputTokens)}"
+                            windowUsage.cachePrompt == null -> unavailable
+                            else -> "命中 ${formatCompactTokenCount(totalCachedInputTokens)} / ${formatCompactTokenCount(windowUsage.cachePrompt)}"
+                        },
                         tint = green.icon,
                         modifier = Modifier.weight(1f),
                     )
@@ -258,8 +275,14 @@ internal fun UsageHeroDashboardCard(
                     DashboardKpiCell(
                         icon = Icons.Outlined.Bolt,
                         label = stringResource(R.string.settings_request_count),
-                        value = String.format(Locale.US, "%,d", totalRequests),
-                        sub = if (totalRequests > 0) "均 ${formatCompactTokenCount(totalTokens / totalRequests)}/次" else "暂无请求",
+                        value = if (unknownRequests) "—" else String.format(Locale.US, "%,d", totalRequests),
+                        sub = when {
+                            unknownRequests -> unavailable
+                            windowUsage?.estimated == true -> "仅已记录次数"
+                            windowUsage?.incomplete == true -> "用量不完整"
+                            totalRequests > 0 -> "均 ${formatCompactTokenCount(totalTokens / totalRequests)}/次"
+                            else -> "暂无请求"
+                        },
                         tint = orange,
                         modifier = Modifier.weight(1f),
                     )
@@ -366,7 +389,7 @@ internal fun UsageDailyTrendChartCard(
     val selectedHighlight = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
 
     var selectedIndex by remember(points) {
-        mutableStateOf(points.indexOfLast { it.totalTokens > 0L }.takeIf { it >= 0 })
+        mutableStateOf(points.indexOfLast { it.amounts != null }.takeIf { it >= 0 })
     }
     val activePoint = selectedIndex?.let { points.getOrNull(it) }
 
@@ -391,8 +414,13 @@ internal fun UsageDailyTrendChartCard(
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        text = if (activePoint != null) {
-                            "${activePoint.dateKey} · ${formatCompactTokenCount(activePoint.totalTokens)} tok · ${formatCost(activePoint.costDisplayAmount)} · ${activePoint.requests} 次"
+                        text = if (activePoint != null && activePoint.amounts != null) {
+                            val tokens = activePoint.amounts.input?.let { formatCompactTokenCount(activePoint.totalTokens) } ?: "—"
+                            val cost = activePoint.costDisplayAmount?.let(formatCost) ?: "—"
+                            val count = activePoint.amounts.requests?.toString() ?: "—"
+                            "${activePoint.dateKey} · $tokens tok · $cost · $count 次"
+                        } else if (activePoint != null) {
+                            "${activePoint.dateKey} · 暂无记录"
                         } else {
                             "点击柱条查看当日精确明细"
                         },
@@ -422,7 +450,7 @@ internal fun UsageDailyTrendChartCard(
                 }
             }
 
-            if (points.isEmpty() || points.all { it.totalTokens == 0L }) {
+            if (points.none { it.amounts != null }) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -438,7 +466,7 @@ internal fun UsageDailyTrendChartCard(
             } else {
                 val maxVal = when (metric) {
                     UsageTrendMetric.TOKENS -> points.maxOf { it.totalTokens }.coerceAtLeast(1L).toDouble()
-                    UsageTrendMetric.COST -> points.maxOf { it.costDisplayAmount }.coerceAtLeast(0.0001)
+                    UsageTrendMetric.COST -> points.maxOf { it.costDisplayAmount ?: 0.0 }.coerceAtLeast(0.0001)
                 }
 
                 Canvas(
@@ -487,7 +515,7 @@ internal fun UsageDailyTrendChartCard(
                         if (metric == UsageTrendMetric.TOKENS) {
                             val totalH = ((pt.totalTokens / maxVal).toFloat() * (h - 8.dp.toPx())).coerceAtLeast(if (pt.totalTokens > 0) 3.dp.toPx() else 0f)
                             if (totalH > 0f) {
-                                val ptSum = pt.totalTokens.coerceAtLeast(1L).toFloat()
+                                val ptSum = ((pt.amounts?.input ?: 0L).toDouble() + pt.outputTokens).coerceAtLeast(1.0).toFloat()
                                 val outH = totalH * (pt.outputTokens / ptSum)
                                 val cacheH = totalH * (pt.cachedInputTokens / ptSum)
                                 val uncachedH = (totalH - outH - cacheH).coerceAtLeast(0f)
@@ -521,7 +549,8 @@ internal fun UsageDailyTrendChartCard(
                                 }
                             }
                         } else {
-                            val barH = ((pt.costDisplayAmount / maxVal).toFloat() * (h - 8.dp.toPx())).coerceAtLeast(if (pt.costDisplayAmount > 0.0) 3.dp.toPx() else 0f)
+                            val amount = pt.costDisplayAmount ?: 0.0
+                            val barH = ((amount / maxVal).toFloat() * (h - 8.dp.toPx())).coerceAtLeast(if (amount > 0.0) 3.dp.toPx() else 0f)
                             if (barH > 0f) {
                                 drawRoundRect(
                                     color = primary,
