@@ -17,11 +17,50 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/** 每轮只尝试一次。公共服务失败等下一轮，单个空间失败不影响其余空间。 */
+internal class MemoryAutoSaveScan(
+    private val onFailure: (profileId: String?, error: Exception) -> Unit,
+) {
+    private val running = AtomicBoolean(false)
+
+    suspend fun runUnlessBusy(scan: suspend () -> Unit): Boolean {
+        if (!running.compareAndSet(false, true)) return false
+        try {
+            guard(null, scan)
+        } finally {
+            running.set(false)
+        }
+        return true
+    }
+
+    suspend fun forEachProfile(profileIds: List<String>, process: suspend (String) -> Unit) {
+        // 偏好按原始列表读取，重复 ID 不能让本轮失败的请求再次进入处理。
+        for (profileId in profileIds.distinct()) {
+            guard(profileId) { process(profileId) }
+        }
+    }
+
+    private suspend fun guard(profileId: String?, block: suspend () -> Unit) {
+        currentCoroutineContext().ensureActive()
+        try {
+            block()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            // 阻塞式存储在取消后可能先报 I/O 错。此处不重放请求，也不猜测候选的提交状态。
+            currentCoroutineContext().ensureActive()
+            onFailure(profileId, error)
+        }
+    }
+}
 
 class MemoryAutoSaveScheduler(
     private val context: Context,
@@ -42,7 +81,10 @@ class MemoryAutoSaveScheduler(
         fun getInstance(): MemoryAutoSaveScheduler? = instance
     }
 
-    private val isRunning = AtomicBoolean(false)
+    private val scan = MemoryAutoSaveScan { profileId, error ->
+        val stage = if (profileId == null) "公共服务初始化" else "空间扫描"
+        AppLogger.e(TAG, "长期记忆自动保存${stage}失败：${error.javaClass.simpleName}")
+    }
     @Volatile
     private var loopJob: Job? = null
     private val nextRunAtMsByProfileId = ConcurrentHashMap<String, Long>()
@@ -70,14 +112,8 @@ class MemoryAutoSaveScheduler(
     }
 
     suspend fun runOnce() {
-        if (!isRunning.compareAndSet(false, true)) {
+        if (!scan.runUnlessBusy(::scanAndProcessCandidates)) {
             AppLogger.d(TAG, "上一轮长期记忆自动保存仍在运行，跳过本轮")
-            return
-        }
-        try {
-            scanAndProcessCandidates()
-        } finally {
-            isRunning.set(false)
         }
     }
 
@@ -91,11 +127,11 @@ class MemoryAutoSaveScheduler(
         val chatContentDao = AppDatabase.getDatabase(context).chatContentDao()
         val nowMs = System.currentTimeMillis()
 
-        for (profileId in profileIds) {
+        scan.forEachProfile(profileIds) { profileId ->
             val intervalMs = intervalMsForProfile(profileId)
             val nextRunAtMs = getOrInitNextRunAtMs(profileId, nowMs)
             if (nowMs < nextRunAtMs) {
-                continue
+                return@forEachProfile
             }
 
             val repository = MemoryAutoSaveCandidateRepository(context, profileId)
@@ -114,7 +150,7 @@ class MemoryAutoSaveScheduler(
                     "候选总条数不足，继续累计并重置下次执行时间: profileId=$profileId, totalCandidates=${allCandidates.size}, nextRunAt=$nextRunAt"
                 )
                 scheduleNextRun(profileId, nextRunAt)
-                continue
+                return@forEachProfile
             }
             val groupedCandidates =
                 allCandidates
@@ -123,7 +159,7 @@ class MemoryAutoSaveScheduler(
 
             if (groupedCandidates.isEmpty()) {
                 scheduleNextRun(profileId, System.currentTimeMillis() + intervalMs)
-                continue
+                return@forEachProfile
             }
 
             AppLogger.d(
@@ -325,7 +361,11 @@ class MemoryAutoSaveScheduler(
                 "长期记忆候选处理成功: profileId=$profileId, covered=${coveredCandidateIds.size}, deferred=${uncoveredCandidateIds.size}"
             )
         } catch (e: CancellationException) {
-            repository.markPending(candidateIds)
+            try {
+                repository.markPending(candidateIds)
+            } catch (cleanup: Exception) {
+                if (cleanup !== e) e.addSuppressed(cleanup)
+            }
             throw e
         } catch (e: Exception) {
             AppLogger.e(TAG, "长期记忆候选处理失败: profileId=$profileId, chatId=$chatId", e)
