@@ -37,19 +37,42 @@ internal class CodeContextSearch(
         }
     }
 ) {
-    private data class Candidate(val match: CodeSearchMatch, val query: String, val round: Int) {
+    private data class Candidate(
+        val match: CodeSearchMatch,
+        val query: String,
+        val round: Int,
+        val expanded: ParsedBlock? = null,
+    ) {
         val location get() = match.filePath to match.line.lineNumber
     }
 
-    private data class NumberedLine(val matched: Boolean, val text: String)
+    private data class NumberedLine(val matched: Boolean, val text: String, val clippedPrefix: String? = null) {
+        fun merge(other: NumberedLine): NumberedLine {
+            check(clippedPrefix != "" && other.clippedPrefix != "") { "No visible text to verify the clipped line" }
+            val complete = when {
+                text == other.text -> if (clippedPrefix == null) this else other
+                clippedPrefix != null && other.extendsPrefix(clippedPrefix) -> other
+                other.clippedPrefix != null && extendsPrefix(other.clippedPrefix) -> this
+                else -> error("Search context changed while reading the selected lines")
+            }
+            return complete.copy(matched = matched || other.matched)
+        }
+
+        private fun extendsPrefix(prefix: String): Boolean =
+            clippedPrefix?.startsWith(prefix) ?: (text.length > prefix.length && text.startsWith(prefix))
+    }
 
     private data class ParsedBlock(
         val firstMatchLine: Int,
         val lineContent: String,
-        val minLine: Int,
-        val maxLine: Int,
-        val lines: TreeMap<Int, NumberedLine>
-    )
+        val lines: TreeMap<Int, NumberedLine>,
+        val omittedBefore: Boolean,
+        val omittedAfter: Boolean,
+        val selectionOrder: Int,
+    ) {
+        val minLine get() = lines.firstKey()
+        val maxLine get() = lines.lastKey()
+    }
 
     suspend fun search(
         toolName: String,
@@ -99,13 +122,7 @@ internal class CodeContextSearch(
             for (candidate in batch) {
                 val location = candidate.location
                 if (location !in candidates) {
-                    val match = candidate.match
-                    val snippet = snippets[location]
-                    candidates[location] = if (snippet.isNullOrBlank()) {
-                        candidate
-                    } else {
-                        candidate.copy(match = match.copy(line = match.line.copy(matchContext = snippet)))
-                    }
+                    candidates[location] = snippets[candidate] ?: candidate
                 }
             }
             ToolProgressBus.update(toolName, base + 0.25f, "Prepared next steps")
@@ -133,7 +150,7 @@ internal class CodeContextSearch(
             }
         }
 
-        val mergedMatches = mergeOverlappingMatches(selected.map(Candidate::match))
+        val mergedMatches = mergeOverlappingMatches(selected)
         val filesSearched = maxOf(maxFilesSearched.get(), mergedMatches.size)
         ToolProgressBus.update(toolName, 1f, "Search completed, found ${selected.size}")
         return GrepResultData(path, intent, mergedMatches, selected.size, filesSearched, environment)
@@ -174,78 +191,91 @@ internal class CodeContextSearch(
      * 同一文件内来自多轮查询或片段扩读的候选经常在行号区间上重叠（例如 1-6 与 4-9）。
      * 对带行号的上下文按文件合并重叠或相邻区间，消除重复块并保留所有命中行标记。
      */
-    internal fun mergeOverlappingMatches(matches: List<CodeSearchMatch>): List<GrepResultData.FileMatch> {
+    private fun mergeOverlappingMatches(matches: List<Candidate>): List<GrepResultData.FileMatch> {
         if (matches.isEmpty()) return emptyList()
-        return matches.groupBy(CodeSearchMatch::filePath, CodeSearchMatch::line).map { (filePath, lineMatches) ->
-            val parsed = lineMatches.map { it to parseNumberedBlock(it) }
-            if (parsed.size <= 1 || parsed.any { it.second == null }) {
-                GrepResultData.FileMatch(filePath, lineMatches)
+        return matches.groupBy { it.match.filePath }.map { (filePath, group) ->
+            // groupBy 保留首次选中文件的顺序。文件内只在求并集时按源行排序。
+            val parsed = group.mapIndexedNotNull { index, candidate ->
+                // 已核完整的源行也可能以三个点结尾，不能再按原生预览的裁剪规则解释。
+                candidate.expanded?.copy(selectionOrder = index) ?: parseNumberedBlock(candidate.match.line, index)
+            }
+            if (parsed.size <= 1 || parsed.size != group.size) {
+                GrepResultData.FileMatch(filePath, group.map { it.match.line })
             } else {
-                val sorted = parsed.mapNotNull { it.second }.sortedWith(compareBy<ParsedBlock> { it.minLine }.thenBy { it.maxLine })
+                val sorted = parsed.sortedWith(compareBy<ParsedBlock> { it.minLine }.thenBy { it.maxLine })
                 val merged = mutableListOf<ParsedBlock>()
                 for (block in sorted) {
                     val last = merged.lastOrNull()
-                    if (last != null && block.minLine <= last.maxLine + 1) {
+                    if (last != null && block.minLine - 1 <= last.maxLine) {
                         for ((lineNum, lineEntry) in block.lines) {
                             val existing = last.lines[lineNum]
-                            if (existing == null) {
-                                last.lines[lineNum] = lineEntry
-                            } else {
-                                last.lines[lineNum] = NumberedLine(
-                                    matched = existing.matched || lineEntry.matched,
-                                    text = existing.text.ifEmpty { lineEntry.text }
-                                )
-                            }
+                            last.lines[lineNum] = existing?.merge(lineEntry) ?: lineEntry
                         }
+                        val first = if (last.firstMatchLine <= block.firstMatchLine) last else block
                         merged[merged.lastIndex] = last.copy(
-                            firstMatchLine = minOf(last.firstMatchLine, block.firstMatchLine),
-                            maxLine = maxOf(last.maxLine, block.maxLine)
+                            firstMatchLine = first.firstMatchLine,
+                            lineContent = first.lineContent,
+                            selectionOrder = minOf(last.selectionOrder, block.selectionOrder),
+                            omittedBefore = last.omittedBefore || block.omittedBefore,
+                            omittedAfter = last.omittedAfter || block.omittedAfter,
                         )
                     } else {
                         merged.add(block)
                     }
                 }
-                GrepResultData.FileMatch(filePath, merged.map(::renderMergedBlock))
+                GrepResultData.FileMatch(filePath, merged.sortedBy { it.selectionOrder }.map(::renderMergedBlock))
             }
         }
     }
 
-    private fun parseNumberedBlock(lineMatch: GrepResultData.LineMatch): ParsedBlock? {
+    private fun parseLine(raw: String): Pair<Int, NumberedLine>? {
+        val pipe = raw.indexOf('|')
+        if (pipe <= 0) return null
+        val number = raw.substring(0, pipe).trim().toIntOrNull()?.takeIf { it > 0 } ?: return null
+        val marker = raw.getOrNull(pipe + 1)
+        if (marker != ' ' && marker != '>') return null
+        return number to NumberedLine(marker == '>', raw.substring(pipe + 2))
+    }
+
+    private fun parseNumberedBlock(lineMatch: GrepResultData.LineMatch, selectionOrder: Int = 0): ParsedBlock? {
         val contextText = lineMatch.matchContext ?: return null
         if (contextText.isBlank()) return null
+        val rows = contextText.lines()
+        // 原生预览按 Unicode 标量裁行和整块。普通源码中形如 "..." 的结尾仍须全文相等。
+        val clippedBlock = contextText.endsWith("...") && contextText.codePointCount(0, contextText.length) == 4003
         val lines = TreeMap<Int, NumberedLine>()
-        for (rawLine in contextText.lines()) {
+        for ((index, rawLine) in rows.withIndex()) {
             val trimmed = rawLine.trim()
             if (trimmed.isEmpty() || trimmed == "--" || trimmed == "...") continue
-            val pipeIndex = rawLine.indexOf('|')
-            if (pipeIndex <= 0) return null
-            val lineNum = rawLine.substring(0, pipeIndex).trim().toIntOrNull() ?: return null
-            val afterPipe = rawLine.substring(pipeIndex + 1)
-            val isMarked = afterPipe.startsWith(">")
-            val text = when {
-                isMarked -> afterPipe.substring(1)
-                afterPipe.startsWith(" ") -> afterPipe.substring(1)
-                else -> afterPipe
-            }
-            val existing = lines[lineNum]
-            lines[lineNum] = NumberedLine(
-                matched = (existing?.matched == true) || isMarked || lineNum == lineMatch.lineNumber,
-                text = text
-            )
+            val (number, line) = parseLine(rawLine) ?: return null
+            if (lines.isNotEmpty() && number <= lines.lastKey()) return null
+            val prefix = if (line.text.endsWith("...")) {
+                val visible = line.text.dropLast(3)
+                val count = visible.codePointCount(0, visible.length)
+                when {
+                    // 整块预算可能恰好截在单行省略号的第一或第二个点，最多只有 400 个原文标量。
+                    clippedBlock && index == rows.lastIndex -> visible.take(visible.offsetByCodePoints(0, minOf(400, count)))
+                    count == 400 -> visible
+                    else -> null
+                }
+            } else null
+            lines[number] = line.copy(clippedPrefix = prefix)
         }
-        if (lines.isEmpty()) return null
+        if (lines.entries.firstOrNull { it.value.matched }?.key != lineMatch.lineNumber) return null
         return ParsedBlock(
             firstMatchLine = lineMatch.lineNumber,
             lineContent = lineMatch.lineContent,
-            minLine = lines.firstKey(),
-            maxLine = lines.lastKey(),
-            lines = lines
+            lines = lines,
+            omittedBefore = rows.first().trim() == "...",
+            omittedAfter = rows.last().trim() == "..." || clippedBlock,
+            selectionOrder = selectionOrder,
         )
     }
 
     private fun renderMergedBlock(block: ParsedBlock): GrepResultData.LineMatch {
         val width = maxOf(6, block.maxLine.toString().length)
         val rendered = buildString {
+            if (block.omittedBefore) append("...\n")
             var previousLine: Int? = null
             for ((lineNum, entry) in block.lines) {
                 if (previousLine != null) {
@@ -259,6 +289,7 @@ internal class CodeContextSearch(
                 append(entry.text)
                 previousLine = lineNum
             }
+            if (block.omittedAfter) append("\n...")
         }
         return GrepResultData.LineMatch(
             lineNumber = block.firstMatchLine,
@@ -271,22 +302,53 @@ internal class CodeContextSearch(
         candidates: List<Candidate>,
         environment: String,
         readFilePart: suspend (AITool) -> ToolResult
-    ): Map<Pair<String, Int>, String> =
+    ): Map<Candidate, Candidate> =
         buildMap {
             for (candidate in candidates) {
                 val match = candidate.match
+                val start = maxOf(1, match.line.lineNumber - 25)
+                val end = (match.line.lineNumber.toLong() + 25).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
                 val params = buildList {
                     add(ToolParameter("path", match.filePath))
-                    add(ToolParameter("start_line", maxOf(1, match.line.lineNumber - 25).toString()))
-                    add(ToolParameter("end_line", (match.line.lineNumber + 25).toString()))
+                    add(ToolParameter("start_line", start.toString()))
+                    add(ToolParameter("end_line", end.toString()))
                     if (environment == "linux") add(ToolParameter("environment", environment))
                 }
                 val read = readFilePart(AITool("read_file_part", params))
-                val content = (read.result as? FilePartContentData)?.content
-                val snippet = if (read.success && !content.isNullOrBlank()) content else match.line.matchContext
-                if (snippet != null) put(candidate.location, snippet)
+                if (!read.success) continue
+                val part = read.result as? FilePartContentData
+                val original = parseNumberedBlock(match.line)
+                if (original == null) {
+                    // 无编号的历史输入沿用原路径。残缺的编号块不能按文本中心重新推算命中。
+                    check(match.line.matchContext.orEmpty().lineSequence().none {
+                        it.substringBefore('|', "").trim().toIntOrNull() != null
+                    }) { "Search preview has no reliable first match" }
+                    if (part != null && part.content.isNotBlank()) {
+                        put(candidate, candidate.copy(match = match.copy(line = match.line.copy(matchContext = part.content))))
+                    }
+                    continue
+                }
+                check(part != null && part.path == match.filePath && part.env == environment) {
+                    "Selected snippet belongs to a different file or environment"
+                }
+                expandBlock(original, part, start, end)
+                put(candidate, candidate.copy(match = match.copy(line = renderMergedBlock(original)), expanded = original))
             }
         }
+
+    private fun expandBlock(block: ParsedBlock, part: FilePartContentData, start: Int, end: Int) {
+        // 两种读取器均返回零基起点、一基末行。尾注及半行不能作为正文回填。
+        val rows = part.content.lines()
+        check(part.startLine == start - 1 && part.endLine == minOf(end, part.totalLines) &&
+            block.firstMatchLine in start..part.endLine && block.maxLine <= part.totalLines &&
+            rows.size == part.endLine - part.startLine
+        ) { "Selected snippet is incomplete or outside the requested range" }
+        for ((index, raw) in rows.withIndex()) {
+            val (number, line) = checkNotNull(parseLine(raw)) { "Incomplete numbered line in selected snippet" }
+            check(number == start + index && !line.matched) { "Unexpected line or marker in selected snippet" }
+            block.lines[number] = block.lines[number]?.merge(line) ?: line
+        }
+    }
 
     private fun digest(candidates: List<Candidate>, maxCharsPerItem: Int): String {
         if (candidates.isEmpty()) return "(no matches)"
