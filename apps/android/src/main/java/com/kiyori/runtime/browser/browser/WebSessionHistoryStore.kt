@@ -221,12 +221,7 @@ internal class WebSessionHistoryStore private constructor(private val context: C
                 val current = decodeBookmarkCollection(
                     preferences[KEY_BOOKMARK_FOLDERS], preferences[KEY_BOOKMARKS],
                 )
-                val updated =
-                    applyWebSessionBookmarkMutation(
-                        collection = current,
-                        mutation = mutation,
-                        now = System.currentTimeMillis(),
-                    )
+                val updated = current.applyStoredBookmarkMutation(mutation, System.currentTimeMillis())
                 if (mutation is WebSessionBookmarkMutation.SaveBookmark ||
                     mutation is WebSessionBookmarkMutation.UpdateBookmark
                 ) {
@@ -371,6 +366,33 @@ internal fun normalizeWebSessionBookmarkUrl(raw: String): String? =
 
 private val BookmarkStoreJson = Json { ignoreUnknownKeys = true }
 
+private val manualBookmarkOrder =
+    compareBy<WebSessionBookmark> { it.order }.thenByDescending { it.updatedAt }.thenBy { it.id }
+
+internal fun WebSessionBookmarkCollection.applyStoredBookmarkMutation(
+    mutation: WebSessionBookmarkMutation,
+    now: Long,
+): WebSessionBookmarkCollection {
+    val merged = applyWebSessionBookmarkMutation(this, mutation, now)
+    if (mutation !is WebSessionBookmarkMutation.ImportArchive || merged.bookmarks == bookmarks) return merged
+
+    // 合并按旧手动序逐条配对。并列项更新标题或图标后，updatedAt 可能让下次导入命中另一条。
+    // 用事务前的记录还原相对位置，新项沿用合并计划分配的尾序。只重排回读会换位的同级。
+    val previous = bookmarks.associateBy { it.id }
+    val positions = mutableMapOf<Long, Long>()
+    val groups = merged.bookmarks.filter { it.secret == mutation.secret }.groupBy { it.folderId }
+    for (siblings in groups.values) {
+        if (siblings.size < 2 || siblings.none { previous[it.id]?.updatedAt != it.updatedAt }) continue
+        val expected = siblings.map { previous[it.id] ?: it }.sortedWith(manualBookmarkOrder).map { it.id }
+        val actual = siblings.sortedWith(manualBookmarkOrder).map { it.id }
+        if (actual != expected) positions.putAll(BrowserRecordOrder.permutation(actual, expected))
+    }
+    if (positions.isEmpty()) return merged
+    return merged.copy(bookmarks = merged.bookmarks.map { row ->
+        positions[row.id]?.let { row.copy(order = it) } ?: row
+    })
+}
+
 /** 缺少键表示尚未保存。已有键的空白、损坏 JSON 或错误类型必须中止事务。 */
 internal inline fun <reified T> decodeStoredBrowserRows(json: Json, raw: String?): List<T> =
     if (raw == null) emptyList() else json.decodeFromString<List<T>>(raw)
@@ -386,9 +408,7 @@ internal fun decodeBookmarkCollection(
         folders = if (!sorted) folderRows else folderRows.sortedWith(
             compareBy<WebSessionBookmarkFolder> { it.order }.thenBy { it.createdAt }.thenBy { it.id },
         ),
-        bookmarks = if (!sorted) bookmarkRows else bookmarkRows.sortedWith(
-            compareBy<WebSessionBookmark> { it.order }.thenByDescending { it.updatedAt }.thenBy { it.id },
-        ),
+        bookmarks = if (!sorted) bookmarkRows else bookmarkRows.sortedWith(manualBookmarkOrder),
     )
     require(collection.validStructure()) { "书签目录结构或记录身份无效" }
     return collection
