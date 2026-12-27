@@ -115,6 +115,138 @@ class LocalFileRecycleBinTest {
         assertEquals(1, LocalFileRecycleBin.list(trash).size)
     }
 
+    @Test fun `unknown payload after an interrupted move keeps the manifest even when a restore conflicts`() {
+        val source = Files.writeString(root.resolve("note"), "original")
+        val confirmed = inspectManagedTree(source).fingerprint
+        val interrupted = java.io.IOException("move result unavailable")
+        val denied = java.nio.file.AccessDeniedException("payload")
+        var payload: Path? = null
+        var moves = 0
+        val failure = org.mockito.Mockito.mockStatic(Files::class.java) { invocation ->
+            if (payload != null && invocation.method.name == "readAttributes" && invocation.arguments[0] == payload) {
+                val options = invocation.rawArguments.last() as Array<*>
+                assertTrue(options.any { it == LinkOption.NOFOLLOW_LINKS })
+                throw denied
+            }
+            invocation.callRealMethod()
+        }.use {
+            val error = assertThrows(LocalCopyException::class.java) {
+                LocalFileRecycleBin.recycle(source, trash, confirmed) { from, to ->
+                    moves++
+                    commit(from, to)
+                    payload = to
+                    throw interrupted
+                }
+            }
+            assertTrue(LocalFileRecycleBin.list(trash).single().problem.orEmpty().contains("状态未确认"))
+            error
+        }
+        assertSame(interrupted, failure.cause)
+        assertSame(denied, failure.suppressed.single())
+        assertEquals(1, moves)
+        val entry = requireNotNull(payload).parent
+        assertEquals(entry.toString(), failure.stagingPath)
+        val manifest = Files.readAllBytes(entry.resolve("record.properties"))
+        val record = LocalFileRecycleBin.list(trash).single()
+        assertEquals(source.toAbsolutePath().normalize().toString(), record.originalPath)
+        Files.writeString(source, "competing")
+        assertThrows(FileAlreadyExistsException::class.java) { LocalFileRecycleBin.restore(record, commit) }
+        assertEquals("competing", Files.readString(source))
+        assertEquals("original", Files.readString(entry.resolve("payload")))
+        assertArrayEquals(manifest, Files.readAllBytes(entry.resolve("record.properties")))
+    }
+
+    @Test fun `move acknowledgement failure with a present payload reports its existing record`() {
+        val source = Files.writeString(root.resolve("note"), "original")
+        val interrupted = java.io.IOException("acknowledgement unavailable")
+        val error = assertThrows(LocalCopyException::class.java) {
+            LocalFileRecycleBin.recycle(source, trash, inspectManagedTree(source).fingerprint) { from, to ->
+                commit(from, to)
+                throw interrupted
+            }
+        }
+        assertSame(interrupted, error.cause)
+        val record = LocalFileRecycleBin.list(trash).single()
+        assertEquals(trash.resolve(record.id).toString(), error.stagingPath)
+        LocalFileRecycleBin.restore(record, commit)
+        assertEquals("original", Files.readString(source))
+    }
+
+    @Test fun `an absent payload cannot authorize removal of changed metadata or the last path record`() {
+        for (replaceMetadata in listOf(false, true)) {
+            val source = Files.writeString(root.resolve("source-$replaceMetadata"), "keep")
+            val interrupted = java.io.IOException("interrupted")
+            val failure = assertThrows(LocalCopyException::class.java) {
+                LocalFileRecycleBin.recycle(source, trash, inspectManagedTree(source).fingerprint) { from, to ->
+                    if (replaceMetadata) Files.writeString(to.parent.resolve("record.properties"), "path=changed")
+                    else commit(from, root.resolve("other-location"))
+                    throw interrupted
+                }
+            }
+            assertSame(interrupted, failure.cause)
+            val metadata = Paths.get(requireNotNull(failure.stagingPath)).resolve("record.properties")
+            assertTrue(Files.isRegularFile(metadata))
+            if (replaceMetadata) assertEquals("path=changed", Files.readString(metadata))
+            assertEquals("keep", Files.readString(if (replaceMetadata) source else root.resolve("other-location")))
+        }
+    }
+
+    @Test fun `same type replacement at the source is not evidence of the original file`() {
+        val source = Files.writeString(root.resolve("note"), "original")
+        val displaced = root.resolve("displaced")
+        val failure = assertThrows(LocalCopyException::class.java) {
+            LocalFileRecycleBin.recycle(source, trash, inspectManagedTree(source).fingerprint) { from, _ ->
+                commit(from, displaced)
+                Files.writeString(from, "unrelated replacement")
+                throw java.io.IOException("move interrupted")
+            }
+        }
+        val entry = Paths.get(requireNotNull(failure.stagingPath))
+        assertTrue(Files.isRegularFile(entry.resolve("record.properties")))
+        assertEquals("unrelated replacement", Files.readString(source))
+        assertEquals("original", Files.readString(displaced))
+    }
+
+    @Test fun `late payload before manifest deletion retains both paths`() {
+        val source = Files.writeString(root.resolve("note"), "original")
+        val confirmed = inspectManagedTree(source).fingerprint
+        var payload: Path? = null
+        var probes = 0
+        val failure = org.mockito.Mockito.mockStatic(Files::class.java) { invocation ->
+            if (payload != null && invocation.method.name == "readAttributes" && invocation.arguments[0] == payload) {
+                if (++probes == 2) Files.writeString(requireNotNull(payload), "late payload")
+            }
+            invocation.callRealMethod()
+        }.use {
+            assertThrows(LocalCopyException::class.java) {
+                LocalFileRecycleBin.recycle(source, trash, confirmed) { _, to ->
+                    payload = to
+                    throw java.io.IOException("move interrupted")
+                }
+            }
+        }
+        assertEquals(2, probes)
+        val record = LocalFileRecycleBin.list(trash).single()
+        assertEquals(trash.resolve(record.id).toString(), failure.stagingPath)
+        assertEquals(source.toAbsolutePath().normalize().toString(), record.originalPath)
+        assertEquals("original", Files.readString(source))
+        assertEquals("late payload", Files.readString(requireNotNull(payload)))
+    }
+
+    @Test fun `an unexpected sibling cannot lose the recovery manifest`() {
+        val source = Files.writeString(root.resolve("note"), "original")
+        val error = assertThrows(LocalCopyException::class.java) {
+            LocalFileRecycleBin.recycle(source, trash, inspectManagedTree(source).fingerprint) { _, to ->
+                Files.writeString(to.resolveSibling("retained"), "unknown")
+                throw java.io.IOException("operation failed")
+            }
+        }
+        val entry = Paths.get(requireNotNull(error.stagingPath))
+        assertTrue(Files.isRegularFile(entry.resolve("record.properties")))
+        assertEquals("unknown", Files.readString(entry.resolve("retained")))
+        assertEquals("original", Files.readString(source))
+    }
+
     @Test fun `shared storage recycling stays outside Android data while legacy roots remain readable`() {
         val context = org.mockito.kotlin.mock<android.content.Context>()
         val internal = Files.createDirectories(root.resolve("private/files")).toFile()
