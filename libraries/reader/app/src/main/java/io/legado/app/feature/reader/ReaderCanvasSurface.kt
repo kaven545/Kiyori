@@ -31,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -157,6 +158,8 @@ import io.legado.app.feature.reader.core.transition.ReaderTransitionDecision
 import io.legado.app.feature.reader.core.transition.ReaderTransitionMode
 import io.legado.app.feature.reader.core.transition.ReaderTransitionTransforms
 import io.legado.app.feature.reader.core.transition.ReaderTurnDirection
+import io.legado.app.feature.reader.core.transition.ReaderTurnPage
+import io.legado.app.feature.reader.core.transition.ReaderTurnSession
 import io.legado.app.feature.reader.core.transition.ReaderViewportLayerPolicy
 import io.legado.app.feature.reader.core.transition.ioscurl.gesture.CurlTouchKind
 import io.legado.app.feature.reader.core.transition.transforms
@@ -168,7 +171,9 @@ import io.legado.app.ui.theme.LegadoTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
@@ -271,7 +276,10 @@ fun ReaderCanvasSurface(
         backgroundImage?.isolatedCopy()
     }
     val animationScope = rememberCoroutineScope()
-    val iosCurl = remember { IosCurlTurn() }
+    var iosCurl by remember { mutableStateOf(IosCurlTurn()) }
+    val turns = remember { ReaderTurnSession() }
+    val latestMode by rememberUpdatedState(transitionMode)
+    var renderSequence by remember { mutableLongStateOf(0L) }
     var googleCurlReady by remember { mutableStateOf(false) }
     val curlDensity = LocalDensity.current.density
     val hapticFeedback = LocalHapticFeedback.current
@@ -284,7 +292,7 @@ fun ReaderCanvasSurface(
     var turnDirection by remember { mutableStateOf<ReaderTurnDirection?>(null) }
     var committedTurnPageId by remember { mutableStateOf<ReaderPageId?>(null) }
     // 提交翻页那一刻组合中的页，用来判断后续组合出来的窗口是不是本次翻页的结果。
-    var committedTurnOriginId by remember { mutableStateOf<ReaderPageId?>(null) }
+    var committedTurnOrigin by remember { mutableStateOf<ReaderTurnPage?>(null) }
     val composedTurnDirection = turnDirection.takeUnless { current.id == committedTurnPageId }
 
     /**
@@ -295,7 +303,7 @@ fun ReaderCanvasSurface(
         if (!next.dragging || next.direction != transition.direction) googleCurlReady = false
         if (next.direction != null && next.dragging) {
             committedTurnPageId = null
-            committedTurnOriginId = null
+            committedTurnOrigin = null
         }
         transition = next
         turnDirection = next.direction?.takeIf { next.dragging }
@@ -305,8 +313,6 @@ fun ReaderCanvasSurface(
     // 开始时突然弹入
     var curlRevealProgress by remember { mutableFloatStateOf(1f) }
     var curlRevealJob by remember { mutableStateOf<Job?>(null) }
-    var pendingTurn by remember { mutableStateOf<ReaderTurnDirection?>(null) }
-    var pendingTurnOrigin by remember { mutableStateOf<ReaderPageId?>(null) }
     val latestPreviousPage by rememberUpdatedState(onPreviousPage)
     val latestNextPage by rememberUpdatedState(onNextPage)
     val latestPageBoundaryReached by rememberUpdatedState(onPageBoundaryReached)
@@ -347,29 +353,42 @@ fun ReaderCanvasSurface(
     val latestSwipeToBookmarkEnabled by rememberUpdatedState(swipeToBookmarkEnabled)
     val latestHasBookmark by rememberUpdatedState(hasBookmarkOnCurrentPage)
     val latestToggleBookmark by rememberUpdatedState(onToggleBookmark)
+    fun clearTurnFrame() {
+        committedTurnPageId = null
+        committedTurnOrigin = null
+        displayOffset = 0f
+        curlRevealProgress = 1f
+        iosCurl.reset()
+        applyTransition(ReaderPageTransition())
+    }
+    fun invalidateTurn() {
+        // 先撤销原操作的提交权，再停止运动。被取消的旧帧和 finally 不能动新窗口。
+        turns.invalidate()
+        pageMotionJob?.cancel()
+        curlRevealJob?.cancel()
+        clearTurnFrame()
+    }
     DisposableEffect(transitionMode) {
         onDispose {
-            iosCurl.reset()
             // 模式切换时滚动惯性对换页模式已无意义，必须中止所有页运动动画并复位。
-            pageMotionJob?.cancel()
-            pendingTurn = null
-            pendingTurnOrigin = null
-            displayOffset = 0f
-            applyTransition(ReaderPageTransition())
+            invalidateTurn()
             bookmarkReturnJob?.cancel()
-            curlRevealJob?.cancel()
             bookmarkOffset = 0f
             bookmarkArmed = false
         }
     }
-    DisposableEffect(current.widthPx, current.heightPx, current.layoutRevision) {
-        val wasScrollMode = transitionMode == ReaderTransitionMode.SCROLL
-        onDispose {
-            // 滚动模式的跨页换窗也会更换 current（含跨章 layoutRevision 变化）；
-            // fling/点击步进动画每帧重读窗口尺寸，必须跨页延续。只有换页类动画
-            // 才在换页/视口变化时中止。
-            if (!wasScrollMode) pageMotionJob?.cancel()
-            if (!wasScrollMode) iosCurl.reset()
+    SideEffect {
+        // 同步换窗后可能已经开始了下一笔，不能用上一次组合的尺寸清掉新手势。
+        // 滚动惯性按实时窗口连续折算，不持有横翻操作。
+        val window = currentPageWindow()
+        if (turns.active != null && !turns.accepts(window, latestMode)) {
+            invalidateTurn()
+        } else if (turns.active == null && (
+                ReaderCommittedTurnPolicy.shouldRelease(current.id, committedTurnPageId, committedTurnOrigin?.id) ||
+                    committedTurnOrigin?.matches(current) == false
+            )
+        ) {
+            clearTurnFrame()
         }
     }
     var curlTouchY by remember { mutableFloatStateOf(1f) }
@@ -514,15 +533,11 @@ fun ReaderCanvasSurface(
             dismissSelectionMenu()
         }
     }
-    fun completePendingTurn(): ReaderPageWindow? {
-        val direction = pendingTurn.takeIf { pendingTurnOrigin == currentPageWindow().current?.id }
-        pendingTurn = null
-        pendingTurnOrigin = null
+    fun deliverPageTurn(direction: ReaderTurnDirection): ReaderPageWindow? {
         val base = latestHostPages
         val window = when (direction) {
             ReaderTurnDirection.PREVIOUS -> latestPreviousPage()
             ReaderTurnDirection.NEXT -> latestNextPage()
-            null -> null
         }
         if (window != null) {
             pendingPageBase = base
@@ -530,17 +545,33 @@ fun ReaderCanvasSurface(
         }
         return window
     }
-    fun finishPageTurn() {
-        val originId = currentPageWindow().current?.id
-        val committedId = completePendingTurn()?.current?.id?.takeIf { it != originId }
-        committedTurnPageId = committedId
-        committedTurnOriginId = originId.takeIf { committedId != null }
-        if (committedId == null) {
-            displayOffset = 0f
-            applyTransition(ReaderPageTransition())
+    fun finishPageTurn(sequence: Long): ReaderPageWindow? {
+        val origin = turns.active?.takeIf { it.sequence == sequence }?.origin ?: return null
+        val window = currentPageWindow()
+        val direction = turns.takeForCommit(sequence, window, latestMode)
+        val retired = turns.sequence
+        val returned = try {
+            direction?.takeIf { canTurn(it, window) }?.let { deliverPageTurn(it) }
+        } catch (failure: Throwable) {
+            if (turns.sequence == retired) clearTurnFrame()
+            throw failure
         }
+        if (turns.sequence != retired) return null
+        val target = returned?.current?.id?.takeIf { it != origin.id }
+        if (target == null || latestMode == ReaderTransitionMode.NONE) {
+            clearTurnFrame()
+        } else {
+            committedTurnPageId = target
+            committedTurnOrigin = origin
+        }
+        return returned
     }
-    fun settlePageTurn(decision: ReaderTransitionDecision, iosVelocity: Double = 0.0) {
+    fun settlePageTurn(sequence: Long, decision: ReaderTransitionDecision, iosVelocity: Double = 0.0) {
+        if (!turns.settle(sequence, decision)) return
+        if (!turns.accepts(currentPageWindow(), latestMode)) {
+            invalidateTurn()
+            return
+        }
         pageMotionJob?.cancel()
         curlRevealJob?.cancel()
         if (transitionMode == ReaderTransitionMode.SIMULATION) {
@@ -554,20 +585,18 @@ fun ReaderCanvasSurface(
             }
             curlRevealProgress = 1f
         }
-        pendingTurn = transition.direction.takeIf { decision.commit }
-        pendingTurnOrigin = currentPageWindow().current?.id
         if (transitionMode == ReaderTransitionMode.IOS_CURL) {
+            val curl = iosCurl
             pageMotionJob = animationScope.launch {
-                iosCurl.settle(decision.commit, iosVelocity, latestPageTurnSpeed)
+                curl.settle(decision.commit, iosVelocity, latestPageTurnSpeed)
+                if (!turns.owns(sequence)) return@launch
                 displayOffset = decision.targetOffsetPx
-                finishPageTurn()
+                finishPageTurn(sequence)
             }
             return
         }
         if (transitionMode == ReaderTransitionMode.NONE) {
-            completePendingTurn()
-            displayOffset = 0f
-            applyTransition(ReaderPageTransition())
+            finishPageTurn(sequence)
             return
         }
         val targetCurlX = transition.direction?.let {
@@ -590,7 +619,7 @@ fun ReaderCanvasSurface(
         }
         if (durationMillis == 0) {
             displayOffset = decision.targetOffsetPx
-            finishPageTurn()
+            finishPageTurn(sequence)
             return
         }
         val startOffset = displayOffset
@@ -615,6 +644,7 @@ fun ReaderCanvasSurface(
                 var frames = 0
                 while (!googleCurlReady && frames < MAX_GOOGLE_CURL_READY_WAIT_FRAMES) {
                     withFrameNanos { }
+                    if (!turns.owns(sequence)) return@launch
                     frames++
                 }
             }
@@ -622,6 +652,7 @@ fun ReaderCanvasSurface(
                 decision.targetOffsetPx,
                 tween(durationMillis, easing = settleEasing),
             ) {
+                if (!turns.owns(sequence)) return@animateTo
                 displayOffset = value
                 if (transitionMode == ReaderTransitionMode.SIMULATION) {
                     val distance = decision.targetOffsetPx - startOffset
@@ -632,7 +663,7 @@ fun ReaderCanvasSurface(
             }
             // Like View's onAnimStop -> fillPage: keep the fully revealed destination until
             // composition installs its window. Resetting here exposes the outgoing page again.
-            finishPageTurn()
+            finishPageTurn(sequence)
         }
     }
     fun tapPageTurn(direction: ReaderTurnDirection) {
@@ -645,7 +676,12 @@ fun ReaderCanvasSurface(
             return
         }
         val width = window.current?.widthPx?.toFloat() ?: return
+        val sequence = turns.begin(window, transitionMode, direction)
+        renderSequence = sequence
+        googleCurlReady = false
         if (transitionMode == ReaderTransitionMode.IOS_CURL) {
+            iosCurl.reset()
+            iosCurl = IosCurlTurn()
             iosCurl.begin(direction, window.current.widthPx, window.current.heightPx,
                 curlDensity, animationScope, automatic = true, speed = latestPageTurnSpeed)
         }
@@ -662,17 +698,17 @@ fun ReaderCanvasSurface(
         val target = if (direction == ReaderTurnDirection.PREVIOUS) width else -width
         applyTransition(ReaderPageTransition(direction, 0f, width, dragging = true))
         displayOffset = 0f
-        settlePageTurn(ReaderTransitionDecision(target, commit = true))
+        settlePageTurn(sequence, ReaderTransitionDecision(target, commit = true))
     }
 
-    fun startCurlRevealSnap() {
+    fun startCurlRevealSnap(sequence: Long) {
         curlRevealJob?.cancel()
         curlRevealProgress = 0f
         curlRevealJob = animationScope.launch {
             Animatable(0f).animateTo(
                 1f,
                 tween(100, easing = FastOutSlowInEasing),
-            ) { curlRevealProgress = value }
+            ) { if (turns.owns(sequence)) curlRevealProgress = value }
         }
     }
     fun applyScrollResult(result: ReaderScrollResult, window: ReaderPageWindow) {
@@ -798,8 +834,8 @@ fun ReaderCanvasSurface(
             else -> latestTapAction(action)
         }
     }
-    fun accessibilityPageTurn(direction: ReaderTurnDirection) {
-        if (!ReaderProgrammaticTurnPolicy.shouldAccept(pageMotionJob?.isActive == true)) return
+    fun programmaticPageTurn(direction: ReaderTurnDirection) {
+        if (!ReaderProgrammaticTurnPolicy.shouldAccept(pageMotionJob?.isActive == true || turns.active != null)) return
         clearSelectionForPageChange(ReaderPageChangeOrigin.PROGRAMMATIC)
         dispatchTapAction(
             if (direction == ReaderTurnDirection.PREVIOUS) {
@@ -812,21 +848,13 @@ fun ReaderCanvasSurface(
     fun showComposeAccessibilityMenu() {
         dispatchTapAction(ReaderTapAction.MENU)
     }
+    // 同一 Flow 长驻收集；按键和语义动作必须在当前模式、同一个横拖忙态下仲裁。
+    val latestProgrammaticTurn by rememberUpdatedState<(ReaderTurnDirection) -> Unit> { direction ->
+        programmaticPageTurn(direction)
+    }
     LaunchedEffect(externalPageTurns) {
         externalPageTurns.collect { direction ->
-            if (!ReaderProgrammaticTurnPolicy.shouldAccept(pageMotionJob?.isActive == true)) {
-                return@collect
-            }
-            clearSelectionForPageChange(ReaderPageChangeOrigin.PROGRAMMATIC)
-            displayOffset = 0f
-            applyTransition(ReaderPageTransition())
-            dispatchTapAction(
-                if (direction == ReaderTurnDirection.PREVIOUS) {
-                    ReaderTapAction.PREVIOUS_PAGE
-                } else {
-                    ReaderTapAction.NEXT_PAGE
-                }
-            )
+            latestProgrammaticTurn(direction)
         }
     }
     LaunchedEffect(externalSelectionCancels) {
@@ -859,23 +887,10 @@ fun ReaderCanvasSurface(
         }
     }
     LaunchedEffect(current.id, current.layoutRevision, transitionMode) {
-        if (ReaderCommittedTurnPolicy.shouldRelease(current.id, committedTurnPageId, committedTurnOriginId)) {
-            displayOffset = 0f
-            applyTransition(ReaderPageTransition())
-            committedTurnPageId = null
-            committedTurnOriginId = null
-        }
         val ownCrossing = scrollOwnCrossing
         scrollOwnCrossing = false
         if (transitionMode != ReaderTransitionMode.SCROLL || !ownCrossing) {
             scrollOffset = 0f
-        }
-        if (pendingTurnOrigin != null && pendingTurnOrigin != current.id) {
-            pageMotionJob?.cancel()
-            pendingTurn = null
-            pendingTurnOrigin = null
-            displayOffset = 0f
-            applyTransition(ReaderPageTransition())
         }
     }
     LaunchedEffect(current.layoutRevision) {
@@ -895,6 +910,24 @@ fun ReaderCanvasSurface(
             selectionDragEndpoint = null
             dismissSelectionMenu()
         }
+    }
+    fun advanceAutoPage(): Boolean {
+        if (!latestAutoPageActive || latestAutoPagePaused || transitionMode != latestMode) return false
+        val window = currentPageWindow()
+        if (window.current?.id != current.id) return false
+        if (!canTurn(ReaderTurnDirection.NEXT, window)) {
+            latestAutoPageStop()
+            return false
+        }
+        if (transitionMode == ReaderTransitionMode.SCROLL) {
+            latestNextPage()
+            return true
+        }
+        // 自动翻页先换窗时，立即撤掉仍按在旧页的手势，不等 StateFlow 回声或下一帧。
+        val sequence = turns.sequence
+        val next = deliverPageTurn(ReaderTurnDirection.NEXT) ?: return true
+        if (next.current?.id != current.id && turns.sequence == sequence) invalidateTurn()
+        return true
     }
     LaunchedEffect(
         autoPageActive,
@@ -921,7 +954,7 @@ fun ReaderCanvasSurface(
             autoRevealPx = 0f
             delay(autoPageRemainingMillis)
             autoPageRemainingMillis = ReaderAutoPagePolicy.pageDurationMillis(autoReadSpeedSeconds)
-            if (!canTurn(ReaderTurnDirection.NEXT)) latestAutoPageStop() else latestNextPage()
+            advanceAutoPage()
             return@LaunchedEffect
         }
         var previousFrame = withFrameNanos { it }
@@ -955,11 +988,7 @@ fun ReaderCanvasSurface(
                     ReaderAutoPagePolicy.pageDurationMillis(autoReadSpeedSeconds).toFloat() * elapsedMs
                 autoRevealPx += delta
                 if (autoRevealPx >= viewport) {
-                    if (!canTurn(ReaderTurnDirection.NEXT)) {
-                        latestAutoPageStop()
-                        break
-                    }
-                    latestNextPage()
+                    if (!advanceAutoPage()) break
                     autoRevealPx = 0f
                 }
             }
@@ -990,12 +1019,12 @@ fun ReaderCanvasSurface(
                     val amount = if (abs(y) >= abs(x)) y else x
                     when {
                         amount > 0f && page.canGoNext -> {
-                            accessibilityPageTurn(ReaderTurnDirection.NEXT)
+                            latestProgrammaticTurn(ReaderTurnDirection.NEXT)
                             true
                         }
 
                         amount < 0f && page.canGoPrevious -> {
-                            accessibilityPageTurn(ReaderTurnDirection.PREVIOUS)
+                            latestProgrammaticTurn(ReaderTurnDirection.PREVIOUS)
                             true
                         }
 
@@ -1004,11 +1033,11 @@ fun ReaderCanvasSurface(
                 }
                 customActions = buildList {
                     if (page.canGoPrevious) add(CustomAccessibilityAction(previousPageDescription) {
-                        accessibilityPageTurn(ReaderTurnDirection.PREVIOUS)
+                        latestProgrammaticTurn(ReaderTurnDirection.PREVIOUS)
                         true
                     })
                     if (page.canGoNext) add(CustomAccessibilityAction(nextPageDescription) {
-                        accessibilityPageTurn(ReaderTurnDirection.NEXT)
+                        latestProgrammaticTurn(ReaderTurnDirection.NEXT)
                         true
                     })
                 }
@@ -1030,25 +1059,16 @@ fun ReaderCanvasSurface(
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 latestReaderInteraction()
+                // 翻页收尾被打断时在此同步提交；宿主当帧返回新窗口，但组合要等下一帧，
+                // 手势必须改用返回的窗口命中，否则长按会选中已不在屏幕上的旧页。
+                val turnedWindow = turns.active?.let { finishPageTurn(it.sequence) }
                 pageMotionJob?.cancel()
                 curlRevealJob?.cancel()
                 curlRevealProgress = 1f
-                // 翻页收尾被打断时在此同步提交；宿主当帧返回新窗口，但组合要等下一帧，
-                // 手势必须改用返回的窗口命中，否则长按会选中已不在屏幕上的旧页。
-                val turnOriginId = pendingTurnOrigin
-                val turnedWindow = completePendingTurn()
-                // 已提交但尚未组合的新页，继续保留上一帧；此时归零会把旧页闪回原位。
-                val turnedId = turnedWindow?.current?.id
-                if (turnedId != null) {
-                    committedTurnPageId = turnedId
-                    committedTurnOriginId = turnOriginId
-                }
-                if (committedTurnPageId == null) {
-                    displayOffset = 0f
-                    applyTransition(ReaderPageTransition())
-                }
+                if (committedTurnPageId == null) clearTurnFrame()
                 if (transitionMode == ReaderTransitionMode.IOS_CURL) {
                     iosCurl.reset()
+                    iosCurl = IosCurlTurn()
                     iosCurl.down(size.width, size.height, density, down.position.x, down.position.y,
                         down.uptimeMillis, canTurn(ReaderTurnDirection.PREVIOUS, currentPageWindow()),
                         canTurn(ReaderTurnDirection.NEXT, currentPageWindow()), pageTouchSlop)
@@ -1081,6 +1101,12 @@ fun ReaderCanvasSurface(
                 var suppressTap = false
                 var pointerPosition = down.position
                 val downWindow = turnedWindow ?: currentPageWindow()
+                val downOrigin = downWindow.current?.let(::ReaderTurnPage) ?: return@awaitEachGesture
+                val downSequence = turns.sequence
+                var gestureSequence = downSequence
+                fun stillOnDownPage(): Boolean = transitionMode == ReaderTransitionMode.SCROLL ||
+                    (gestureSequence == turns.sequence && transitionMode == latestMode &&
+                        downOrigin.matches(currentPageWindow().current))
                 val downSelectionLayout = pageViewportLayout(downWindow)
                 val downPlacement = downSelectionLayout.pageAt(down.position.x, down.position.y)
                 val downPage = downPlacement?.page ?: downWindow.current
@@ -1148,7 +1174,7 @@ fun ReaderCanvasSurface(
                 val longPressJob = animationScope.launch {
                     // 旧 `ReadView.longPressTimeout = 600L`（不是平台 longPressTimeout）。
                     delay(LONG_PRESS_TIMEOUT_MILLIS)
-                    if (movedPastSlop || grabbingStart || grabbingEnd) return@launch
+                    if (movedPastSlop || grabbingStart || grabbingEnd || !stillOnDownPage()) return@launch
                     // 旧版长按一旦成立就吞掉这次抬手（`ReadView`: `if (!longPressed && !pressOnTextSelected) onSingleTapUp()`）：
                     // 即使没命中文字/元素，也不该再执行点击分区动作（否则长按空白处会翻页）。
                     longPressed = true
@@ -1180,6 +1206,10 @@ fun ReaderCanvasSurface(
                         val event = awaitPointerEvent(PointerEventPass.Main)
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
                         if (change.isConsumed) break
+                        if (!stillOnDownPage() || (horizontalTurn && !turns.accepts(currentPageWindow(), latestMode))) {
+                            if (turns.owns(gestureSequence)) invalidateTurn()
+                            return@awaitEachGesture
+                        }
                         if (transitionMode == ReaderTransitionMode.IOS_CURL) {
                             event.changes.filter { it.id != down.id && it.pressed && !it.previousPressed }
                                 .forEach { iosCurl.event(CurlTouchKind.Down, it.position.x,
@@ -1339,7 +1369,6 @@ fun ReaderCanvasSurface(
                                     iosCurl.recognizedDirection?.let { ReaderHorizontalDrag(total.x, it) }
                                 else ReaderHorizontalDrag.capture(total.x)
                                 horizontalCapturedY = change.position.y
-                                if (transitionMode == ReaderTransitionMode.SIMULATION) startCurlRevealSnap()
                             }
                         }
                         if (bookmarkDrag) {
@@ -1372,20 +1401,31 @@ fun ReaderCanvasSurface(
                                         iosCurl.recognizedDirection?.let { ReaderHorizontalDrag(total.x, it) }
                                     else ReaderHorizontalDrag.capture(total.x)
                                     horizontalCapturedY = change.position.y
-                                    if (transitionMode == ReaderTransitionMode.SIMULATION) startCurlRevealSnap()
                                 }
                             }
                         }
                         if (horizontalTurn && transitionMode != ReaderTransitionMode.SCROLL) {
+                            val window = currentPageWindow()
+                            if (gestureSequence == downSequence) {
+                                val direction = horizontalDrag?.direction ?: return@awaitEachGesture
+                                gestureSequence = turns.begin(downWindow, transitionMode, direction)
+                                if (!turns.accepts(window, latestMode)) {
+                                    invalidateTurn()
+                                    return@awaitEachGesture
+                                }
+                                renderSequence = gestureSequence
+                                googleCurlReady = false
+                                if (transitionMode == ReaderTransitionMode.SIMULATION) startCurlRevealSnap(gestureSequence)
+                            }
                             applyTransition(
                                 horizontalDrag?.transition(
                                     total.x, size.width.toFloat(),
                                     ReaderPageNavigator.canTurnPrevious(
-                                        latestPages,
+                                        window,
                                         latestHasPreviousChapter(),
                                     ),
                                     ReaderPageNavigator.canTurnNext(
-                                        latestPages,
+                                        window,
                                         latestHasNextChapter(),
                                     ),
                                 ) ?: ReaderPageTransition(pageExtentPx = size.width.toFloat())
@@ -1455,14 +1495,15 @@ fun ReaderCanvasSurface(
                         // Do not discard an in-progress horizontal curl here: it has the same
                         // visual contract as a released-but-uncommitted turn and must return
                         // through the curl's natural cancel path (previous-page curls go left).
-                        if (horizontalTurn && transition.dragging) {
-                            settlePageTurn(ReaderTransitionDecision(0f, commit = false))
-                        } else {
-                            displayOffset = 0f
-                            applyTransition(ReaderPageTransition())
+                        if (horizontalTurn && turns.owns(gestureSequence)) {
+                            if (transition.dragging) {
+                                settlePageTurn(gestureSequence, ReaderTransitionDecision(0f, commit = false))
+                            } else invalidateTurn()
                         }
                     }
                 }
+                // 被消费的 MOVE 和丢指均已由 finally 启动一次回弹，不能再走 UP。
+                if (horizontalTurn && (!released || !turns.owns(gestureSequence))) return@awaitEachGesture
                 if (released) latestReaderInteraction()
                 if (longPressed || grabbingStart || grabbingEnd) {
                     val selection = textSelection
@@ -1544,8 +1585,9 @@ fun ReaderCanvasSurface(
                         val (commit, velocity) = iosCurl.release(direction, cancelled = !released)
                         val target = if (!commit) 0f else if (direction == ReaderTurnDirection.NEXT)
                             -transition.pageExtentPx else transition.pageExtentPx
-                        settlePageTurn(ReaderTransitionDecision(target, commit), velocity)
+                        settlePageTurn(gestureSequence, ReaderTransitionDecision(target, commit), velocity)
                     } else settlePageTurn(
+                        gestureSequence,
                         ReaderPageTransitionPolicy.release(
                             transition,
                             velocityPxPerSecond = if (fade) 0f else velocityTracker.calculateVelocity().x,
@@ -1555,7 +1597,9 @@ fun ReaderCanvasSurface(
                         )
                     )
                 } else if (released && horizontalTurn) {
-                    transition.direction?.let(latestPageBoundaryReached)
+                    val unavailable = transition.direction
+                    invalidateTurn()
+                    unavailable?.let(latestPageBoundaryReached)
                 } else if (released && !suppressTap && total.getDistance() < pageTouchSlop) {
                     // 元素命中复用 DOWN 时刻的布局：与长按同一坐标系，且不被
                     // 松手前可能发生的窗口替换干扰。
@@ -1637,7 +1681,7 @@ fun ReaderCanvasSurface(
                     loadImage = loadImage,
                 )
             }
-        } else if (transitionMode == ReaderTransitionMode.IOS_CURL && composedTurnDirection != null) {
+        } else if (transitionMode == ReaderTransitionMode.IOS_CURL && composedTurnDirection != null) key(renderSequence) {
             IosCurlPageStack(
                 pages = pages,
                 direction = composedTurnDirection,
@@ -1657,7 +1701,8 @@ fun ReaderCanvasSurface(
                     selectionColor, textAccentColor, Modifier.fillMaxSize(), textSelection,
                     selectionPreviewStyle, cachedImage, loadImage, redrawSignal = redrawSignal)
             }
-        } else if (transitionMode == ReaderTransitionMode.GOOGLE_CURL && composedTurnDirection != null) {
+        } else if (transitionMode == ReaderTransitionMode.GOOGLE_CURL && composedTurnDirection != null) key(renderSequence) {
+            val preparing = renderSequence
             GoogleCurlPageStack(
                 pages = pages,
                 direction = composedTurnDirection,
@@ -1671,13 +1716,13 @@ fun ReaderCanvasSurface(
                         selectionColor, textAccentColor, textSelection, selectionPreviewStyle, width, height)
                 },
                 settled = { it.isSnapshotSettled(cachedImage) },
-                onReady = { googleCurlReady = true },
+                onReady = { if (turns.owns(preparing)) googleCurlReady = true },
             ) { page ->
                 ReaderPageCanvas(page, backgroundColor, pageBackgroundImage, backgroundImageAlpha,
                     selectionColor, textAccentColor, Modifier.fillMaxSize(), textSelection,
                     selectionPreviewStyle, cachedImage, loadImage, redrawSignal = redrawSignal)
             }
-        } else if (transitionMode == ReaderTransitionMode.SIMULATION && composedTurnDirection != null) {
+        } else if (transitionMode == ReaderTransitionMode.SIMULATION && composedTurnDirection != null) key(renderSequence) {
             SimulationPageStack(
                 redrawSignal = redrawSignal,
                 pages = pages,
@@ -2539,9 +2584,21 @@ internal class PageSnapshotBitmapPool {
         key: PageSnapshotKey,
         settled: Boolean
     ): ImageBitmap? {
+        currentCoroutineContext().ensureActive()
         if (!settled) return null
         entries[key]?.let { return it }
-        val bitmap = runCatching { layer.toImageBitmap() }.getOrNull() ?: return null
+        val bitmap = try {
+            layer.toImageBitmap()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: RuntimeException) {
+            currentCoroutineContext().ensureActive()
+            return null
+        } catch (_: OutOfMemoryError) {
+            currentCoroutineContext().ensureActive()
+            return null
+        }
+        currentCoroutineContext().ensureActive()
         if (bitmap.width <= 0 || bitmap.height <= 0) return null
         put(key, bitmap)
         return bitmap

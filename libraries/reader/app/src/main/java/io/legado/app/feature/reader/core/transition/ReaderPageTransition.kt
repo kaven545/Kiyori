@@ -1,6 +1,8 @@
 package io.legado.app.feature.reader.core.transition
 
+import io.legado.app.feature.reader.core.model.ReaderPage
 import io.legado.app.feature.reader.core.model.ReaderPageId
+import io.legado.app.feature.reader.core.model.ReaderPageWindow
 import kotlin.math.abs
 
 enum class ReaderTransitionMode {
@@ -30,6 +32,103 @@ enum class ReaderTransitionMode {
 }
 
 enum class ReaderTurnDirection { PREVIOUS, NEXT }
+
+/** 装饰、搜索和朗读只更改 revision，不改变手势命中的那张纸。 */
+internal class ReaderTurnPage(page: ReaderPage) {
+    val id = page.id
+    val placeholder = page.isPlaceholder
+    private val width = page.widthPx
+    private val height = page.heightPx
+    private val layout = page.layoutRevision
+
+    fun matches(page: ReaderPage?) = page != null && page.id == id &&
+        page.widthPx == width && page.heightPx == height &&
+        page.layoutRevision == layout && page.isPlaceholder == placeholder
+}
+
+/** 只冻结可见页身份。跨章是否可达、流式排版是否已完成仍由导航宿主决定。 */
+internal class ReaderTurnWindow(
+    val sequence: Long,
+    window: ReaderPageWindow,
+    private val mode: ReaderTransitionMode,
+    val direction: ReaderTurnDirection,
+) {
+    val origin = ReaderTurnPage(requireNotNull(window.current))
+    private val target = neighbor(window)?.let(::ReaderTurnPage)
+
+    private fun neighbor(window: ReaderPageWindow) =
+        if (direction == ReaderTurnDirection.NEXT) window.next else window.previous
+
+    fun withLoadedTarget(window: ReaderPageWindow): ReaderTurnWindow {
+        val page = neighbor(window) ?: return this
+        if (target != null && (!target.placeholder || page.isPlaceholder)) return this
+        return ReaderTurnWindow(sequence, window, mode, direction)
+    }
+
+    fun matches(window: ReaderPageWindow, currentMode: ReaderTransitionMode): Boolean {
+        if (currentMode != mode || !origin.matches(window.current)) return false
+        val page = neighbor(window)
+        if (target?.matches(page) == true) return true
+        if (target != null && !target.placeholder) return false
+        if (page == null) return target == null
+        if (target != null) {
+            if (page.isPlaceholder || target.id.chapterIndex != page.id.chapterIndex) return false
+            // 本章尾部的流式占位只允许对应的下一页成形，不能跳到邻章。
+            if (target.id.chapterIndex == origin.id.chapterIndex) return page.id == target.id
+        }
+        // 前章加载完毕后末页页序才确定，后章则从首页接续。
+        return when (direction) {
+            ReaderTurnDirection.NEXT ->
+                page.id.chapterIndex == origin.id.chapterIndex + 1 && page.id.pageIndex == 0
+            ReaderTurnDirection.PREVIOUS ->
+                page.id.chapterIndex == origin.id.chapterIndex - 1 && page.id.pageIndex >= 0
+        }
+    }
+}
+
+/** 画布独占。拖动、回弹和待提交共用一个序号；提交前先摘除，旧帧不得结束新操作。 */
+internal class ReaderTurnSession {
+    var sequence = 0L
+        private set
+    var active: ReaderTurnWindow? = null
+        private set
+    private var commit: Boolean? = null
+
+    fun begin(window: ReaderPageWindow, mode: ReaderTransitionMode, direction: ReaderTurnDirection): Long {
+        invalidate()
+        active = ReaderTurnWindow(sequence, window, mode, direction)
+        return sequence
+    }
+
+    fun owns(number: Long) = active?.sequence == number
+
+    fun accepts(window: ReaderPageWindow, mode: ReaderTransitionMode): Boolean {
+        val operation = active ?: return false
+        if (!operation.matches(window, mode)) return false
+        // 缺页或占位只允许按预期补齐。一旦有了真实目标，之后的重排也应使本次失效。
+        active = operation.withLoadedTarget(window)
+        return true
+    }
+
+    fun settle(number: Long, decision: ReaderTransitionDecision): Boolean {
+        if (!owns(number) || commit != null) return false
+        commit = decision.commit
+        return true
+    }
+
+    fun takeForCommit(number: Long, window: ReaderPageWindow, mode: ReaderTransitionMode): ReaderTurnDirection? {
+        val operation = active?.takeIf { it.sequence == number } ?: return null
+        val accepted = commit == true && operation.matches(window, mode)
+        invalidate()
+        return operation.direction.takeIf { accepted }
+    }
+
+    fun invalidate() {
+        sequence++
+        active = null
+        commit = null
+    }
+}
 
 object ReaderCoverShadowPolicy {
     const val colorArgb: Int = 0x30111111
