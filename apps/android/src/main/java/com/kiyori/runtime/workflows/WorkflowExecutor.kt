@@ -84,60 +84,50 @@ class WorkflowExecutor(private val context: Context) {
         runLogger: WorkflowRunLogger,
         e: CancellationException
     ): Nothing {
-        runLogger.w(
-            context.getString(R.string.workflow_log_node_cancelled, node.name),
-            nodeId = node.id,
-            nodeName = node.name
-        )
+        runLogger.record(Event.CANCELLED, node.id)
         throw e
     }
 
-    private class WorkflowRunLogger(
-        private val tag: String
-    ) {
-        private val _entries = mutableListOf<WorkflowExecutionLogEntry>()
+    // 诊断只接收受控阶段和关联键。标题、工具结果、参数和异常原文留在业务状态中。
+    private enum class Event(val label: Int, val level: WorkflowLogLevel = WorkflowLogLevel.DEBUG) {
+        START(R.string.workflow_execution_running),
+        NO_TRIGGER(R.string.workflow_log_no_trigger_node, WorkflowLogLevel.WARN),
+        UNKNOWN_TRIGGER(R.string.workflow_unknown_node, WorkflowLogLevel.WARN),
+        NO_MANUAL_TRIGGER(R.string.workflow_log_no_manual_trigger_node, WorkflowLogLevel.WARN),
+        MANUAL(R.string.workflow_log_manual_trigger),
+        TRIGGER(R.string.workflow_node_type_trigger),
+        CYCLE(R.string.workflow_log_circular_dependency, WorkflowLogLevel.ERROR),
+        COMPLETE(R.string.workflow_execution_success),
+        CANCELLED(R.string.workflow_execution_cancelled, WorkflowLogLevel.WARN),
+        EXCEPTION(R.string.workflow_log_execution_exception, WorkflowLogLevel.ERROR),
+        SKIPPED(R.string.workflow_node_skipped),
+        UNKNOWN_NODE(R.string.workflow_unknown_node, WorkflowLogLevel.WARN),
+        CONDITION_UNMET(R.string.workflow_condition_not_met),
+        RUNNING(R.string.workflow_node_running),
+        FAILED(R.string.workflow_node_failed, WorkflowLogLevel.ERROR),
+        NO_ACTION(R.string.workflow_node_no_action, WorkflowLogLevel.WARN),
+        SUCCESS(R.string.workflow_node_success)
+    }
 
-        val entries: List<WorkflowExecutionLogEntry>
-            get() = _entries.toList()
+    private inner class WorkflowRunLogger(private val runId: String) {
+        private val recorded = mutableListOf<WorkflowExecutionLogEntry>()
+        val entries: List<WorkflowExecutionLogEntry> get() = recorded.toList()
 
-        fun d(message: String, nodeId: String? = null, nodeName: String? = null) {
-            append(WorkflowLogLevel.DEBUG, message, nodeId, nodeName)
-            AppLogger.d(tag, message)
-        }
-
-        fun w(message: String, nodeId: String? = null, nodeName: String? = null) {
-            append(WorkflowLogLevel.WARN, message, nodeId, nodeName)
-            AppLogger.w(tag, message)
-        }
-
-        fun e(
-            message: String,
-            nodeId: String? = null,
-            nodeName: String? = null,
-            throwable: Throwable? = null
-        ) {
-            append(WorkflowLogLevel.ERROR, message, nodeId, nodeName)
-            if (throwable != null) {
-                AppLogger.e(tag, message, throwable)
-            } else {
-                AppLogger.e(tag, message)
-            }
-        }
-
-        private fun append(
-            level: WorkflowLogLevel,
-            message: String,
-            nodeId: String?,
-            nodeName: String?
-        ) {
-            _entries.add(
+        fun record(event: Event, nodeId: String? = null) {
+            recorded.add(
                 WorkflowExecutionLogEntry(
-                    level = level,
-                    message = message,
-                    nodeId = nodeId,
-                    nodeName = nodeName
+                    level = event.level,
+                    message = context.getString(event.label),
+                    nodeId = nodeId
                 )
             )
+            // 用本次生成的 UUID 和记录序号关联两处诊断，不把导入的节点标识拼进公共日志。
+            val line = "runId=$runId step=${recorded.size} event=${event.name}"
+            when (event.level) {
+                WorkflowLogLevel.DEBUG -> AppLogger.d(TAG, line)
+                WorkflowLogLevel.WARN -> AppLogger.w(TAG, line)
+                WorkflowLogLevel.ERROR -> AppLogger.e(TAG, line)
+            }
         }
     }
 
@@ -509,7 +499,7 @@ class WorkflowExecutor(private val context: Context) {
     ): WorkflowExecutionResult = withContext(Dispatchers.IO) {
         val startedAt = System.currentTimeMillis()
         val runId = UUID.randomUUID().toString()
-        val runLogger = WorkflowRunLogger(TAG)
+        val runLogger = WorkflowRunLogger(runId)
         val nodeResults = mutableMapOf<String, NodeExecutionState>()
 
         fun buildResult(success: Boolean, message: String): WorkflowExecutionResult {
@@ -518,12 +508,12 @@ class WorkflowExecutor(private val context: Context) {
                 WorkflowExecutionRecord(
                     runId = runId,
                     workflowId = workflow.id,
-                    workflowName = workflow.name,
+                    workflowName = "",
                     triggerNodeId = triggerNodeId,
                     startedAt = startedAt,
                     finishedAt = finishedAt,
                     success = success,
-                    message = message,
+                    message = context.getString(if (success) R.string.workflow_execution_success else R.string.workflow_execution_failed),
                     logs = runLogger.entries
                 )
             return WorkflowExecutionResult(
@@ -536,17 +526,14 @@ class WorkflowExecutor(private val context: Context) {
             )
         }
 
-        runLogger.d(
-            context.getString(R.string.workflow_log_start_execution, workflow.name, workflow.id) +
-                " [runId=$runId]"
-        )
+        runLogger.record(Event.START)
 
         try {
             // 1. 找到所有触发节点作为入口
             val allTriggerNodes = workflow.nodes.filterIsInstance<TriggerNode>()
             
             if (allTriggerNodes.isEmpty()) {
-                runLogger.w(context.getString(R.string.workflow_log_no_trigger_node))
+                runLogger.record(Event.NO_TRIGGER)
                 return@withContext buildResult(
                     success = false,
                     message = "Workflow has no trigger node, cannot execute"
@@ -558,39 +545,26 @@ class WorkflowExecutor(private val context: Context) {
                 // 如果指定了触发节点ID（通常是定时任务），只执行该触发节点
                 val specificNode = allTriggerNodes.find { it.id == triggerNodeId }
                 if (specificNode == null) {
-                    runLogger.w(context.getString(R.string.workflow_log_trigger_node_not_exist, triggerNodeId))
+                    runLogger.record(Event.UNKNOWN_TRIGGER)
                     return@withContext buildResult(
                         success = false,
                         message = "Specified trigger node does not exist: $triggerNodeId"
                     )
                 }
-                runLogger.d(
-                    message = context.getString(R.string.workflow_log_scheduled_trigger, specificNode.name),
-                    nodeId = specificNode.id,
-                    nodeName = specificNode.name
-                )
                 listOf(specificNode)
             } else {
                 // 如果没有指定触发节点ID（通常是手动触发），执行所有手动触发类型的节点
                 val manualTriggers = allTriggerNodes.filter { it.triggerType == "manual" }
                 if (manualTriggers.isEmpty()) {
-                    runLogger.w(context.getString(R.string.workflow_log_no_manual_trigger_node))
+                    runLogger.record(Event.NO_MANUAL_TRIGGER)
                     return@withContext buildResult(
                         success = false,
                         message = "No manual trigger type trigger node"
                     )
                 }
-                runLogger.d(context.getString(R.string.workflow_log_manual_trigger))
+                runLogger.record(Event.MANUAL)
                 manualTriggers
             }
-            
-            runLogger.d(
-                context.getString(
-                    R.string.workflow_log_will_execute_trigger_nodes,
-                    triggerNodes.size,
-                    triggerNodes.joinToString { it.name }
-                )
-            )
             
             currentCoroutineContext().ensureActive()
 
@@ -599,7 +573,7 @@ class WorkflowExecutor(private val context: Context) {
             
             // 4. 检测环
             if (detectCycle(dependencyGraph.adjacencyList, workflow.nodes)) {
-                runLogger.e(context.getString(R.string.workflow_log_circular_dependency))
+                runLogger.record(Event.CYCLE)
                 return@withContext buildResult(
                     success = false,
                     message = "Workflow has circular dependencies, cannot execute"
@@ -608,11 +582,7 @@ class WorkflowExecutor(private val context: Context) {
             
             // 5. 标记所有触发节点为成功（触发节点本身不需要执行）
             for (triggerNode in triggerNodes) {
-                runLogger.d(
-                    message = context.getString(R.string.workflow_log_mark_trigger_node, triggerNode.name, triggerNode.id),
-                    nodeId = triggerNode.id,
-                    nodeName = triggerNode.name
-                )
+                runLogger.record(Event.TRIGGER, triggerNode.id)
                 val triggerPayload = org.json.JSONObject(triggerExtras).toString()
                 nodeResults[triggerNode.id] = NodeExecutionState.Success(triggerPayload)
                 onNodeStateChange(triggerNode.id, NodeExecutionState.Success(triggerPayload))
@@ -637,7 +607,7 @@ class WorkflowExecutor(private val context: Context) {
                 )
             }
             
-            runLogger.d(context.getString(R.string.workflow_log_execution_complete, workflow.name))
+            runLogger.record(Event.COMPLETE)
 
             return@withContext buildResult(
                 success = true,
@@ -645,10 +615,10 @@ class WorkflowExecutor(private val context: Context) {
             )
             
         } catch (e: CancellationException) {
-            runLogger.w(context.getString(R.string.workflow_log_execution_cancelled, workflow.name))
+            runLogger.record(Event.CANCELLED)
             throw e
         } catch (e: Exception) {
-            runLogger.e(context.getString(R.string.workflow_log_execution_exception), throwable = e)
+            runLogger.record(Event.EXCEPTION)
             return@withContext buildResult(
                 success = false,
                 message = "Workflow execution exception: ${e.message}"
@@ -804,14 +774,14 @@ class WorkflowExecutor(private val context: Context) {
             
             // 检查节点是否已经被执行过
             if (nodeResults.containsKey(currentNodeId)) {
-                runLogger.d(context.getString(R.string.workflow_log_node_already_executed, currentNodeId), nodeId = currentNodeId)
+                runLogger.record(Event.SKIPPED, currentNodeId)
                 continue
             }
             
             // 查找节点
             val node = nodeById[currentNodeId]
             if (node == null) {
-                runLogger.w(context.getString(R.string.workflow_log_node_not_exist, currentNodeId), nodeId = currentNodeId)
+                runLogger.record(Event.UNKNOWN_NODE, currentNodeId)
                 continue
             }
 
@@ -877,11 +847,7 @@ class WorkflowExecutor(private val context: Context) {
             }
 
             if (!shouldExecute) {
-                runLogger.d(
-                    context.getString(R.string.workflow_log_condition_not_met_skip, node.name, node.id),
-                    nodeId = node.id,
-                    nodeName = node.name
-                )
+                runLogger.record(Event.CONDITION_UNMET, node.id)
                 val skipReason = context.getString(R.string.workflow_condition_not_met)
                 nodeResults[node.id] = NodeExecutionState.Skipped(skipReason)
                 onNodeStateChange(node.id, NodeExecutionState.Skipped(skipReason))
@@ -898,11 +864,7 @@ class WorkflowExecutor(private val context: Context) {
                 continue
             }
             
-            runLogger.d(
-                context.getString(R.string.workflow_log_execute_node, node.name, node.id),
-                nodeId = node.id,
-                nodeName = node.name
-            )
+            runLogger.record(Event.RUNNING, node.id)
             
             // 执行节点
             val executionSuccess =
@@ -919,11 +881,7 @@ class WorkflowExecutor(private val context: Context) {
             
             // 如果执行失败，停止整个流程
             if (!executionSuccess) {
-                runLogger.e(
-                    context.getString(R.string.workflow_log_node_failed, node.name),
-                    nodeId = node.id,
-                    nodeName = node.name
-                )
+                runLogger.record(Event.FAILED, node.id)
                 hasFailure = true
             }
             
@@ -1078,7 +1036,7 @@ class WorkflowExecutor(private val context: Context) {
                 throwCancellation(node, runLogger, e)
             } catch (e: Exception) {
                 val errorMsg = context.getString(R.string.workflow_node_execution_exception, e.message ?: "")
-                runLogger.e(errorMsg, nodeId = node.id, nodeName = node.name, throwable = e)
+                runLogger.record(Event.EXCEPTION, node.id)
                 nodeResults[node.id] = NodeExecutionState.Failed(errorMsg)
                 onNodeStateChange(node.id, NodeExecutionState.Failed(errorMsg))
                 false
@@ -1109,7 +1067,7 @@ class WorkflowExecutor(private val context: Context) {
                 throwCancellation(node, runLogger, e)
             } catch (e: Exception) {
                 val errorMsg = context.getString(R.string.workflow_node_execution_exception, e.message ?: "")
-                runLogger.e(errorMsg, nodeId = node.id, nodeName = node.name, throwable = e)
+                runLogger.record(Event.EXCEPTION, node.id)
                 nodeResults[node.id] = NodeExecutionState.Failed(errorMsg)
                 onNodeStateChange(node.id, NodeExecutionState.Failed(errorMsg))
                 false
@@ -1171,7 +1129,7 @@ class WorkflowExecutor(private val context: Context) {
                 throwCancellation(node, runLogger, e)
             } catch (e: Exception) {
                 val errorMsg = context.getString(R.string.workflow_node_execution_exception, e.message ?: "")
-                runLogger.e(errorMsg, nodeId = node.id, nodeName = node.name, throwable = e)
+                runLogger.record(Event.EXCEPTION, node.id)
                 nodeResults[node.id] = NodeExecutionState.Failed(errorMsg)
                 onNodeStateChange(node.id, NodeExecutionState.Failed(errorMsg))
                 false
@@ -1179,11 +1137,7 @@ class WorkflowExecutor(private val context: Context) {
         }
 
         if (node !is ExecuteNode) {
-            runLogger.d(
-                context.getString(R.string.workflow_log_skip_non_execute_node, node.name),
-                nodeId = node.id,
-                nodeName = node.name
-            )
+            runLogger.record(Event.SKIPPED, node.id)
             val skipReason = context.getString(R.string.workflow_non_execute_node)
             nodeResults[node.id] = NodeExecutionState.Skipped(skipReason)
             onNodeStateChange(node.id, NodeExecutionState.Skipped(skipReason))
@@ -1202,7 +1156,7 @@ class WorkflowExecutor(private val context: Context) {
                         R.string.workflow_node_execution_exception,
                         context.getString(R.string.workflow_node_no_action)
                     )
-                runLogger.w(errorMsg, nodeId = node.id, nodeName = node.name)
+                runLogger.record(Event.NO_ACTION, node.id)
                 nodeResults[node.id] = NodeExecutionState.Failed(errorMsg)
                 onNodeStateChange(node.id, NodeExecutionState.Failed(errorMsg))
                 return false
@@ -1217,12 +1171,6 @@ class WorkflowExecutor(private val context: Context) {
                 parameters = parameters
             )
             
-            runLogger.d(
-                context.getString(R.string.workflow_log_call_tool, tool.name, parameters.size),
-                nodeId = node.id,
-                nodeName = node.name
-            )
-
             currentCoroutineContext().ensureActive()
 
             // 执行工具
@@ -1236,21 +1184,12 @@ class WorkflowExecutor(private val context: Context) {
                     } else {
                         resultData.toString()
                     }
-                runLogger.d(
-                    context.getString(R.string.workflow_log_node_success, node.name, resultMessage),
-                    nodeId = node.id,
-                    nodeName = node.name
-                )
+                runLogger.record(Event.SUCCESS, node.id)
                 nodeResults[node.id] = NodeExecutionState.Success(resultMessage)
                 onNodeStateChange(node.id, NodeExecutionState.Success(resultMessage))
                 return true
             } else {
                 val errorMsg = result.error ?: context.getString(R.string.workflow_node_execution_exception, context.getString(R.string.workflow_unknown_error))
-                runLogger.e(
-                    context.getString(R.string.workflow_log_node_error, node.name, errorMsg),
-                    nodeId = node.id,
-                    nodeName = node.name
-                )
                 nodeResults[node.id] = NodeExecutionState.Failed(errorMsg)
                 onNodeStateChange(node.id, NodeExecutionState.Failed(errorMsg))
                 return false
@@ -1260,12 +1199,7 @@ class WorkflowExecutor(private val context: Context) {
             throwCancellation(node, runLogger, e)
         } catch (e: Exception) {
             val errorMsg = context.getString(R.string.workflow_node_execution_exception, e.message ?: "")
-            runLogger.e(
-                context.getString(R.string.workflow_log_node_exception, node.name),
-                nodeId = node.id,
-                nodeName = node.name,
-                throwable = e
-            )
+            runLogger.record(Event.EXCEPTION, node.id)
             nodeResults[node.id] = NodeExecutionState.Failed(errorMsg)
             onNodeStateChange(node.id, NodeExecutionState.Failed(errorMsg))
             return false
