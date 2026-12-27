@@ -11,6 +11,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -81,7 +82,13 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
             DanmakuToggle("Gamer", "", value.sourceGamer, settingsPage) { store.setDanmaku(value.copy(sourceGamer = it)) }
             DanmakuToggle("弹弹Play 与其他来源", "", value.sourceDandan, settingsPage) { store.setDanmaku(value.copy(sourceDandan = it)) }
             var configure by rememberSaveable { mutableStateOf(false) }
-            TextButton({ configure = !configure }, modifier = Modifier.heightIn(min = 48.dp)) {
+            val draft = remember { DanmakuCredentialDraft() }
+            DisposableEffect(draft) { onDispose { draft.clear() } }
+            TextButton({
+                // 退出动画仍会保留输入框，收起时立即丢弃草稿，快速重开也从空值开始。
+                draft.clear()
+                configure = !configure
+            }, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(if (configure) "收起服务配置" else "服务与凭据")
                 Icon(
                     if (configure) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
@@ -95,7 +102,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
                 exit = KiyoriMotion.panelExit(reducedMotion),
             ) {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DanmakuServiceSettings(value, store)
+                    DanmakuServiceSettings(value, store, draft, editing = configure)
                 }
             }
         }
@@ -231,11 +238,24 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
     PlayerSettingToggleRow(title, description, checked, settingsPage, onChange)
 }
 
-@Composable private fun DanmakuServiceSettings(value: PlayerDanmakuSettings, store: PlayerSettingsStore) {
+private class DanmakuCredentialDraft {
+    var appId by mutableStateOf("")
+    var secret by mutableStateOf("")
+
+    fun clear() {
+        appId = ""
+        secret = ""
+    }
+}
+
+@Composable private fun DanmakuServiceSettings(
+    value: PlayerDanmakuSettings,
+    store: PlayerSettingsStore,
+    draft: DanmakuCredentialDraft,
+    editing: Boolean,
+) {
     val reducedMotion = rememberKiyoriReducedMotion()
     var server by rememberSaveable(value.server) { mutableStateOf(value.server.ifBlank { "https://api.dandanplay.net" }) }
-    var appId by rememberSaveable { mutableStateOf("") }
-    var secret by rememberSaveable { mutableStateOf("") }
     var message by rememberSaveable { mutableStateOf<String?>(null) }
     Text(
         "兼容服务使用 HTTPS；官方服务需要你为 Kiyori 申请的 AppId / AppSecret，凭据仅加密保存在本机。",
@@ -253,36 +273,45 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
             message = "请输入不含凭据的有效 HTTPS 地址"
         }
     }, Modifier.fillMaxWidth()) { Text("保存服务地址") }
-    KiyoriOutlinedTextField(appId, { appId = it }, Modifier.fillMaxWidth(), label = { Text("AppId") }, singleLine = true)
-    KiyoriOutlinedTextField(secret, { secret = it }, Modifier.fillMaxWidth(), label = { Text("AppSecret") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+    // 同时隔离底层文本框的编辑状态，避免它们另行注册可恢复副本。
+    CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
+        KiyoriOutlinedTextField(
+            draft.appId, { draft.appId = it }, Modifier.fillMaxWidth(),
+            enabled = editing, label = { Text("AppId") }, singleLine = true,
+        )
+        KiyoriOutlinedTextField(
+            draft.secret, { draft.secret = it }, Modifier.fillMaxWidth(),
+            enabled = editing, label = { Text("AppSecret") }, singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+        )
+    }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedButton(
             onClick = {
                 try {
-                    require(appId.isNotBlank() && secret.isNotBlank())
-                    store.setDanmakuCredentials(appId, secret)
-                    appId = ""
-                    secret = ""
+                    require(draft.appId.isNotBlank() && draft.secret.isNotBlank())
+                    store.setDanmakuCredentials(draft.appId, draft.secret)
+                    draft.clear()
                     message = "凭据已加密保存"
                 } catch (_: Exception) {
                     message = "凭据保存失败，请核对输入和系统密钥库"
                 }
             },
             modifier = Modifier.weight(1f),
-            enabled = appId.isNotBlank() && secret.isNotBlank(),
+            enabled = editing && draft.appId.isNotBlank() && draft.secret.isNotBlank(),
         ) { Text("保存凭据") }
         OutlinedButton(
             onClick = {
+                draft.clear()
                 try {
                     store.setDanmakuCredentials("", "")
-                    appId = ""
-                    secret = ""
                     message = "已清除本机凭据"
                 } catch (_: Exception) {
                     message = "清除凭据失败"
                 }
             },
             modifier = Modifier.weight(1f),
+            enabled = editing,
         ) { Text("清除凭据") }
     }
     AnimatedVisibility(
