@@ -1,6 +1,5 @@
 package com.kiyori.feature.floating.ui.pet
 
-import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.avatar.common.state.AvatarEmotion
 import com.kiyori.runtime.avatar.common.state.AvatarMoodTypes
 
@@ -59,22 +58,8 @@ object AvatarEmotionManager {
      * 优先使用mood标签，如果没有则使用关键词推理
      */
     fun analyzeEmotion(text: String): AvatarEmotion {
-        AppLogger.d("AvatarEmotionManager", "分析情感 - 原始文本: $text")
-        
-        // 首先尝试从mood标签获取
-        val parsedMood = extractMoodTagValue(text)
-        if (!parsedMood.isNullOrBlank()) {
-            val emotion = moodToEmotion(parsedMood)
-            if (emotion != null) {
-                AppLogger.d("AvatarEmotionManager", "从mood标签解析: $parsedMood -> $emotion")
-                return emotion
-            }
-        }
-        
-        // 如果没有mood标签，则使用关键词推理
-        val emotion = inferEmotionFromText(text)
-        AppLogger.d("AvatarEmotionManager", "使用关键词推理: $emotion")
-        return emotion
+        // 回复正文和自定义触发键都可能包含私人内容，通用日志脱敏无法识别这些自由文本。
+        return extractMoodTagValue(text)?.let(::moodToEmotion) ?: inferEmotionFromText(text)
     }
     
     /**
