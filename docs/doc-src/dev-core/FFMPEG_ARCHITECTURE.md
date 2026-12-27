@@ -600,6 +600,10 @@ requestId/result/failure
 
 旧进程、旧连接、重复回调和乱序回调不能完成当前请求。
 
+每代连接独立保存等待回调的请求。登记请求与摘除连接共用同一把锁，登记前再次核对连接身份。
+连接仍存活时，`submit` 抛出 `RemoteException` 只结束该请求的等待，已收到的终态仍有效。
+没有收到终态时，客户端报告结果未知，不自动补发。连接断开后只结算该代请求，不能影响新连接。
+
 ## 11. 线程、并发、取消与超时
 
 ### 11.1 主线程规则
@@ -629,6 +633,9 @@ service destroy 只能赢得一次。
   `onRequestStarted`，不进入 native 执行，直接发送唯一 `CANCELLED` 终态；
 - 活动请求已有 session 时：调用 FFmpegKit cancel，保留真实 session ID，并由 session return
   code 形成终态；
+- 调用方取消等待时，客户端尝试发送 `cancel`。若传输异常且 Binder 仍存活，客户端继续短暂
+  等待该请求的真实回调，其他请求正常等待。调用方仍收到原协程的取消异常。
+  仅发出取消、等待到期或失去连接都不能证明 native 已停止，也不能据此删除仍在使用的文件。
 - coroutine 已取消后到达的迟到 completed/failed 回调不会重新完成请求，其终态日志由客户端
   IO scope 删除。
 
@@ -653,6 +660,7 @@ return code 合同：
 | 项目 | 当前值 | 含义 |
 | --- | --- | --- |
 | Binder 连接 | `10,000 ms` | 等待 `:ffmpeg` 连接和 callback 注册 |
+| 协程取消后的终态等待 | `2,500 ms` | 尝试发送取消后等待回调，超时不产生取消终态 |
 | native callback drain | `5,000 ms` | 终态前等待 session 与 session `0` 回调排空 |
 | drain poll | `10 ms` | callback 队列轮询间隔 |
 
@@ -709,7 +717,8 @@ FFmpeg 内部线程可能产生 `sessionId=0` 日志。因为顶层 native owner
 
 正常完成/失败日志由客户端读取后删除；coroutine 取消后的迟到终态日志异步删除；Binder process
 death 的完整有界日志保留用于诊断，但异常消息只携带 `16,384` 字符摘录，文件继续受目录 retention
-控制。若 process death 前已经收到 started 回调，结构化错误继续保留当时的 process ID、session
+控制。旧代客户端只能读取本请求的诊断，读取失败仍报告进程死亡。目录清理由服务负责，避免旧代
+清理误删新代活动日志。若 process death 前已经收到 started 回调，结构化错误继续保留当时的 process ID、session
 ID 和 `diagnosticLogPath`；这三项用于关联 logcat/tombstone，不构成 native return code。
 
 诊断必须区分：
@@ -717,6 +726,7 @@ ID 和 `diagnosticLogPath`；这三项用于关联 logcat/tombstone，不构成 
 - FFmpeg 正常非零 return code；
 - 取消；
 - runtime protocol failure；
+- 请求结果未知；
 - Binder process death；
 - Binder 连接超时；
 - callback drain 警告；
@@ -730,7 +740,8 @@ ID 和 `diagnosticLogPath`；这三项用于关联 logcat/tombstone，不构成 
 | 取消 | return code `255` 或取消终态 | 命令已取消 | 不当作 codec failure |
 | runtime 请求失败 | `FFmpegRuntimeFailureCode`，包括 media JSON 无效或 native return code 缺失 | 显示具体设置/回调/服务错误，`returnCode=null` | 不伪造 FFmpeg return code |
 | Binder 连接超时 | 10 秒内未完成连接 | 连接运行时超时 | 不宣称命令已执行 |
-| Binder process death | death recipient、`DeadObjectException`、`RemoteException` | `FFmpeg 运行时进程已终止，当前命令未完成`，并保留可用的 PID/session/log path | 不自动重试当前命令 |
+| 请求结果未知 | 提交传输异常或连接断开，缺少终态和死亡证据 | 提示核对任务状态 | 不推断命令未执行，不自动重试 |
+| Binder process death | 该代 death recipient 回调或 `isBinderAlive == false` | `FFmpeg 运行时进程已终止，当前命令未完成`，并保留可用的 PID/session/log path | 不自动重试当前命令 |
 | callback drain timeout | 日志中 Kiyori warning | 尾部诊断可能不完整 | 不改写正常终态 |
 | Android native fatal | logcat/tombstone/backtrace | 记录进程、signal/fatal、库和栈 | 不以猜测替代栈证据 |
 

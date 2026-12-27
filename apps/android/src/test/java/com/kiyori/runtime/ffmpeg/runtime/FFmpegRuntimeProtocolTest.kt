@@ -15,7 +15,9 @@ import com.ai.assistance.operit.core.ffmpeg.runtime.FFmpegRuntimeInformationSect
 import com.ai.assistance.operit.core.ffmpeg.runtime.FFmpegRuntimeLogWriter
 import com.ai.assistance.operit.core.ffmpeg.runtime.FFmpegRuntimeOperation
 import com.ai.assistance.operit.core.ffmpeg.runtime.FFmpegRuntimeRequest
+import com.ai.assistance.operit.core.ffmpeg.runtime.FFmpegRuntimeRequestTable
 import com.ai.assistance.operit.core.ffmpeg.runtime.FFmpegRuntimeResult
+import com.ai.assistance.operit.core.ffmpeg.runtime.FFmpegRuntimeTerminal
 import com.ai.assistance.operit.core.ffmpeg.runtime.FFmpegRuntimeTerminalState
 import com.ai.assistance.operit.core.ffmpeg.runtime.boundFfmpegRuntimeDiagnostic
 import com.ai.assistance.operit.core.ffmpeg.runtime.ffmpegRuntimeLogDirectory
@@ -27,6 +29,7 @@ import com.ai.assistance.operit.core.ffmpeg.runtime.readFfmpegRuntimeOutput
 import com.ai.assistance.operit.core.ffmpeg.runtime.resolveFfmpegRuntimeTerminalState
 import java.io.File
 import java.nio.file.Files
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -98,6 +101,112 @@ class FFmpegRuntimeProtocolTest {
         assertFalse(cursor.accept(eventGeneration = 7L, eventSequence = 1L))
         assertTrue(cursor.accept(eventGeneration = 7L, eventSequence = 2L))
         assertFalse(cursor.accept(eventGeneration = 8L, eventSequence = 3L))
+    }
+
+    private fun command(id: String) =
+        FFmpegRuntimeRequest(
+            requestId = id.repeat(32),
+            operationWireValue = FFmpegRuntimeOperation.EXECUTE_COMMAND.wireValue,
+            command = "-version",
+        )
+
+    private fun successfulCommand(request: FFmpegRuntimeRequest) =
+        FFmpegRuntimeTerminal.Completed(
+            FFmpegRuntimeResult(
+                requestId = request.requestId,
+                operationWireValue = request.operationWireValue,
+                processId = 123,
+                sessionId = 1L,
+                terminalStateWireValue = FFmpegRuntimeTerminalState.SUCCEEDED.wireValue,
+                returnCode = FFMPEG_RUNTIME_SUCCESS_RETURN_CODE,
+                durationMillis = 10L,
+                outputLogPath = File("success.log").absolutePath,
+                failStackTrace = null,
+                statistics = null,
+                mediaInformation = null,
+                runtimeInformation = null,
+            ),
+        )
+
+    @Test
+    fun liveSubmitFailureSettlesOnlyTheFailedRequest() = runBlocking {
+        val requests = FFmpegRuntimeRequestTable(7L)
+        val failed = requests.register(command("a"))
+        val other = requests.register(command("b"))
+
+        requests.transportFailed(failed, binderAlive = true, cancelling = false) { error("Unexpected death") }
+
+        assertTrue(failed.terminal.isCompleted)
+        assertEquals(FFmpegRuntimeTerminal.OutcomeUnknown, failed.terminal.await())
+        assertNull(requests[failed.request.requestId])
+        assertEquals(other, requests[other.request.requestId])
+        assertFalse(other.terminal.isCompleted)
+        assertTrue(other.terminal.complete(successfulCommand(other.request)))
+    }
+
+    @Test
+    fun liveCancelFailureKeepsTheRealTerminalCallbackEligible() = runBlocking {
+        val requests = FFmpegRuntimeRequestTable(7L)
+        val cancelled = requests.register(command("a"))
+        val other = requests.register(command("b"))
+
+        requests.transportFailed(cancelled, binderAlive = true, cancelling = true) { error("Unexpected death") }
+
+        assertEquals(cancelled, requests[cancelled.request.requestId])
+        assertFalse(cancelled.terminal.isCompleted)
+        assertFalse(other.terminal.isCompleted)
+        val actual = successfulCommand(cancelled.request)
+        assertTrue(cancelled.terminal.complete(actual))
+        assertEquals(actual, cancelled.terminal.await())
+    }
+
+    @Test
+    fun lateSubmitFailureCannotReplaceAResultOrRemoveANewEntry() = runBlocking {
+        val requests = FFmpegRuntimeRequestTable(7L)
+        val original = requests.register(command("a"))
+        val actual = successfulCommand(original.request)
+        assertTrue(original.terminal.complete(actual))
+        requests.transportFailed(original, binderAlive = true, cancelling = false) { error("Unexpected death") }
+        assertEquals(actual, original.terminal.await())
+
+        val replacement = requests.register(original.request)
+        requests.remove(original)
+        requests.transportFailed(original, binderAlive = false, cancelling = true) { error("Stale entry") }
+        assertEquals(replacement, requests[original.request.requestId])
+        assertFalse(replacement.terminal.isCompleted)
+    }
+
+    @Test
+    fun binderDeathDrainsOnlyTheOwningGeneration() = runBlocking {
+        val old = FFmpegRuntimeRequestTable(7L)
+        val current = FFmpegRuntimeRequestTable(8L)
+        val first = old.register(command("a"))
+        val second = old.register(command("b"))
+        val next = current.register(first.request)
+
+        old.transportFailed(first, binderAlive = false, cancelling = true) { generation ->
+            assertEquals(7L, generation)
+            old.disconnect(binderDied = true)
+        }
+        old.disconnect(binderDied = false)
+
+        for (entry in listOf(first, second)) {
+            assertNull(old[entry.request.requestId])
+            assertTrue(entry.terminal.isCompleted)
+            assertEquals(FFmpegRuntimeTerminal.ProcessDied, entry.terminal.await())
+        }
+        assertEquals(next, current[next.request.requestId])
+        assertFalse(next.terminal.isCompleted)
+    }
+
+    @Test
+    fun disconnectedServiceWithoutDeathEvidenceLeavesTheOutcomeUnknown() = runBlocking {
+        val requests = FFmpegRuntimeRequestTable(7L)
+        val pending = requests.register(command("a"))
+        requests.disconnect(binderDied = false)
+        assertTrue(pending.terminal.isCompleted)
+        assertEquals(FFmpegRuntimeTerminal.OutcomeUnknown, pending.terminal.await())
+        assertNull(requests[pending.request.requestId])
     }
 
     @Test

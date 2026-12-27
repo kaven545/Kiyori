@@ -4,12 +4,12 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
-import android.os.DeadObjectException
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.RemoteException
 import android.util.Log
+import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
@@ -18,11 +18,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 
 internal class FFmpegRuntimeClient private constructor(context: Context) {
@@ -46,7 +46,6 @@ internal class FFmpegRuntimeClient private constructor(context: Context) {
     private val appContext = context.applicationContext
     private val mainHandler = Handler(Looper.getMainLooper())
     private val connectionLock = Any()
-    private val pendingRequests = ConcurrentHashMap<String, PendingFFmpegRuntimeRequest>()
     private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private var nextRuntimeGeneration = 0L
@@ -65,10 +64,8 @@ internal class FFmpegRuntimeClient private constructor(context: Context) {
                 if (requestId == null) {
                     return
                 }
-                postEvent(runtimeGeneration, eventSequence) {
-                    pendingRequests[requestId]
-                        ?.takeIf { pending -> pending.runtimeGeneration == runtimeGeneration }
-                        ?.recordStarted(sessionId, processId)
+                postEvent(runtimeGeneration, eventSequence) { requests ->
+                    requests[requestId]?.recordStarted(sessionId, processId)
                 }
             }
 
@@ -80,10 +77,8 @@ internal class FFmpegRuntimeClient private constructor(context: Context) {
                 if (result == null) {
                     return
                 }
-                postEvent(runtimeGeneration, eventSequence) {
-                    val pending =
-                        pendingRequests[result.requestId]
-                            ?.takeIf { request -> request.runtimeGeneration == runtimeGeneration }
+                postEvent(runtimeGeneration, eventSequence) { requests ->
+                    val pending = requests[result.requestId]
                     if (pending == null) {
                         discardTerminalLog(result.outputLogPath)
                         return@postEvent
@@ -109,10 +104,8 @@ internal class FFmpegRuntimeClient private constructor(context: Context) {
                 if (failure == null) {
                     return
                 }
-                postEvent(runtimeGeneration, eventSequence) {
-                    val pending =
-                        pendingRequests[failure.requestId]
-                            ?.takeIf { request -> request.runtimeGeneration == runtimeGeneration }
+                postEvent(runtimeGeneration, eventSequence) { requests ->
+                    val pending = requests[failure.requestId]
                     if (pending == null) {
                         discardTerminalLog(failure.outputLogPath)
                         return@postEvent
@@ -194,36 +187,35 @@ internal class FFmpegRuntimeClient private constructor(context: Context) {
     private suspend fun submit(request: FFmpegRuntimeRequest): FFmpegRuntimeResponse =
         withContext(Dispatchers.IO) {
             val runtime = awaitConnectedRuntime()
-            val pending =
-                PendingFFmpegRuntimeRequest(
-                    runtimeGeneration = runtime.runtimeGeneration,
-                    request = request,
-                )
-            check(pendingRequests.putIfAbsent(request.requestId, pending) == null) {
-                "Duplicate local FFmpeg runtime request ID"
+            // 代次摘除与登记互斥，避免在死亡清算之后把新请求挂到已经失效的连接。
+            val pending = synchronized(connectionLock) {
+                if (connectedRuntime !== runtime) throw FFmpegRuntimeException("FFmpeg 连接已变更，请求未提交")
+                runtime.requests.register(request)
             }
             try {
+                currentCoroutineContext().ensureActive()
                 try {
                     check(runtime.remote.submit(runtime.runtimeGeneration, request)) {
                         "FFmpeg 运行时拒绝接收请求"
                     }
-                } catch (error: DeadObjectException) {
-                    pending.terminal.complete(FFmpegRuntimeTerminal.ProcessDied)
-                    handleRuntimeDisconnected(runtime.runtimeGeneration)
-                } catch (error: RemoteException) {
-                    pending.terminal.complete(FFmpegRuntimeTerminal.ProcessDied)
-                    handleRuntimeDisconnected(runtime.runtimeGeneration)
+                } catch (_: RemoteException) {
+                    runtime.requests.transportFailed(pending, runtime.binder.isBinderAlive, cancelling = false) {
+                        handleRuntimeDisconnected(it, binderDied = true)
+                    }
                 }
 
                 val terminal =
                     try {
                         pending.terminal.await()
                     } catch (cancelled: CancellationException) {
-                        // Send remote cancel and briefly await native termination so callers (e.g. export
-                        // session temp cleanup) do not delete files while native FFmpeg is still winding down.
-                        cancel(runtime, request.requestId)
+                        // 取消请求和短暂等待都不是 native 已停止的证据。保留调用方的取消语义。
+                        cancel(runtime, pending)
                         withContext(NonCancellable) {
-                            val settled = withTimeoutOrNull(2_500L) { pending.terminal.await() }
+                            val settled = try {
+                                withTimeoutOrNull(2_500L) { pending.terminal.await() }
+                            } catch (_: FFmpegRuntimeException) {
+                                null
+                            }
                             when (settled) {
                                 is FFmpegRuntimeTerminal.Completed -> discardTerminalLog(settled.result.outputLogPath)
                                 is FFmpegRuntimeTerminal.Failed -> discardTerminalLog(settled.failure.outputLogPath)
@@ -241,23 +233,25 @@ internal class FFmpegRuntimeClient private constructor(context: Context) {
                         val output = readAndDeleteOutput(terminal.failure.outputLogPath)
                         throw FFmpegRuntimeRequestException(terminal.failure, output)
                     }
+                    FFmpegRuntimeTerminal.OutcomeUnknown -> {
+                        throw FFmpegRuntimeException("FFmpeg 请求结果未知，尚未确认任务停止。请先核对任务状态。")
+                    }
                     FFmpegRuntimeTerminal.ProcessDied -> {
                         val diagnosticLogPath =
                             ffmpegRuntimeLogFile(
                                 appContext.cacheDir,
                                 request.requestId,
                             ).absolutePath
+                        // 旧代只读取自己的诊断。目录清理由掌握新代活动和预留路径的服务负责。
                         val partialOutput =
-                            boundFfmpegRuntimeDiagnostic(
-                                readFfmpegRuntimeOutput(
-                                    appContext.cacheDir,
-                                    diagnosticLogPath,
-                                ),
-                            ).orEmpty()
-                        pruneFfmpegRuntimeLogs(
-                            cacheDir = appContext.cacheDir,
-                            protectedLogPaths = setOf(diagnosticLogPath),
-                        )
+                            try {
+                                boundFfmpegRuntimeDiagnostic(
+                                    readFfmpegRuntimeOutput(appContext.cacheDir, diagnosticLogPath),
+                                ).orEmpty()
+                            } catch (_: IOException) {
+                                Log.w(TAG, "FFmpeg process death diagnostic unavailable")
+                                ""
+                            }
                         throw FFmpegRuntimeProcessDiedException(
                             requestId = request.requestId,
                             partialOutput = partialOutput,
@@ -268,7 +262,7 @@ internal class FFmpegRuntimeClient private constructor(context: Context) {
                     }
                 }
             } finally {
-                pendingRequests.remove(request.requestId, pending)
+                runtime.requests.remove(pending)
             }
         }
 
@@ -281,26 +275,24 @@ internal class FFmpegRuntimeClient private constructor(context: Context) {
             if (existingOrStale.binder.isBinderAlive) {
                 return existingOrStale
             }
-            handleRuntimeDisconnected(existingOrStale.runtimeGeneration)
+            handleRuntimeDisconnected(existingOrStale.runtimeGeneration, binderDied = true)
         }
 
         val attempt =
             synchronized(connectionLock) {
+                // 另一个等待者可能已在两次取锁之间绑定成功。不能再建一代替换其回调。
+                connectedRuntime?.let { return it }
                 bindingAttempt
                     ?: FFmpegRuntimeBindingAttempt().also { created ->
                         bindingAttempt = created
                         mainHandler.post { bind(created) }
                     }
             }
-        return try {
-            withTimeout(CONNECTION_TIMEOUT_MILLIS) {
-                attempt.connected.await()
-            }
-        } catch (timeout: TimeoutCancellationException) {
-            val error = FFmpegRuntimeException("连接 FFmpeg 运行时超时", timeout)
-            abortBindingAttempt(attempt, error)
-            throw error
-        }
+        // 外层调用者自己的超时不能撤销其他请求共享的绑定。
+        withTimeoutOrNull(CONNECTION_TIMEOUT_MILLIS) { attempt.connected.await() }?.let { return it }
+        val error = FFmpegRuntimeException("连接 FFmpeg 运行时超时")
+        abortBindingAttempt(attempt, error)
+        throw error
     }
 
     private fun bind(attempt: FFmpegRuntimeBindingAttempt) {
@@ -357,7 +349,7 @@ internal class FFmpegRuntimeClient private constructor(context: Context) {
             }
         val deathRecipient =
             IBinder.DeathRecipient {
-                mainHandler.post { handleRuntimeDisconnected(runtimeGeneration) }
+                mainHandler.post { handleRuntimeDisconnected(runtimeGeneration, binderDied = true) }
             }
         try {
             service.linkToDeath(deathRecipient, 0)
@@ -444,7 +436,7 @@ internal class FFmpegRuntimeClient private constructor(context: Context) {
         }
     }
 
-    private fun handleRuntimeDisconnected(runtimeGeneration: Long) {
+    private fun handleRuntimeDisconnected(runtimeGeneration: Long, binderDied: Boolean) {
         val runtime =
             synchronized(connectionLock) {
                 connectedRuntime
@@ -455,41 +447,35 @@ internal class FFmpegRuntimeClient private constructor(context: Context) {
             runCatching { runtime.binder.unlinkToDeath(runtime.deathRecipient, 0) }
             unbind(runtime.connection)
         }
-        pendingRequests.values
-            .filter { pending -> pending.runtimeGeneration == runtimeGeneration }
-            .forEach { pending ->
-                pending.terminal.complete(FFmpegRuntimeTerminal.ProcessDied)
-            }
+        runtime.requests.disconnect(binderDied || !runtime.binder.isBinderAlive)
     }
 
     private fun postEvent(
         runtimeGeneration: Long,
         eventSequence: Long,
-        action: () -> Unit,
+        action: (FFmpegRuntimeRequestTable) -> Unit,
     ) {
         mainHandler.post {
-            val accepted =
+            val requests =
                 synchronized(connectionLock) {
                     connectedRuntime
-                        ?.takeIf { runtime -> runtime.runtimeGeneration == runtimeGeneration }
-                        ?.eventCursor
-                        ?.accept(runtimeGeneration, eventSequence)
-                        ?: false
-                }
-            if (accepted) {
-                action()
-            }
+                        ?.takeIf { it.eventCursor.accept(runtimeGeneration, eventSequence) }
+                        ?.requests
+                } ?: return@post
+            action(requests)
         }
     }
 
-    private fun cancel(runtime: ConnectedFFmpegRuntime, requestId: String) {
+    private fun cancel(runtime: ConnectedFFmpegRuntime, pending: PendingFFmpegRuntimeRequest) {
         runCatching {
-            runtime.remote.cancel(runtime.runtimeGeneration, requestId)
+            runtime.remote.cancel(runtime.runtimeGeneration, pending.request.requestId)
         }.onFailure { error ->
-            if (error is DeadObjectException || error is RemoteException) {
-                handleRuntimeDisconnected(runtime.runtimeGeneration)
+            if (error is RemoteException) {
+                runtime.requests.transportFailed(pending, runtime.binder.isBinderAlive, cancelling = true) {
+                    handleRuntimeDisconnected(it, binderDied = true)
+                }
             } else {
-                Log.e(TAG, "Unable to cancel FFmpeg runtime request $requestId", error)
+                Log.w(TAG, "FFmpeg cancellation unconfirmed (${error.javaClass.simpleName})")
             }
         }
     }
@@ -560,7 +546,7 @@ internal class FFmpegRuntimeClient private constructor(context: Context) {
                                 ?.runtimeGeneration
                         }
                     if (runtimeGeneration != null) {
-                        handleRuntimeDisconnected(runtimeGeneration)
+                        handleRuntimeDisconnected(runtimeGeneration, binderDied = false)
                     } else {
                         failBindingAttempt(
                             this@FFmpegRuntimeBindingAttempt,
@@ -590,12 +576,50 @@ private data class ConnectedFFmpegRuntime(
     val connection: ServiceConnection,
     val deathRecipient: IBinder.DeathRecipient,
     val eventCursor: FFmpegRuntimeEventCursor,
+    val requests: FFmpegRuntimeRequestTable = FFmpegRuntimeRequestTable(runtimeGeneration),
 )
 
-private class PendingFFmpegRuntimeRequest(
-    val runtimeGeneration: Long,
-    val request: FFmpegRuntimeRequest,
-) {
+/** 每代连接独立持有自己的等待者。登记由连接锁保护，摘除整代后才调用 disconnect。 */
+internal class FFmpegRuntimeRequestTable(private val runtimeGeneration: Long) {
+    private val pending = ConcurrentHashMap<String, PendingFFmpegRuntimeRequest>()
+
+    fun register(request: FFmpegRuntimeRequest): PendingFFmpegRuntimeRequest {
+        val entry = PendingFFmpegRuntimeRequest(request)
+        check(pending.putIfAbsent(request.requestId, entry) == null) { "Duplicate local FFmpeg runtime request ID" }
+        return entry
+    }
+
+    operator fun get(id: String): PendingFFmpegRuntimeRequest? = pending[id]
+
+    fun remove(entry: PendingFFmpegRuntimeRequest) {
+        pending.remove(entry.request.requestId, entry)
+    }
+
+    fun transportFailed(
+        entry: PendingFFmpegRuntimeRequest,
+        binderAlive: Boolean,
+        cancelling: Boolean,
+        onDeath: (Long) -> Unit,
+    ) {
+        if (pending[entry.request.requestId] !== entry) return
+        if (!binderAlive) {
+            onDeath(runtimeGeneration)
+        } else if (!cancelling && pending.remove(entry.request.requestId, entry)) {
+            // 例如 TransactionTooLargeException 无法证明命令未执行。只结束本次等待，不补发。
+            entry.terminal.complete(FFmpegRuntimeTerminal.OutcomeUnknown)
+        }
+        // 活连接取消失败时仍等原请求回调，不伪造 CANCELLED 或进程死亡。
+    }
+
+    fun disconnect(binderDied: Boolean) {
+        val outcome = if (binderDied) FFmpegRuntimeTerminal.ProcessDied else FFmpegRuntimeTerminal.OutcomeUnknown
+        for (entry in pending.values) {
+            if (pending.remove(entry.request.requestId, entry)) entry.terminal.complete(outcome)
+        }
+    }
+}
+
+internal class PendingFFmpegRuntimeRequest(val request: FFmpegRuntimeRequest) {
     val terminal = CompletableDeferred<FFmpegRuntimeTerminal>()
 
     @Volatile
@@ -614,10 +638,12 @@ private class PendingFFmpegRuntimeRequest(
     }
 }
 
-private sealed interface FFmpegRuntimeTerminal {
+internal sealed interface FFmpegRuntimeTerminal {
     data class Completed(val result: FFmpegRuntimeResult) : FFmpegRuntimeTerminal
 
     data class Failed(val failure: FFmpegRuntimeFailure) : FFmpegRuntimeTerminal
+
+    data object OutcomeUnknown : FFmpegRuntimeTerminal
 
     data object ProcessDied : FFmpegRuntimeTerminal
 }
