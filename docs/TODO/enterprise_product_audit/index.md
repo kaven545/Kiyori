@@ -5,6 +5,18 @@ observed_on: 2026-12-11
 
 # 企业级产品全面审计
 
+## 工作区文档提供方的首次访问（W023 / G024）
+
+本次只处理 F03-06 的工作区入口，作为 G019 启动准入的前置改动。
+将安装与实际访问分开，核对首次查询、已有授权直接访问、并发请求、根目录冲突和再次查询。
+保留原授权、文档标识和既有文件。子项按实际路径核对归属，根文档不可移除，改名拒绝已存在的目标。
+回退时先等在途请求结束，再撤回目录初始化改动。
+
+V03-05 保持 `verification_pending`。仅静态审阅，未执行项目或设备验证。候选命令为
+`./gradlew.bat :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=com.kiyori.provider.ProviderColdEntryTest"`。
+系统 SAF 冷启动、权限拒绝、真实持久授权、其他进程在校验后替换路径及其他 Provider 仍需分别验证。
+W022 的跨进程维护准入与 W023 的恢复前首读限制仍待接入，本次不据此开放数据替换。
+
 ## 后续恢复协议候选（W022 / G180）
 
 Room、RawSnapshot 即时回滚和启动恢复先核齐原件与所需副本，再整批暂存、回读并逐件替换。

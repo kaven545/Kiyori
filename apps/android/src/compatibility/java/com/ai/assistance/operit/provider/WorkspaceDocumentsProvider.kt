@@ -10,6 +10,8 @@ import android.webkit.MimeTypeMap
 import com.kiyori.platform.util.AppLogger
 import java.io.File
 import java.io.FileNotFoundException
+import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
 
 /**
  * Workspace目录的DocumentsProvider
@@ -26,6 +28,7 @@ class WorkspaceDocumentsProvider : DocumentsProvider() {
         
         // Root ID
         private const val ROOT_ID = "workspace_root"
+        private const val ROOT_DOCUMENT_ID = "/"
         
         // 默认文档列
         private val DEFAULT_ROOT_PROJECTION = arrayOf(
@@ -49,27 +52,27 @@ class WorkspaceDocumentsProvider : DocumentsProvider() {
         )
     }
     
-    private lateinit var workspaceRoot: File
-    
-    override fun onCreate(): Boolean {
-        return try {
-            val context = context ?: return false
-            workspaceRoot = File(context.filesDir, "workspace")
-            
-            if (!workspaceRoot.exists()) {
-                workspaceRoot.mkdirs()
-                AppLogger.d(TAG, "Created workspace directory: ${workspaceRoot.absolutePath}")
-            }
-            
-            AppLogger.d(TAG, "WorkspaceDocumentsProvider initialized, root: ${workspaceRoot.absolutePath}")
-            true
-        } catch (e: Exception) {
-            AppLogger.e(TAG, "Failed to initialize provider", e)
-            false
+    private val workspaceRootLock = Any()
+
+    // 即使没有 SAF 请求，Android 也会在 Application.onCreate 之前安装提供方。
+    override fun onCreate(): Boolean = context != null
+
+    // 持久授权可以绕过 queryRoots。每次请求都重新检查根，枚举目录时复用本次检查结果。
+    private fun requireWorkspaceRoot(): File = synchronized(workspaceRootLock) {
+        val files = context?.filesDir ?: throw FileNotFoundException("Workspace storage unavailable")
+        val root = File(files, "workspace")
+        val path = root.toPath()
+        if (Files.isDirectory(path, NOFOLLOW_LINKS)) return@synchronized root
+        // 其他调用方也可能同时创建。以最终的目录类型为准，不跟随根链接。
+        if (Files.notExists(path, NOFOLLOW_LINKS)) root.mkdir()
+        if (!Files.isDirectory(path, NOFOLLOW_LINKS)) {
+            throw FileNotFoundException("Workspace root is not an accessible directory")
         }
+        root
     }
     
     override fun queryRoots(projection: Array<out String>?): Cursor {
+        val workspaceRoot = requireWorkspaceRoot()
         val result = MatrixCursor(projection ?: DEFAULT_ROOT_PROJECTION)
         
         val row = result.newRow()
@@ -83,15 +86,16 @@ class WorkspaceDocumentsProvider : DocumentsProvider() {
         row.add(DocumentsContract.Root.COLUMN_ICON, android.R.drawable.ic_menu_view)
         row.add(DocumentsContract.Root.COLUMN_TITLE, "Kiyori Workspace")
         row.add(DocumentsContract.Root.COLUMN_SUMMARY, "Access workspace files")
-        row.add(DocumentsContract.Root.COLUMN_DOCUMENT_ID, getDocIdForFile(workspaceRoot))
+        row.add(DocumentsContract.Root.COLUMN_DOCUMENT_ID, ROOT_DOCUMENT_ID)
         row.add(DocumentsContract.Root.COLUMN_AVAILABLE_BYTES, workspaceRoot.freeSpace)
         
         return result
     }
     
     override fun queryDocument(documentId: String, projection: Array<out String>?): Cursor {
+        val workspaceRoot = requireWorkspaceRoot()
         val result = MatrixCursor(projection ?: DEFAULT_DOCUMENT_PROJECTION)
-        includeFile(result, documentId)
+        includeFile(result, getFileForDocId(documentId, workspaceRoot), workspaceRoot)
         return result
     }
     
@@ -100,8 +104,9 @@ class WorkspaceDocumentsProvider : DocumentsProvider() {
         projection: Array<out String>?,
         sortOrder: String?
     ): Cursor {
+        val workspaceRoot = requireWorkspaceRoot()
         val result = MatrixCursor(projection ?: DEFAULT_DOCUMENT_PROJECTION)
-        val parent = getFileForDocId(parentDocumentId)
+        val parent = getFileForDocId(parentDocumentId, workspaceRoot)
         
         if (!parent.isDirectory) {
             AppLogger.w(TAG, "queryChildDocuments called on non-directory: $parentDocumentId")
@@ -110,7 +115,7 @@ class WorkspaceDocumentsProvider : DocumentsProvider() {
         
         val files = parent.listFiles() ?: emptyArray()
         for (file in files) {
-            includeFile(result, file)
+            includeFile(result, file, workspaceRoot)
         }
         
         return result
@@ -121,11 +126,7 @@ class WorkspaceDocumentsProvider : DocumentsProvider() {
         mode: String,
         signal: CancellationSignal?
     ): ParcelFileDescriptor {
-        val file = getFileForDocId(documentId)
-        
-        if (!file.exists()) {
-            throw FileNotFoundException("File not found: ${file.absolutePath}")
-        }
+        val file = getFileForDocId(documentId, requireWorkspaceRoot())
         
         val accessMode = ParcelFileDescriptor.parseMode(mode)
         return ParcelFileDescriptor.open(file, accessMode)
@@ -136,13 +137,14 @@ class WorkspaceDocumentsProvider : DocumentsProvider() {
         mimeType: String,
         displayName: String
     ): String? {
-        val parent = getFileForDocId(parentDocumentId)
+        val workspaceRoot = requireWorkspaceRoot()
+        val parent = getFileForDocId(parentDocumentId, workspaceRoot)
         
         if (!parent.isDirectory) {
             throw IllegalArgumentException("Parent is not a directory")
         }
         
-        val file = File(parent, displayName)
+        val file = newChild(parent, displayName, workspaceRoot)
         
         try {
             if (DocumentsContract.Document.MIME_TYPE_DIR == mimeType) {
@@ -155,7 +157,7 @@ class WorkspaceDocumentsProvider : DocumentsProvider() {
                 }
             }
             
-            return getDocIdForFile(file)
+            return getDocIdForFile(file, workspaceRoot)
         } catch (e: Exception) {
             AppLogger.e(TAG, "Failed to create document", e)
             throw e
@@ -163,34 +165,34 @@ class WorkspaceDocumentsProvider : DocumentsProvider() {
     }
     
     override fun deleteDocument(documentId: String) {
-        val file = getFileForDocId(documentId)
-        
-        if (!file.exists()) {
-            throw FileNotFoundException("File not found: ${file.absolutePath}")
-        }
+        val workspaceRoot = requireWorkspaceRoot()
+        val file = getFileForDocId(documentId, workspaceRoot)
+        require(file != workspaceRoot) { "Cannot delete the workspace root" }
         
         if (!file.delete()) {
             throw IllegalStateException("Failed to delete file")
         }
     }
     
-    override fun renameDocument(documentId: String, displayName: String): String? {
-        val sourceFile = getFileForDocId(documentId)
-        val destFile = File(sourceFile.parentFile, displayName)
-        
-        if (!sourceFile.renameTo(destFile)) {
-            throw IllegalStateException("Failed to rename file")
-        }
-        
-        return getDocIdForFile(destFile)
+    override fun renameDocument(documentId: String, displayName: String): String? = synchronized(workspaceRootLock) {
+        val workspaceRoot = requireWorkspaceRoot()
+        val sourceFile = getFileForDocId(documentId, workspaceRoot)
+        require(sourceFile != workspaceRoot) { "Cannot rename the workspace root" }
+        if (sourceFile.name == displayName) return@synchronized getDocIdForFile(sourceFile, workspaceRoot)
+        val destFile = newChild(requireNotNull(sourceFile.parentFile), displayName, workspaceRoot)
+        Files.move(sourceFile.toPath(), destFile.toPath())
+        getDocIdForFile(destFile, workspaceRoot)
     }
     
     override fun isChildDocument(parentDocumentId: String, documentId: String): Boolean {
-        val parent = getFileForDocId(parentDocumentId)
-        val child = getFileForDocId(documentId)
+        val workspaceRoot = requireWorkspaceRoot()
+        val parent = getFileForDocId(parentDocumentId, workspaceRoot)
+        val child = getFileForDocId(documentId, workspaceRoot)
         
         return try {
-            child.canonicalPath.startsWith(parent.canonicalPath)
+            val ancestor = parent.canonicalFile.toPath()
+            val descendant = child.canonicalFile.toPath()
+            descendant != ancestor && descendant.startsWith(ancestor)
         } catch (e: Exception) {
             AppLogger.e(TAG, "Error checking child document", e)
             false
@@ -200,13 +202,8 @@ class WorkspaceDocumentsProvider : DocumentsProvider() {
     /**
      * 将文件信息添加到cursor
      */
-    private fun includeFile(result: MatrixCursor, documentId: String) {
-        val file = getFileForDocId(documentId)
-        includeFile(result, file)
-    }
-    
-    private fun includeFile(result: MatrixCursor, file: File) {
-        val docId = getDocIdForFile(file)
+    private fun includeFile(result: MatrixCursor, file: File, workspaceRoot: File) {
+        val docId = getDocIdForFile(file, workspaceRoot)
         
         var flags = 0
         if (file.isDirectory) {
@@ -221,7 +218,7 @@ class WorkspaceDocumentsProvider : DocumentsProvider() {
         }
         
         // 支持重命名
-        if (file.parentFile?.canWrite() == true) {
+        if (file != workspaceRoot && file.parentFile?.canWrite() == true) {
             flags = flags or DocumentsContract.Document.FLAG_SUPPORTS_RENAME
         }
         
@@ -245,33 +242,55 @@ class WorkspaceDocumentsProvider : DocumentsProvider() {
      * 根据文件获取Document ID
      * 使用相对于workspace根目录的路径作为ID
      */
-    private fun getDocIdForFile(file: File): String {
+    private fun getDocIdForFile(file: File, workspaceRoot: File): String {
         val path = file.absolutePath
         val rootPath = workspaceRoot.absolutePath
         
         return if (path == rootPath) {
-            "/"
-        } else if (path.startsWith(rootPath)) {
+            ROOT_DOCUMENT_ID
+        } else if (path.startsWith(rootPath + File.separator)) {
+            checkChild(file, workspaceRoot)
             path.substring(rootPath.length)
         } else {
-            throw IllegalArgumentException("File is not under workspace root: $path")
+            throw FileNotFoundException("Document is not in this workspace")
         }
+    }
+
+    // 文档 ID 保留原相对路径。检查实际目标时使用完整路径分量，允许工作区内的正常链接。
+    private fun checkChild(file: File, workspaceRoot: File) {
+        val root = workspaceRoot.canonicalFile.toPath()
+        val target = file.canonicalFile.toPath()
+        if (target == root || !target.startsWith(root)) {
+            throw FileNotFoundException("Document is not in this workspace")
+        }
+    }
+
+    private fun newChild(parent: File, displayName: String, workspaceRoot: File): File {
+        require(displayName.isNotEmpty() && displayName != "." && displayName != ".." &&
+            '/' !in displayName && '\u0000' !in displayName) { "Expected a single document name" }
+        val file = File(parent, displayName)
+        checkChild(file, workspaceRoot)
+        check(Files.notExists(file.toPath(), NOFOLLOW_LINKS)) { "Document name unavailable" }
+        return file
     }
     
     /**
      * 根据Document ID获取文件
      */
-    private fun getFileForDocId(documentId: String): File {
-        val file = if (documentId == "/") {
+    private fun getFileForDocId(documentId: String, workspaceRoot: File): File {
+        val file = if (documentId == ROOT_DOCUMENT_ID) {
             workspaceRoot
         } else {
             // 移除开头的/，拼接到workspace根目录
             val relativePath = documentId.trimStart('/')
-            File(workspaceRoot, relativePath)
+            if (relativePath.split('/').any { it.isEmpty() || it == "." || it == ".." }) {
+                throw FileNotFoundException("Invalid workspace document ID")
+            }
+            File(workspaceRoot, relativePath).also { checkChild(it, workspaceRoot) }
         }
         
         if (!file.exists()) {
-            throw FileNotFoundException("File not found: ${file.absolutePath}")
+            throw FileNotFoundException("Workspace document not found")
         }
         
         return file
