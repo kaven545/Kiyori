@@ -16,6 +16,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT / "ci" / "script"))
 sys.path.insert(0, str(REPO_ROOT / "tools" / "player_native_build"))
 
+import prepare_android_dependencies as dependencies  # noqa: E402
 import prepare_mpv_player_dependency as player_dependency  # noqa: E402
 import build_player_native_closure as player_builder  # noqa: E402
 import build_ffmpegkit_native_closure as ffmpegkit_builder  # noqa: E402
@@ -144,6 +145,215 @@ def write_ffmpegkit_output_contract(
         ),
         encoding="utf-8",
     )
+
+
+class AndroidDependencyPreparationTest(unittest.TestCase):
+    def setUp(self) -> None:
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve()
+        self.archives = self.root / "cache"
+        self.archives.mkdir()
+        self.ndk = self.root / "ndk"
+        self.ndk.mkdir()
+        (self.ndk / "source.properties").write_text("Pkg.Revision = 30.0.1\n", encoding="utf-8")
+        self.repository = self.workspace("repository")
+        self.members = {
+            "libs.zip": ("library.jar", "mpv-player-arm64.aar", "ffmpeg-kit-player-arm64.aar", ".keep"),
+            "models.zip": ("model.bin",),
+            "subpack.zip": ("android.apk", "windows.zip"),
+            "jniLibs.zip": ("arm64-v8a/owned.so", "arm64-v8a/libc++_shared.so"),
+        }
+        for name, members in self.members.items():
+            with zipfile.ZipFile(self.archives / name, "w") as stream:
+                for member in members:
+                    stream.writestr(f"{dependencies.ARCHIVE_ROOTS[name]}/{member}", member.encode())
+
+    def workspace(self, name: str) -> Path:
+        repo = self.root / name
+        libraries = repo / "apps/android/libs"
+        libraries.mkdir(parents=True)
+        (libraries / ".keep").write_bytes(b"\n")
+        (repo / "toolchains.json").write_text('{"android":{"ndk":"30.0.1"}}', encoding="utf-8")
+        contract = repo / dependencies.FFMPEGKIT_CLOSURE_MANIFEST_RELATIVE_PATH
+        contract.parent.mkdir(parents=True)
+        contract.write_bytes(b"synthetic-contract")
+        return repo
+
+    @staticmethod
+    def snapshot(root: Path) -> dict[Path, bytes | None]:
+        return {p.relative_to(root): p.read_bytes() if p.is_file() else None for p in root.rglob("*")}
+
+    def fake_download(self, command, *, check: bool) -> None:
+        self.assertTrue(check)
+        if "gdown" in command:
+            destination = Path(command[-1])
+            self.assertIn(dependencies.DRIVE_IDS[destination.name], command[-3])
+            destination.write_bytes((self.archives / destination.name).read_bytes())
+
+    def test_one_and_four_archive_cache_hits_match_fresh_downloads(self) -> None:
+        def checked_aar(stage: Path, name: str) -> Path:
+            self.assertTrue(stage.name.startswith(".android-dependencies-"))
+            manifest = stage / dependencies.FFMPEGKIT_CLOSURE_MANIFEST_RELATIVE_PATH
+            self.assertEqual(b"synthetic-contract", manifest.read_bytes())
+            aar = stage / "apps/android/libs" / name
+            player_dependency.require_sha256(aar, hashlib.sha256(name.encode()).hexdigest())
+            return aar
+
+        with (
+            mock.patch.object(dependencies.subprocess, "run", side_effect=self.fake_download),
+            mock.patch.object(dependencies, "materialize_mpv_player_dependency",
+                              side_effect=lambda path: checked_aar(path, "mpv-player-arm64.aar")),
+            mock.patch.object(dependencies, "materialize_ffmpeg_player_dependency",
+                              side_effect=lambda path: checked_aar(path, "ffmpeg-kit-player-arm64.aar")),
+        ):
+            for profile, names in dependencies.PROFILE_ARCHIVES.items():
+                with self.subTest(profile=profile):
+                    fresh = self.root / f"fresh-{profile}"
+                    dependencies.download_dependencies(profile, fresh, self.root)
+                    self.assertEqual(set(names), {file.name for file in fresh.iterdir()})
+                    downloaded = self.workspace(f"downloaded-{profile}")
+                    cached = self.workspace(f"cached-{profile}")
+                    for workspace, inputs in ((downloaded, fresh), (cached, self.archives)):
+                        dependencies.prepare_dependencies(profile, inputs, workspace, self.ndk)
+                        self.assertEqual(b"\n", (workspace / "apps/android/libs/.keep").read_bytes())
+                        self.assertTrue((workspace / "apps/android/libs/library.jar").is_file())
+                        main = workspace / "apps/android/src/main"
+                        self.assertEqual(profile == "full", (main / "assets/subpack/windows.zip").is_file())
+                        self.assertFalse((main / "assets/subpack/android.apk").exists())
+                        self.assertFalse((main / "jniLibs/arm64-v8a/libc++_shared.so").exists())
+                    self.assertEqual(self.snapshot(downloaded), self.snapshot(cached))
+
+    def test_bad_final_archive_or_ndk_fails_before_extraction(self) -> None:
+        expected = self.snapshot(self.repository)
+        with mock.patch.object(dependencies, "extract_archive") as extract:
+            for ndk, error in ((None, ValueError), (self.root / "missing", FileNotFoundError)):
+                with self.assertRaises(error):
+                    dependencies.prepare_dependencies("full", self.archives, self.repository, ndk)
+            wrong = self.root / "wrong"
+            wrong.mkdir()
+            (wrong / "source.properties").write_bytes(b"Pkg.Revision = 1.0")
+            with self.assertRaisesRegex(ValueError, "revision mismatch"):
+                dependencies.prepare_dependencies("full", self.archives, self.repository, wrong)
+            (self.archives / "jniLibs.zip").write_bytes(b"truncated")
+            with self.assertRaises(zipfile.BadZipFile):
+                dependencies.prepare_dependencies("full", self.archives, self.repository, self.ndk)
+            extract.assert_not_called()
+        self.assertEqual(expected, self.snapshot(self.repository))
+
+    def test_existing_office_local_aar_and_cache_are_untouched(self) -> None:
+        libs = self.repository / "apps/android/libs"
+        (libs / "office-runtime-arm64").mkdir()
+        (libs / "office-runtime-arm64/license").write_bytes(b"office")
+        (libs / "ffmpeg-kit-local.aar").write_bytes(b"existing")
+        expected = self.snapshot(self.root)
+        with mock.patch.object(dependencies.subprocess, "run") as run:
+            with self.assertRaises(FileExistsError):
+                dependencies.download_dependencies("jvm", self.archives, self.root)
+            run.assert_not_called()
+        with self.assertRaises(FileExistsError):
+            dependencies.prepare_dependencies("jvm", self.archives, self.repository)
+        self.assertEqual(expected, self.snapshot(self.root))
+
+    def test_incomplete_download_never_publishes_cache(self) -> None:
+        (self.archives / "jniLibs.zip").write_bytes(b"incomplete")
+        expected = self.snapshot(self.root)
+        with mock.patch.object(dependencies.subprocess, "run", side_effect=self.fake_download):
+            with self.assertRaises(zipfile.BadZipFile):
+                dependencies.download_dependencies("full", self.root / "new-cache", self.root)
+        self.assertEqual(expected, self.snapshot(self.root))
+
+    def test_changed_archive_and_failed_aar_validation_never_publish(self) -> None:
+        expected = self.snapshot(self.repository)
+        with mock.patch.object(dependencies, "sha256_file", side_effect=["a" * 64, "b" * 64]):
+            with self.assertRaisesRegex(ValueError, "changed during preparation"):
+                dependencies.prepare_dependencies("jvm", self.archives, self.repository)
+        self.assertEqual(expected, self.snapshot(self.repository))
+        with mock.patch.object(dependencies, "materialize_mpv_player_dependency",
+                               side_effect=ValueError("unexpected SHA-256")):
+            with self.assertRaisesRegex(ValueError, "unexpected SHA-256"):
+                dependencies.prepare_dependencies("full", self.archives, self.repository, self.ndk)
+        self.assertEqual(expected, self.snapshot(self.repository))
+
+    def test_publication_collision_rolls_back_only_new_files(self) -> None:
+        source = self.root / "stage"
+        source.mkdir()
+        first, last = source / "a.jar", source / "z.jar"
+        first.write_bytes(b"first")
+        last.write_bytes(b"last")
+        target = self.repository / "apps/android/libs"
+        (target / last.name).write_bytes(b"independent")
+        expected = self.snapshot(self.repository)
+        with self.assertRaises(FileExistsError):
+            dependencies.publish_files(source, target, {first, last})
+        self.assertEqual(expected, self.snapshot(self.repository))
+
+    def test_rollback_collects_errors_without_hiding_the_first_failure(self) -> None:
+        stage = self.root / "stage"
+        outputs = set()
+        for name in ("a/ok", "b/locked", "c/changed", "d/removed", "z/last"):
+            file = stage / name
+            file.parent.mkdir(parents=True)
+            file.write_bytes(b"payload")
+            outputs.add(file)
+        destination = self.repository
+        primary = OSError("initial publication error")
+        original_link = dependencies.os.link
+        original_check = dependencies.checked_path
+        original_unlink, original_rmdir = Path.unlink, Path.rmdir
+        rolling_back = False
+
+        def link(source, target):
+            nonlocal rolling_back
+            if source.name == "last":
+                rolling_back = True
+                raise primary
+            original_link(source, target)
+
+        def check(path):
+            if rolling_back and path.name == "changed":
+                raise ValueError("path changed")
+            return original_check(path)
+
+        def unlink(path):
+            if path.name == "locked":
+                raise PermissionError("file locked")
+            original_unlink(path)
+
+        def rmdir(path):
+            if path.name == "d":
+                raise PermissionError("directory locked")
+            original_rmdir(path)
+
+        with (
+            mock.patch.object(dependencies.os, "link", side_effect=link),
+            mock.patch.object(dependencies, "checked_path", side_effect=check),
+            mock.patch.object(Path, "unlink", unlink),
+            mock.patch.object(Path, "rmdir", rmdir),
+            self.assertRaises(OSError) as caught,
+        ):
+            dependencies.publish_files(stage, destination, outputs)
+        self.assertIs(caught.exception, primary)
+        notes = "\n".join(primary.__notes__)
+        for name, message in (("b/locked", "file locked"), ("c/changed", "path changed"), ("d", "directory locked")):
+            self.assertIn(str(destination / name), notes)
+            self.assertIn(message, notes)
+            self.assertTrue((destination / name).exists())
+        self.assertFalse((destination / "a").exists())
+        self.assertFalse((destination / "d/removed").exists())
+        self.assertFalse((destination / "z").exists())
+
+    def test_ambiguous_or_conflicting_names_are_rejected_before_staging(self) -> None:
+        for members in (
+            ("x.aar", "X.aar"), ("a", "a/b"), ("a/b", "a"), ("x:stream",),
+            ("dir\\..\\x.jar",), ("dir//x.jar",), ("dir/./x.jar",), ("x.jar.",),
+        ):
+            with self.subTest(members=members):
+                with zipfile.ZipFile(self.archives / "libs.zip", "w") as stream:
+                    for member in members:
+                        stream.writestr("apps/android/libs/" + member, b"file")
+                with self.assertRaises(ValueError):
+                    dependencies.preflight_archives("jvm", self.archives)
 
 
 class AndroidDependencyArchiveTest(unittest.TestCase):
