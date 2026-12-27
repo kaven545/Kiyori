@@ -127,45 +127,9 @@ class EpubFile(var book: Book) {
     private fun getContent(chapter: BookChapter, presentation: Boolean = false): String? {
         /*获取当前章节文本*/
         val contents = epubBookContents ?: return null
-        val nextChapterFirstResourceHref = chapter.getVariable("nextUrl").substringBeforeLast("#")
-        val currentChapterFirstResourceHref = chapter.url.substringBeforeLast("#")
-        val isLastChapter = nextChapterFirstResourceHref.isBlank()
-        val startFragmentId = chapter.startFragmentId
-        val endFragmentId = chapter.endFragmentId
-        val elements = Elements()
-        var findChapterFirstSource = false
-        val includeNextChapterResource = !endFragmentId.isNullOrBlank()
-        /*一些书籍依靠href索引的resource会包含多个章节，需要依靠fragmentId来截取到当前章节的内容*/
-        /*注:这里较大增加了内容加载的时间，所以首次获取内容后可存储到本地cache，减少重复加载*/
-        for (res in contents) {
-            if (!findChapterFirstSource) {
-                if (currentChapterFirstResourceHref != res.href) continue
-                findChapterFirstSource = true
-                // 第一个xhtml文件
-                elements.add(
-                    getBody(res, startFragmentId, endFragmentId, presentation)
-                )
-                // 不是最后章节 且 已经遍历到下一章节的内容时停止
-                if (!isLastChapter && res.href == nextChapterFirstResourceHref) break
-                continue
-            }
-            if (nextChapterFirstResourceHref != res.href) {
-                // 其余部分
-                elements.add(getBody(res, null, null, presentation))
-            } else {
-                // 下一章节的第一个xhtml
-                if (includeNextChapterResource) {
-                    //有Fragment 则添加到上一章节
-                    elements.add(getBody(res, null, endFragmentId, presentation))
-                }
-                break
-            }
-        }
-        // 如未匹配到任何资源应报告错误，而非返回一个会掩盖问题的空白页面。
-        // 目录容器章节跳过资源匹配环节，直接将其渲染为标题页。
-        if (!findChapterFirstSource && !chapter.url.startsWith("epub-toc://")) {
-            return null
-        }
+        val elements = epubChapterBodies(contents, chapter, chapter.getVariable("nextUrl")) { resource, start, end ->
+            getBody(resource, start, end, presentation)
+        } ?: return null
         //title标签中的内容不需要显示在正文中，去除
         elements.select("title").remove()
         elements.select("img[src=\"cover.jpeg\"]").forEachIndexed { i, it ->
@@ -430,4 +394,32 @@ class EpubFile(var book: Book) {
         fileDescriptor?.close()
     }
 
+}
+
+/** 片段 ID 只在所属 XHTML 内有效。正文和原样呈现须遍历相同资源区间。 */
+internal fun epubChapterBodies(
+    contents: List<Resource>,
+    chapter: BookChapter,
+    nextUrl: String,
+    readBody: (Resource, String?, String?) -> Element,
+): Elements? {
+    // 目录容器只渲染标题。真正的起始资源缺失则报告不可读。
+    if (chapter.url.startsWith("epub-toc://")) return Elements()
+    val startHref = chapter.url.substringBeforeLast("#")
+    val endHref = nextUrl.substringBeforeLast("#")
+    val first = contents.indexOfFirst { it.href == startHref }
+    if (first < 0) return null
+
+    val elements = Elements()
+    for (index in first..contents.lastIndex) {
+        val resource = contents[index]
+        val atEnd = endHref.isNotBlank() && resource.href == endHref
+        // 下一章从文件开头开始时不读该文件。跨文件的结束锚点不得截掉首文件的同名节点。
+        if (atEnd && index != first && chapter.endFragmentId.isNullOrBlank()) break
+        val start = chapter.startFragmentId.takeIf { index == first }
+        val end = chapter.endFragmentId.takeIf { atEnd }
+        elements.add(readBody(resource, start, end))
+        if (atEnd) break
+    }
+    return elements
 }
