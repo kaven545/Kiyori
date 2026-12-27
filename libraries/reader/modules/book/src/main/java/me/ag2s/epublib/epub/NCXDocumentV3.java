@@ -112,10 +112,8 @@ public class NCXDocumentV3 {
                 Log.v(TAG, "该epub文件不标准，使用了epub2的目录文件");
                 return NCXDocumentV2.read(book, epubReader);
             }
-            Log.d(TAG, ncxResource.getHref());
 
             Document ncxDocument = ResourceUtil.getAsDocument(ncxResource);
-            Log.d(TAG, ncxDocument.getNodeName());
 
             Element navMapElement = (Element) ncxDocument.getElementsByTagName(XHTMLTgs.nav).item(0);
             if (navMapElement == null) {
@@ -123,14 +121,12 @@ public class NCXDocumentV3 {
                 return NCXDocumentV2.read(book, epubReader);
             }
             navMapElement = (Element) navMapElement.getElementsByTagName(XHTMLTgs.ol).item(0);
-            Log.d(TAG, navMapElement.getTagName());
 
             TableOfContents tableOfContents = new TableOfContents(
                     readTOCReferences(navMapElement.getChildNodes(), book));
-            Log.d(TAG, tableOfContents.toString());
             book.setTableOfContents(tableOfContents);
-        } catch (Exception e) {
-            Log.e(TAG, e.getMessage(), e);
+        } catch (Exception ignored) {
+            Log.e(TAG, "NCX_PARSE_FAILED");
         }
         return ncxResource;
     }
@@ -156,7 +152,6 @@ public class NCXDocumentV3 {
         if (navpoints == null) {
             return new ArrayList<>();
         }
-        //Log.d(TAG, "readTOCReferences:navpoints.getLength()" + navpoints.getLength());
         List<TOCReference> result = new ArrayList<>(navpoints.getLength());
         for (int i = 0; i < navpoints.getLength(); i++) {
             Node node = navpoints.item(i);
@@ -181,7 +176,6 @@ public class NCXDocumentV3 {
     static TOCReference readTOCReference(Element navpointElement, EpubBook book) {
         //章节的名称
         String label = readNavLabel(navpointElement);
-        //Log.d(TAG, "label:" + label);
         String tocResourceRoot = StringUtil
                 .substringBeforeLast(book.getSpine().getTocResource().getHref(), '/');
         if (tocResourceRoot.length() == book.getSpine().getTocResource().getHref()
@@ -199,11 +193,8 @@ public class NCXDocumentV3 {
                 .substringAfter(reference, Constants.FRAGMENT_SEPARATOR_CHAR);
         Resource resource = book.getResources().getByHref(href);
         if (resource == null) {
-            Log.e(TAG, "Resource with href " + href + " in NCX document not found");
+            Log.e(TAG, "NCX_RESOURCE_MISSING");
         }
-//        Log.v(TAG, "label:" + label);
-//        Log.v(TAG, "href:" + href);
-//        Log.v(TAG, "fragmentId:" + fragmentId);
 
         //父级目录
         TOCReference result = new TOCReference(label, resource, fragmentId);
@@ -224,7 +215,6 @@ public class NCXDocumentV3 {
     private static String readNavReference(Element navpointElement) {
         //https://www.w3.org/publishing/epub/epub-packages.html#sec-package-nav
         //父级节点必须是 "li"
-        //Log.d(TAG, "readNavReference:" + navpointElement.getTagName());
 
         Element contentElement = DOMUtil
                 .getFirstElementByTagNameNS(navpointElement, "", XHTMLTgs.a);
@@ -235,8 +225,8 @@ public class NCXDocumentV3 {
                 .getAttribute(contentElement, "", XHTMLAttributes.href);
         try {
             result = URLDecoder.decode(result, Constants.CHARACTER_ENCODING);
-        } catch (UnsupportedEncodingException e) {
-            Log.e(TAG, e.getMessage());
+        } catch (UnsupportedEncodingException ignored) {
+            Log.e(TAG, "NCX_HREF_DECODE_FAILED");
         }
 
         return result;
@@ -252,7 +242,6 @@ public class NCXDocumentV3 {
     private static String readNavLabel(Element navpointElement) {
         //https://www.w3.org/publishing/epub/epub-packages.html#sec-package-nav
         //父级节点必须是 "li"
-        //Log.d(TAG, "readNavLabel:" + navpointElement.getTagName());
         String label;
         Element labelElement = DOMUtil.getFirstElementByTagNameNS(navpointElement, "", "a");
         assert labelElement != null;
@@ -417,22 +406,18 @@ public class NCXDocumentV3 {
 
     private static void writeLiStart(XmlSerializer serializer) throws IOException {
         serializer.startTag(NAMESPACE_XHTML, XHTMLTgs.li);
-        Log.d(TAG, "writeLiStart");
     }
 
     private static void writeLiEnd(XmlSerializer serializer) throws IOException {
         serializer.endTag(NAMESPACE_XHTML, XHTMLTgs.li);
-        Log.d(TAG, "writeLiEND");
     }
 
     private static void writeOlStart(XmlSerializer serializer) throws IOException {
         serializer.startTag(NAMESPACE_XHTML, XHTMLTgs.ol);
-        Log.d(TAG, "writeOlStart");
     }
 
     private static void writeOlSEnd(XmlSerializer serializer) throws IOException {
         serializer.endTag(NAMESPACE_XHTML, XHTMLTgs.ol);
-        Log.d(TAG, "writeOlEnd");
     }
 
     private static void writeHead(String title, XmlSerializer serializer) throws IOException {

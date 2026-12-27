@@ -39,13 +39,9 @@ class MNNLlmSession private constructor(
             val configFile = File(modelDir, "llm_config.json")
             
             if (!configFile.exists()) {
-                Log.e(TAG, "Config file not found: ${configFile.absolutePath}")
+                Log.e(TAG, "Config file not found")
                 return null
             }
-            
-            Log.d(TAG, "Creating LLM session from: ${configFile.absolutePath}")
-            Log.d(TAG, "Backend: $backendType, Threads: $threadNum, Precision: $precision, Memory: $memory")
-            Log.d(TAG, "Cache path: ${tmpPath ?: modelDir}")
             
             // 步骤1: 创建LLM实例（不加载）
             val llmPtr = MNNLlmNative.nativeCreateLlm(configFile.absolutePath)
@@ -69,11 +65,10 @@ class MNNLlmSession private constructor(
             
             for (config in configs) {
                 if (!MNNLlmNative.nativeSetConfig(llmPtr, config)) {
-                    Log.e(TAG, "Failed to set config: $config")
+                    Log.e(TAG, "Failed to set initial config")
                     MNNLlmNative.nativeReleaseLlm(llmPtr)
                     return null
                 }
-                Log.d(TAG, "Config set: $config")
             }
             
             // 步骤3: 加载模型（配置已设置）
@@ -238,8 +233,8 @@ class MNNLlmSession private constructor(
             override fun onToken(token: String): Boolean {
                 return try {
                     onToken(token)
-                } catch (e: Exception) {
-                    Log.e(TAG, "Error in token callback", e)
+                } catch (_: Exception) {
+                    Log.e(TAG, "Error in token callback")
                     false
                 }
             }
@@ -260,8 +255,8 @@ class MNNLlmSession private constructor(
             override fun onToken(token: String): Boolean {
                 return try {
                     onToken(token)
-                } catch (e: Exception) {
-                    Log.e(TAG, "Error in structured token callback", e)
+                } catch (_: Exception) {
+                    Log.e(TAG, "Error in structured token callback")
                     false
                 }
             }
@@ -323,9 +318,9 @@ class MNNLlmSession private constructor(
         return withActiveCall { ptr ->
             val success = MNNLlmNative.nativeSetConfig(ptr, configJson)
             if (success) {
-                Log.d(TAG, "Config set successfully: $configJson")
+                Log.d(TAG, "Config set successfully")
             } else {
-                Log.e(TAG, "Failed to set config: $configJson")
+                Log.e(TAG, "Failed to set config")
             }
             success
         }

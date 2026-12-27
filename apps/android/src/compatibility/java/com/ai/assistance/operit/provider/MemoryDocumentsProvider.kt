@@ -11,7 +11,6 @@ import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import android.provider.DocumentsProvider
 import android.util.Base64
-import android.util.Log
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.Memory
 import com.ai.assistance.operit.data.model.MemorySpace
@@ -62,28 +61,40 @@ class MemoryDocumentsProvider : DocumentsProvider() {
     private val repositoryCache: MutableMap<String, MemoryRepository> = mutableMapOf()
     private val writeBackExecutor = Executors.newSingleThreadExecutor()
 
+    private enum class Operation {
+        ATTACH, INITIALIZE, MOVE, QUERY_ROOTS, QUERY, QUERY_CHILDREN, OPEN, WRITE_BACK,
+        CREATE, DELETE, RENAME, IS_CHILD
+    }
+
+    private enum class Outcome { STARTED, OK, FAILED, INVALID_PARENT, IGNORED }
+
+    // AppLogger already writes to both Logcat and the application log.
+    private fun recordOperation(operation: Operation, result: Outcome, count: Int? = null) {
+        val event = "operation=$operation result=$result" + (count?.let { " count=$it" } ?: "")
+        when (result) {
+            Outcome.FAILED -> AppLogger.e(TAG, event)
+            Outcome.INVALID_PARENT, Outcome.IGNORED -> AppLogger.w(TAG, event)
+            Outcome.STARTED, Outcome.OK -> AppLogger.d(TAG, event)
+        }
+    }
+
     private fun requireProviderContext(): Context {
         return context ?: throw IllegalStateException("Context is null")
     }
 
     override fun attachInfo(context: Context?, info: ProviderInfo?) {
-        Log.d(
-            TAG,
-            "attachInfo context=${context?.packageName} authority=${info?.authority} exported=${info?.exported}"
-        )
         super.attachInfo(context, info)
+        recordOperation(Operation.ATTACH, Outcome.OK)
     }
 
     override fun onCreate(): Boolean {
         return try {
             val context = context ?: return false
             AppLogger.bindContext(context)
-            Log.d(TAG, "onCreate package=${context.packageName}")
-            AppLogger.d(TAG, "MemoryDocumentsProvider initialized for ${context.packageName}")
+            recordOperation(Operation.INITIALIZE, Outcome.OK)
             true
-        } catch (e: Exception) {
-            Log.e(TAG, "onCreate failed", e)
-            AppLogger.e(TAG, "Failed to initialize provider", e)
+        } catch (_: Exception) {
+            recordOperation(Operation.INITIALIZE, Outcome.FAILED)
             false
         }
     }
@@ -93,14 +104,7 @@ class MemoryDocumentsProvider : DocumentsProvider() {
         sourceParentDocumentId: String,
         targetParentDocumentId: String
     ): String? {
-        Log.d(
-            TAG,
-            "moveDocument source=$sourceDocumentId sourceParent=$sourceParentDocumentId targetParent=$targetParentDocumentId"
-        )
-        AppLogger.d(
-            TAG,
-            "moveDocument source=$sourceDocumentId sourceParent=$sourceParentDocumentId targetParent=$targetParentDocumentId"
-        )
+        recordOperation(Operation.MOVE, Outcome.STARTED)
 
         return try {
             val source = parseDocumentId(sourceDocumentId)
@@ -119,8 +123,8 @@ class MemoryDocumentsProvider : DocumentsProvider() {
                     else -> {
                     }
                 }
-            } catch (e: Exception) {
-                AppLogger.w(TAG, "moveDocument: failed to parse sourceParentDocumentId=$sourceParentDocumentId", e)
+            } catch (_: Exception) {
+                recordOperation(Operation.MOVE, Outcome.INVALID_PARENT)
             }
 
             when (source) {
@@ -211,14 +215,12 @@ class MemoryDocumentsProvider : DocumentsProvider() {
                 }
             }
         } catch (e: Exception) {
-            Log.e(TAG, "moveDocument failed", e)
-            AppLogger.e(TAG, "moveDocument failed", e)
+            recordOperation(Operation.MOVE, Outcome.FAILED)
             throw e
         }
     }
 
     override fun queryRoots(projection: Array<out String>?): Cursor {
-        Log.d(TAG, "queryRoots projection=${projection?.joinToString()}")
         val result = MatrixCursor(projection ?: DEFAULT_ROOT_PROJECTION)
 
         val row = result.newRow()
@@ -235,13 +237,14 @@ class MemoryDocumentsProvider : DocumentsProvider() {
         row.add(DocumentsContract.Root.COLUMN_DOCUMENT_ID, DOC_ID_ROOT)
         row.add(DocumentsContract.Root.COLUMN_AVAILABLE_BYTES, 0L)
 
+        recordOperation(Operation.QUERY_ROOTS, Outcome.OK, result.count)
         return result
     }
 
     override fun queryDocument(documentId: String, projection: Array<out String>?): Cursor {
-        Log.d(TAG, "queryDocument documentId=$documentId projection=${projection?.joinToString()}")
         val result = MatrixCursor(projection ?: DEFAULT_DOCUMENT_PROJECTION)
         includeDocument(result, documentId)
+        recordOperation(Operation.QUERY, Outcome.OK, result.count)
         return result
     }
 
@@ -250,10 +253,6 @@ class MemoryDocumentsProvider : DocumentsProvider() {
         projection: Array<out String>?,
         sortOrder: String?
     ): Cursor {
-        Log.d(
-            TAG,
-            "queryChildDocuments parent=$parentDocumentId projection=${projection?.joinToString()} sortOrder=$sortOrder"
-        )
         val result = MatrixCursor(projection ?: DEFAULT_DOCUMENT_PROJECTION)
         val ctx = requireProviderContext()
         val prefs = UserPreferencesManager.getInstance(ctx)
@@ -320,9 +319,10 @@ class MemoryDocumentsProvider : DocumentsProvider() {
                 )
             }
 
-            is DocRef.Memory -> return result
+            is DocRef.Memory -> Unit
         }
 
+        recordOperation(Operation.QUERY_CHILDREN, Outcome.OK, result.count)
         return result
     }
 
@@ -331,8 +331,7 @@ class MemoryDocumentsProvider : DocumentsProvider() {
         mode: String,
         signal: CancellationSignal?
     ): ParcelFileDescriptor {
-        Log.d(TAG, "openDocument documentId=$documentId mode=$mode")
-        AppLogger.d(TAG, "openDocument documentId=$documentId mode=$mode")
+        recordOperation(Operation.OPEN, Outcome.STARTED)
         val ref = parseDocumentId(documentId)
         if (ref !is DocRef.Memory) {
             throw FileNotFoundException("Document is not a file: $documentId")
@@ -352,7 +351,6 @@ class MemoryDocumentsProvider : DocumentsProvider() {
 
             val tempFile = File(context.cacheDir, "memory_doc_read_${ref.uuid}_${System.currentTimeMillis()}.json")
             tempFile.writeText(jsonString, StandardCharsets.UTF_8)
-            AppLogger.d(TAG, "openDocument(read) tempFile=${tempFile.absolutePath}")
 
             ParcelFileDescriptor.open(tempFile, ParcelFileDescriptor.MODE_READ_ONLY, handler) {
                 try {
@@ -369,21 +367,18 @@ class MemoryDocumentsProvider : DocumentsProvider() {
 
             val tempFile = File(context.cacheDir, "memory_doc_${ref.uuid}_${System.currentTimeMillis()}.json")
             tempFile.writeText(jsonString, StandardCharsets.UTF_8)
-            AppLogger.d(TAG, "openDocument(write) tempFile=${tempFile.absolutePath}")
 
             val accessMode = ParcelFileDescriptor.parseMode(mode)
 
             ParcelFileDescriptor.open(tempFile, accessMode, handler) {
                 val tempPath = tempFile.absolutePath
-                AppLogger.d(TAG, "openDocument(write) onClose uuid=${ref.uuid} tempPath=$tempPath")
                 writeBackExecutor.execute {
                     try {
-                        AppLogger.d(TAG, "writeBack start uuid=${ref.uuid}")
+                        recordOperation(Operation.WRITE_BACK, Outcome.STARTED)
                         val writtenText = File(tempPath).readText(StandardCharsets.UTF_8)
                         applyWrittenContentToMemory(repo, ref.uuid, writtenText)
-                        AppLogger.d(TAG, "writeBack done uuid=${ref.uuid} chars=${writtenText.length}")
-                    } catch (e: Exception) {
-                        AppLogger.e(TAG, "Failed to apply written content for ${ref.uuid}", e)
+                    } catch (_: Exception) {
+                        recordOperation(Operation.WRITE_BACK, Outcome.FAILED)
                     } finally {
                         try {
                             File(tempPath).delete()
@@ -396,7 +391,7 @@ class MemoryDocumentsProvider : DocumentsProvider() {
     }
 
     override fun createDocument(parentDocumentId: String, mimeType: String, displayName: String): String? {
-        AppLogger.d(TAG, "createDocument parent=$parentDocumentId mimeType=$mimeType displayName=$displayName")
+        recordOperation(Operation.CREATE, Outcome.STARTED)
         val parent = parseDocumentId(parentDocumentId)
         if (parent is DocRef.Memory) {
             throw IllegalArgumentException("Parent is not a directory: $parentDocumentId")
@@ -465,7 +460,7 @@ class MemoryDocumentsProvider : DocumentsProvider() {
     }
 
     override fun deleteDocument(documentId: String) {
-        AppLogger.d(TAG, "deleteDocument documentId=$documentId")
+        recordOperation(Operation.DELETE, Outcome.STARTED)
         when (val ref = parseDocumentId(documentId)) {
             is DocRef.Root -> throw IllegalArgumentException("Cannot delete root")
             is DocRef.Profile -> throw IllegalArgumentException("Cannot delete profile from provider")
@@ -492,7 +487,7 @@ class MemoryDocumentsProvider : DocumentsProvider() {
     }
 
     override fun renameDocument(documentId: String, displayName: String): String? {
-        AppLogger.d(TAG, "renameDocument documentId=$documentId displayName=$displayName")
+        recordOperation(Operation.RENAME, Outcome.STARTED)
         val prefs = UserPreferencesManager.getInstance(context ?: throw IllegalStateException("Context is null"))
         val cleanName = displayName.trim().trim('/').trim()
         if (cleanName.isBlank()) {
@@ -563,7 +558,7 @@ class MemoryDocumentsProvider : DocumentsProvider() {
     }
 
     override fun isChildDocument(parentDocumentId: String, documentId: String): Boolean {
-        Log.d(TAG, "isChildDocument parent=$parentDocumentId doc=$documentId")
+        recordOperation(Operation.IS_CHILD, Outcome.STARTED)
         val parent = try {
             parseDocumentId(parentDocumentId)
         } catch (_: Exception) {
@@ -786,9 +781,9 @@ class MemoryDocumentsProvider : DocumentsProvider() {
                     newFolderPath = memory.folderPath,
                     newTags = null
                 )
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 if (memory.isDocumentNode) {
-                    AppLogger.w(TAG, "Ignoring non-JSON write for document memory uuid=$uuid", e)
+                    recordOperation(Operation.WRITE_BACK, Outcome.IGNORED)
                     return@runBlocking
                 }
                 repo.updateMemory(

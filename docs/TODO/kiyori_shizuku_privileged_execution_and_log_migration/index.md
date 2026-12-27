@@ -5,6 +5,12 @@ owner: Kiyori Android shell, system tools, and logging
 
 # Shizuku 特权执行与日志命名迁移
 
+## 文档、书籍与模型诊断字段（W010，verification_pending）
+
+- 文档提供方经 AppLogger 记录固定操作、结果和查询行数，移除重复的系统日志写入。文档 ID、显示名、临时路径与异常原文不进诊断。SAF 仍向调用方返回原字段和协议异常。
+- UmdReader 去掉标准输出，保留内容 ID、长度与许可证字段的读取。NCXDocumentV3 与 MNNLlmSession 仅保留固定消息，不记录目录、配置 JSON、路径和回调异常对象。该范围不覆盖上游调用方或原生库内部的其他日志。
+- V35-02 待运行 DocumentLogContractTest，核对合成查询、重命名、只读打开和异常返回，并比对 Logcat 与应用日志。V35-03 待运行 ci.test.test_android_log_payload_policy，并在隔离环境对照合成书籍解析和模型配置结果，检查系统日志与标准流。静态审阅不能替代这些验收。
+
 ## 2026-09-28 日志与数据库自动备份设置
 
 - 目标：在设置的“更多功能 → 存储与路径”集中提供独立开关，默认不生成公共扩展日志或每日数据库备份，保留手动功能和用户显式偏好。
