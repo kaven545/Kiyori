@@ -57,14 +57,10 @@ class CronetInterceptor(private val cookieJar: CookieJar) : Interceptor {
 
             return proceedWithCronet(newReq, chain.call(), chain.readTimeoutMillis())!!
         } catch (e: Exception) {
+            e.propagateNonRetryableCronetFailure()
+            if (chain.call().isCanceled()) throw IOException("Canceled", e)
             cronetException = e
-            //不能抛出错误,抛出错误会导致应用崩溃
-            //遇到Cronet处理有问题时的情况，如证书过期等等，回退到okhttp处理
-            if (!e.message.toString().contains("ERR_CERT_", true)
-                && !e.message.toString().contains("ERR_SSL_", true)
-            ) {
-                e.printOnDebug()
-            }
+            e.printOnDebug()
         }
         try {
             return chain.proceed(original)

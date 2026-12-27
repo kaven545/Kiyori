@@ -23,7 +23,6 @@ import io.legado.app.help.crypto.toHexString
 import io.legado.app.help.http.BackstageWebView
 import io.legado.app.help.http.CookieManager.cookieJarHeader
 import io.legado.app.help.http.CookieStore
-import io.legado.app.help.http.SSLHelper
 import io.legado.app.help.http.StrResponse
 import io.legado.app.help.source.SourceVerificationHelp
 import io.legado.app.help.source.getSourceType
@@ -512,7 +511,6 @@ interface JsExtensions : JsEncodeUtils {
         val response = rateLimiter.withLimitBlocking {
             rhinoContextOrNull?.ensureActive()
             Jsoup.connect(urlStr)
-                .sslSocketFactory(SSLHelper.unsafeSSLSocketFactory)
                 .timeout(timeout ?: 30000)
                 .ignoreContentType(true)
                 .followRedirects(false)
@@ -538,7 +536,6 @@ interface JsExtensions : JsEncodeUtils {
         val response = rateLimiter.withLimitBlocking {
             rhinoContextOrNull?.ensureActive()
             Jsoup.connect(urlStr)
-                .sslSocketFactory(SSLHelper.unsafeSSLSocketFactory)
                 .timeout(timeout ?: 30000)
                 .ignoreContentType(true)
                 .followRedirects(false)
@@ -569,7 +566,6 @@ interface JsExtensions : JsEncodeUtils {
         val response = rateLimiter.withLimitBlocking {
             rhinoContextOrNull?.ensureActive()
             Jsoup.connect(urlStr)
-                .sslSocketFactory(SSLHelper.unsafeSSLSocketFactory)
                 .timeout(timeout ?: 30000)
                 .ignoreContentType(true)
                 .followRedirects(false)

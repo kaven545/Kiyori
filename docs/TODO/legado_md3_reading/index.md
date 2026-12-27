@@ -4,6 +4,16 @@ status: verification_pending
 
 # 内置 Legado MD3 阅读
 
+## 阅读传输校验（W007 / G271 / F35-01）
+
+- 对照 `libraries/reader/upstream.json` 固定的 `35d013a0` 来源和宿主基线 `13230c23`。
+  共享客户端、书源脚本、URL 适配器与 Cronet 按[阅读契约](../../doc-src/contracts/legado_md3_reading.md)使用平台校验。
+  限于传输信任，保留书源参数、超时、路由、缓存与 Cookie 行为。代理桥未决状态另由 G193 处理。
+- V35-01、V47-04 与 W003 准入均为 `verification_pending`。主开发机先运行
+  `:reader:testDebugUnitTest --tests "*ReaderTransportPolicyTest"`，再于隔离环境核对受信且主机名匹配、
+  证书不受信和主机名不匹配三类握手。在设备上分别复核默认客户端、脚本和 Cronet，检查失败时没有
+  二次请求，显式代理与取消仍有效。旧书源出现校验错误时暂停受影响来源，保留严格校验。
+
 ## 2026-12-10 阅读 AI 宿主崩溃修复
 
 - 基线：`main@a3ad9d1b8ab91849519d5fb9a160fbbac6f5de78`；已有三个未跟踪 `.agents` Markdown，保留内容并单独审查提交。用户授权修复、全部提交和推送。

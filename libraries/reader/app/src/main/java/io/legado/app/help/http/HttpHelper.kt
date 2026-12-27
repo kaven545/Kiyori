@@ -21,6 +21,7 @@ import io.legado.app.embedded.appCtx
 import java.io.File
 import java.net.InetSocketAddress
 import java.net.Proxy
+import java.net.ProxySelector
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ThreadFactory
 import java.util.concurrent.ThreadPoolExecutor
@@ -70,30 +71,31 @@ private val cacheControlInterceptor = Interceptor { chain ->
     }
 }
 
-val okHttpClient: OkHttpClient by lazy {
+/** 阅读和漫画共用平台信任库与 OkHttp 的主机名校验，书源代理只决定路由。 */
+internal fun readerTransportBuilder(proxySelector: ProxySelector): OkHttpClient.Builder {
     val specs = arrayListOf(
         ConnectionSpec.MODERN_TLS,
         ConnectionSpec.COMPATIBLE_TLS,
         ConnectionSpec.CLEARTEXT
     )
 
-    //TODO：自定义缓存大小
-    val cache = Cache(File(appCtx.cacheDir, "http_cache"), 100L * 1024L * 1024L)
-
-    val builder = OkHttpClient.Builder()
-        .proxySelector(io.legado.app.embedded.ReaderProxyBridge.proxySelector("APP_SERVICES"))
-        .cache(cache)
+    return OkHttpClient.Builder()
+        .proxySelector(proxySelector)
         .connectTimeout(15, TimeUnit.SECONDS)
         .writeTimeout(15, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .callTimeout(60, TimeUnit.SECONDS)
-        //.cookieJar(cookieJar = cookieJar)
-        .sslSocketFactory(SSLHelper.unsafeSSLSocketFactory, SSLHelper.unsafeTrustManager)
         .retryOnConnectionFailure(true)
-        .hostnameVerifier(SSLHelper.unsafeHostnameVerifier)
         .connectionSpecs(specs)
         .followRedirects(true)
         .followSslRedirects(true)
+}
+
+val okHttpClient: OkHttpClient by lazy {
+    //TODO：自定义缓存大小
+    val cache = Cache(File(appCtx.cacheDir, "http_cache"), 100L * 1024L * 1024L)
+    val builder = readerTransportBuilder(io.legado.app.embedded.ReaderProxyBridge.proxySelector("APP_SERVICES"))
+        .cache(cache)
         .addInterceptor(OkHttpExceptionInterceptor)
         .addInterceptor { chain ->
             val request = chain.request()
