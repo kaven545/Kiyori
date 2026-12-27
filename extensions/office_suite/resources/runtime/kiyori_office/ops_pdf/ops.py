@@ -336,7 +336,9 @@ def pdf_rotate_command(args: Dict[str, Any]) -> Dict[str, Any]:
     angle = int(args.get("angle") or 0)
     if angle % 90 != 0:
         raise OfficeError("E_INPUT_SCHEMA", "angle 必须是 90 的倍数", detail=str(angle))
-    pages = parse_page_range(args.get("range"), info["pages"]) or list(range(1, info["pages"] + 1))
+    pages = parse_page_range(args.get("range"), info["pages"])
+    if pages is None:
+        pages = list(range(1, info["pages"] + 1))
     task_id, directory, output = _prepare_output(args, source.name)
     reader = _open_reader(source)
     writer = _writer()
@@ -668,16 +670,23 @@ def pdf_watermark_command(args: Dict[str, Any]) -> Dict[str, Any]:
 
 @register("pdf_to_images", schema="pdf_to_images", engine="pdftoppm", next_actions=["office_read"])
 def pdf_to_images_command(args: Dict[str, Any]) -> Dict[str, Any]:
+    source = resolve_path(args.get("path"), args=args, field="path", must_exist=True)
+    info = pdf_info(source)
+    pages = parse_page_range(args.get("range"), info["pages"])
+    max_pages = int(args.get("max_pages", 8))
+    if pages is None:
+        pages = list(range(1, min(info["pages"], max_pages) + 1))
+    elif len(pages) > max_pages:
+        # 显式选页必须整组满足导出限制，不能先生成部分文件或依赖宿主附图时裁剪。
+        raise OfficeError(
+            "E_BUDGET_EXCEEDED",
+            "所选 %d 页超过 max_pages=%d，请缩小页范围或分批导出" % (len(pages), max_pages),
+        )
     pdftoppm = require_binary("pdftoppm", tier=2, purpose="PDF 转图")
     # 同 office_render_preview：缺 CMap 时退出码为 0 但产出空白图。
     require_poppler_data(purpose="PDF 转图")
     task_id = resolve_task_id(args)
     directory = task_dir(task_id)
-    source = resolve_path(args.get("path"), args=args, field="path", must_exist=True)
-    info = pdf_info(source)
-    pages = parse_page_range(args.get("range"), info["pages"]) or list(
-        range(1, min(info["pages"], int(args.get("max_pages") or 8)) + 1)
-    )
     dpi = int(args.get("dpi") or 150)
     target_dir = resolve_output_dir(
         args.get("output_path"),

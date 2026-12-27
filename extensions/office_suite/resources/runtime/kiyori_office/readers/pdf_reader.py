@@ -150,9 +150,11 @@ def pdf_extract_text(
 
 
 def _normalize_pages(pages: Optional[List[int]], total: int) -> List[int]:
-    if not pages:
+    if pages is None:
         return list(range(total))
-    normalized: List[int] = []
+    if not pages:
+        raise OfficeError("E_INPUT_SCHEMA", "pages 至少要包含一页")
+    normalized: Dict[int, None] = {}
     for value in pages:
         if not isinstance(value, int) or isinstance(value, bool):
             raise OfficeError("E_INPUT_SCHEMA", "pages 必须是整数数组", detail=repr(value))
@@ -162,21 +164,21 @@ def _normalize_pages(pages: Optional[List[int]], total: int) -> List[int]:
                 "页码越界: %d（共 %d 页）" % (value, total),
                 remedy="先用 pdf_info 确认页数，再按 1-based 页码请求",
             )
-        if value - 1 not in normalized:
-            normalized.append(value - 1)
-    return normalized
+        normalized[value - 1] = None
+    return list(normalized)
 
 
 def parse_page_range(text: Optional[str], total: int) -> Optional[List[int]]:
     """解析 ``1-3,7`` 形式的页范围，返回 1-based 页码列表。"""
 
-    if not text:
+    # 只有省略才允许调用方选用默认页集，空字符串或空片段不能扩大读写范围。
+    if text is None:
         return None
-    pages: List[int] = []
-    for chunk in str(text).split(","):
+    pages: Dict[int, None] = {}
+    for chunk in text.split(","):
         piece = chunk.strip()
         if not piece:
-            continue
+            raise OfficeError("E_INPUT_SCHEMA", "页范围不能包含空片段")
         if "-" in piece:
             start_text, _, end_text = piece.partition("-")
             try:
@@ -187,25 +189,19 @@ def parse_page_range(text: Optional[str], total: int) -> Optional[List[int]]:
                 ) from exc
             if start < 1 or end < start:
                 raise OfficeError("E_INPUT_SCHEMA", "页范围非法: %s" % piece)
-            pages.extend(range(start, end + 1))
         else:
             try:
-                pages.append(int(piece))
+                start = end = int(piece)
             except ValueError as exc:
                 raise OfficeError(
                     "E_INPUT_SCHEMA", "页码格式非法: %s" % piece, detail=str(exc)
                 ) from exc
-    return _normalize_pages_1based(pages, total)
-
-
-def _normalize_pages_1based(pages: List[int], total: int) -> List[int]:
-    result: List[int] = []
-    for value in pages:
-        if value < 1 or value > total:
+        # 先检查端点，避免越界的大区间在报错前被展开。重复页只保留首次出现顺序。
+        if start < 1 or end > total:
             raise OfficeError(
                 "E_INPUT_SCHEMA",
-                "页码越界: %d（共 %d 页）" % (value, total),
+                "页码越界: %s（共 %d 页）" % (piece, total),
             )
-        if value not in result:
-            result.append(value)
-    return result
+        for page in range(start, end + 1):
+            pages[page] = None
+    return list(pages)
