@@ -12,7 +12,6 @@ import android.media.projection.MediaProjectionManager
 import android.os.*
 import android.provider.Settings
 import android.view.Gravity
-import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.WindowManager
 import android.widget.Toast
@@ -51,6 +50,8 @@ import com.kiyori.runtime.browser.browser.BrowserMinimizedIndicatorCloseOverlayP
 import com.kiyori.runtime.browser.browser.BrowserMinimizedIndicatorCloseOverlayUpdate
 import com.kiyori.runtime.browser.browser.BrowserMinimizedIndicatorClosePolicy
 import com.kiyori.runtime.browser.browser.BrowserMinimizedIndicatorCloseState
+import com.kiyori.runtime.browser.browser.handleIndicatorLongPress
+import com.kiyori.runtime.browser.browser.observeBrowserHaptics
 import com.kiyori.runtime.tools.system.MediaProjectionCaptureManager
 import java.io.File
 import kotlin.math.roundToInt
@@ -134,6 +135,7 @@ class PhotoQuestionFloatingService : Service() {
     }
 
     private fun showIndicator() {
+        val appliedHaptics = observeBrowserHaptics(this, scope)
         val owner = PhotoOverlayLifecycleOwner().apply {
             handleLifecycleEvent(Lifecycle.Event.ON_CREATE); handleLifecycleEvent(Lifecycle.Event.ON_START); handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
         }
@@ -144,6 +146,7 @@ class PhotoQuestionFloatingService : Service() {
             setBackgroundColor(AndroidColor.TRANSPARENT)
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
             installOwners(this, owner)
+            val source = this
             setContent {
                 WebSessionFloatingTheme {
                     WebSessionMinimizedIndicator(
@@ -152,8 +155,12 @@ class PhotoQuestionFloatingService : Service() {
                         onOpenBrowser = ::onIndicatorClick,
                         onDragBy = { dx, dy -> moveIndicatorBy(dx, dy) },
                         onLongPress = {
-                            applyCloseEvent(BrowserMinimizedIndicatorCloseEvent.LONG_PRESS_RECOGNIZED)
-                            indicator?.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                            source.handleIndicatorLongPress(
+                                enabled = appliedHaptics.value,
+                                active = indicator === source && active && !selecting &&
+                                    !workbenchVisible && captureJob?.isActive != true,
+                                onCloseEvent = ::applyCloseEvent,
+                            )
                         },
                         onLongPressGestureFinished = { applyCloseEvent(BrowserMinimizedIndicatorCloseEvent.GESTURE_FINISHED) },
                         onConfirmBrowserDownload = {}, onCancelBrowserDownload = {},

@@ -64,6 +64,7 @@ import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.curren
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.popBrowserPluginRoute
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.resolveWebSessionBrowserBackAction
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.toJavascriptValue
+import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.feature.browser.WebSessionBrowserScreen
 import com.kiyori.feature.browser.WebSessionFloatingTheme
 import com.kiyori.feature.browser.WebSessionMinimizedCloseAction
@@ -76,14 +77,48 @@ import com.kiyori.runtime.player.PlayerSession
 import com.kiyori.runtime.tools.builtin.standard.StandardBrowserSessionTools
 import java.util.UUID
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import org.json.JSONTokener
+
+// Only an applied preference can enable feedback. Both owners cancel their scope on destruction.
+internal fun observeBrowserHaptics(context: Context, scope: CoroutineScope): StateFlow<Boolean?> =
+    UserPreferencesManager.getInstance(context).globalAppearanceConfigFlow
+        .map { it.hapticsEnabled }
+        .catch { failure ->
+            if (failure is CancellationException || failure !is Exception) throw failure
+            AppLogger.w("BrowserHaptics", "读取已应用的触感设置失败，暂停反馈", failure)
+            emit(false)
+        }
+        .stateIn(scope, SharingStarted.Eagerly, null)
+
+private fun canEmitHaptic(enabled: Boolean?, active: Boolean) = enabled == true && active
+
+internal fun View.performBrowserLongPressHaptic(enabled: Boolean?, active: Boolean) {
+    if (!canEmitHaptic(enabled, active)) return
+    if (!isAttachedToWindow || !isShown || windowVisibility != View.VISIBLE || !isHapticFeedbackEnabled) return
+    performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+}
+
+internal fun View.handleIndicatorLongPress(
+    enabled: Boolean?,
+    active: Boolean,
+    onCloseEvent: (BrowserMinimizedIndicatorCloseEvent) -> Unit,
+) {
+    onCloseEvent(BrowserMinimizedIndicatorCloseEvent.LONG_PRESS_RECOGNIZED)
+    performBrowserLongPressHaptic(enabled, active)
+}
 
 internal class WebSessionBrowserHost(
     private val appContext: Context,
@@ -216,6 +251,7 @@ internal class WebSessionBrowserHost(
     private val adBlockStore = BrowserAdBlockStore.getInstance(appContext)
     private val imageQrCodeRecognizer = BrowserImageQrCodeRecognizer(appContext)
     private val browserOperationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val appliedHaptics = observeBrowserHaptics(appContext, browserOperationScope)
     private var appWebViewHost: WebSessionWebViewHost? = null
     private var activeWebView: WebView? = null
 
@@ -939,10 +975,10 @@ internal class WebSessionBrowserHost(
     }
 
     fun performTextSelectionHaptic(webView: WebView) {
-        if (activeWebView !== webView || !appPresentationActive) return
-        activeWebView?.performHapticFeedback(
-            HapticFeedbackConstants.LONG_PRESS,
-            HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING
+        webView.performBrowserLongPressHaptic(
+            enabled = appliedHaptics.value,
+            active = activeWebView === webView && appPresentationActive &&
+                attachedPresentationTarget == BrowserPresentationTarget.APP_SHELL,
         )
     }
 
@@ -2435,6 +2471,7 @@ internal class WebSessionBrowserHost(
                 setBackgroundColor(AndroidColor.TRANSPARENT)
                 setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
                 installViewTreeOwners(this, lifecycleOwner)
+                val source = this
                 setContent {
                     WebSessionFloatingTheme {
                         WebSessionMinimizedIndicator(
@@ -2445,7 +2482,7 @@ internal class WebSessionBrowserHost(
                             downloadPrompt = hostState.downloadPrompt,
                             onOpenBrowser = ::openBrowserFromIndicator,
                             onDragBy = { dx, dy -> moveIndicatorBy(dx, dy) },
-                            onLongPress = ::showIndicatorCloseAction,
+                            onLongPress = { showIndicatorCloseAction(source) },
                             onLongPressGestureFinished = ::finishIndicatorLongPressGesture,
                             onConfirmBrowserDownload = callbacks::onConfirmBrowserDownload,
                             onCancelBrowserDownload = callbacks::onCancelBrowserDownload,
@@ -2481,9 +2518,12 @@ internal class WebSessionBrowserHost(
         callbacks.onRestoreAppShellBrowserFromIndicator()
     }
 
-    private fun showIndicatorCloseAction() {
-        applyIndicatorCloseEvent(BrowserMinimizedIndicatorCloseEvent.LONG_PRESS_RECOGNIZED)
-        indicatorView?.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+    private fun showIndicatorCloseAction(source: View) {
+        source.handleIndicatorLongPress(
+            enabled = appliedHaptics.value,
+            active = indicatorView === source && !appPresentationActive && backgroundAnchor.isAttached,
+            onCloseEvent = ::applyIndicatorCloseEvent,
+        )
     }
 
     private fun finishIndicatorLongPressGesture() {
