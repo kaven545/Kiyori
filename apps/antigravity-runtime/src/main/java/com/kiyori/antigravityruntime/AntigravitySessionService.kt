@@ -90,7 +90,7 @@ class AntigravitySessionService : Service() {
             }
             val exe = executableFile()
             val binaryReady = exe.isFile && exe.canExecute()
-            val identity = identityStore().read()
+            val identity = requireSessionIdentity { identityStore().read() }
             val statusCode = if (binaryReady) "READY" else "BINARY_NOT_BUNDLED"
             return AntigravitySessionHello(
                 contractMajor = AntigravitySessionContract.MAJOR,
@@ -135,7 +135,7 @@ class AntigravitySessionService : Service() {
         ): AntigravityCatalogResult {
             verifyHost()
             val store = identityStore()
-            val prevIdentity = store.read()
+            val prevIdentity = requireSessionIdentity { store.read() }
             if (expectedHostEpoch != hostEpoch) {
                 return failedCatalog("HOST_EPOCH_MISMATCH", prevIdentity)
             }
@@ -162,11 +162,11 @@ class AntigravitySessionService : Service() {
                         relaySecret = relaySecret,
                     )
                     if (!cli.signedIn()) {
-                        val signedOut = store.recordSignedOut()
+                        val signedOut = requireSessionIdentity { store.recordSignedOut() }
                         return@runBlocking failedCatalog("AUTH_REQUIRED", signedOut)
                     }
                     val evidence = cli.discoverCatalog()
-                    val verifiedIdentity = store.recordVerifiedSignIn(freshLogin = false)
+                    val verifiedIdentity = requireSessionIdentity { store.recordVerifiedSignIn(freshLogin = false) }
                     val options = evidence.session?.configOptions.orEmpty()
                     val modelOpt = options.firstOrNull { it.category == "model" || it.id == "model" }
                     val thoughtOpt = options.firstOrNull { it.category == "thought_level" || it.id == "thought_level" }
@@ -227,16 +227,18 @@ class AntigravitySessionService : Service() {
                         observedAtMillis = System.currentTimeMillis(),
                     )
                 }
+            } catch (failure: SessionIdentityUnavailable) {
+                throw failure
+            } catch (cancelled: java.util.concurrent.CancellationException) {
+                throw cancelled
             } catch (e: AcpRpcErrorException) {
-                val code = if (e.code == -32000) {
-                    store.recordSignedOut()
-                    "AUTH_REQUIRED"
+                if (e.code == -32000) {
+                    failedCatalog("AUTH_REQUIRED", requireSessionIdentity { store.recordSignedOut() })
                 } else {
-                    "ACP_RPC_ERROR_${e.code}"
+                    failedCatalog("ACP_RPC_ERROR_${e.code}", requireSessionIdentity { store.read() })
                 }
-                failedCatalog(code, store.read())
-            } catch (_: Throwable) {
-                failedCatalog("CATALOG_PROBE_FAILED", store.read())
+            } catch (_: Exception) {
+                failedCatalog("CATALOG_PROBE_FAILED", requireSessionIdentity { store.read() })
             } finally {
                 AntigravityCoordinator.release(lease)
             }
@@ -306,23 +308,22 @@ class AntigravitySessionService : Service() {
             if (spec.hostEpoch != hostEpoch) {
                 return rejectedTurn(spec.channelId, "HOST_EPOCH_MISMATCH")
             }
-            val identity = identityStore().read()
-            if (!identity.signedInVerified || identity.grantEpoch <= 0L) {
-                return rejectedTurn(spec.channelId, "AUTH_REQUIRED")
-            }
-            if (spec.expectedRegistrationId != identity.registrationId ||
-                spec.expectedGrantEpoch != identity.grantEpoch
-            ) {
-                return rejectedTurn(spec.channelId, "IDENTITY_EPOCH_MISMATCH")
-            }
             val exe = executableFile()
             if (!exe.isFile || !exe.canExecute()) {
                 return rejectedTurn(spec.channelId, "BINARY_NOT_BUNDLED")
             }
-            val lease = AntigravityCoordinator.tryAcquire(
+            val admission = AntigravityCoordinator.acquireVerifiedTurn(
+                store = identityStore(),
                 id = "turn_${spec.channelId.take(24)}",
-                kind = AntigravityCoordinator.LeaseKind.TURN_SESSION,
-            ) ?: return rejectedTurn(spec.channelId, "RUNTIME_BUSY")
+                expectedRegistrationId = spec.expectedRegistrationId,
+                expectedGrantEpoch = spec.expectedGrantEpoch,
+            )
+            val turnAccess = when (admission) {
+                is AntigravityCoordinator.TurnAdmission.Rejected -> return rejectedTurn(spec.channelId, admission.code)
+                is AntigravityCoordinator.TurnAdmission.Granted -> admission
+            }
+            val lease = turnAccess.lease
+            val identity = turnAccess.identity
 
             // Nothing owns the lease until the pump is registered. A failed second
             // pipe must close the first one and must not leave all later turns busy.

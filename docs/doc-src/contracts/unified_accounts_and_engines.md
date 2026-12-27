@@ -98,6 +98,16 @@ IPC 1.1 沿用 1.0 的 AIDL 与 Parcel 布局，通过 `RuntimeHello.statusCode`
 主应用通过显式组件名和 `com.kiyori.engine.action.BIND_ANTIGRAVITY_RUNTIME` 动作绑定 `AntigravityService`，检查应用、组件启用状态、双方签名、服务配置及宿主实际持有的签名权限。服务仅接受检查、登录、提交本次授权码、取消和退出。授权按回调 Binder 隔离，断开时回收子进程。
 
 同进程配套服务 `AntigravitySessionService`（动作 `com.kiyori.engine.action.BIND_ANTIGRAVITY_SESSION`，受同一签名权限保护）提供有版本的 `IAntigravitySession` 合同（原有 `hello`、`probeCatalog`、`openTurn`、`closeTurn`、`stopTurn`，1.1 追加 `readQuota` 与 `openImage`，按能力位调用），与 `AntigravityService` 共用进程级租约协调器 `AntigravityCoordinator` 与本机不透明身份代际存储 `AntigravityIdentityStore`（普通复查保持代际，新登录或退出递增 `grantEpoch`）。旧版仅含 `AntigravityService` 的配套包保持账号检查可用，主应用明确区分并提示更新配套组件后使用对话功能。
+
+身份记录按配套进程内的文件路径串行读取、初始化及更新。只有首次明确缺失才创建。
+原件损坏、无法读取、进程内已见的文件消失或存在未提交的临时记录时，保留现有内容并报告失败。
+登录或退出变更写入失败后，本进程不得用普通复查重新认领旧代际。
+确认已退出或未登录后，先使旧授权失效，再清理冷启动验证标记。清理失败仍报告错误。
+握手及目录探测无法取得有效身份时，以 `IDENTITY_UNAVAILABLE` 中止调用，不向宿主返回文件路径、原始异常或虚构的身份。
+回合入口获取租约后复核登录状态、注册标识和授权代际，再打开工作目录和管道。
+未取得租约返回 `RUNTIME_BUSY`，身份不可读返回 `IDENTITY_UNAVAILABLE`，未登录和代际不符分别返回
+`AUTH_REQUIRED` 和 `IDENTITY_EPOCH_MISMATCH`。准入失败只释放本次回合租约，保留并行额度查询。
+
 Antigravity 的原生工具在配套 UID 内运行，主应用仍关闭 ACP 客户端 `fs/` 与 `terminal/`。人工审查复用会话审批队列，自动模式须由 CLI 提供并确认，无限制须明确确认，原生审批仅选择唯一的 `allow_once`，不写永久规则。恢复时先核对身份、模型和思考强度，历史回放不得进入本轮消息、审批或用量。
 
 - **新对话默认设置**　在「智能体运行时 → Antigravity」打开底部抽屉选择默认模型、思考强度和默认权限。默认模型在对话目录置顶，切换后清空旧强度。默认权限提供「人工审查」「自动审查」「无限制」。无限制须二次确认，仍受系统和宿主工具授权约束。默认设置按 Google 注册和授权代际隔离，已有对话不变。新对话及分支确认页列出实际权限。自动审查可以先保存，发消息前必须由当前 CLI 确认，未支持或未确认时提示切换。

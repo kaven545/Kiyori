@@ -115,6 +115,24 @@ class ProbeTest {
         assertFalse(cli.loggedIn)
     }
 
+    @Test fun failedMarkerCleanupCannotKeepAnOldGrantAlive() = runBlocking {
+        val store = AntigravityIdentityStore(File(dir.root, "identity.json"))
+        assertTrue(marker.mkdir())
+        val child = File(marker, "keep").apply { writeText("fixture") }
+        for (logout in listOf(true, false)) {
+            cli.loggedIn = logout
+            val previous = store.recordVerifiedSignIn(freshLogin = true)
+            var report = Report()
+            Probe(cli, "test", "new", marker, store).check({ report = it }, logout = logout)
+            assertEquals(Result.FAILED, report[Step.LOGIN].result)
+            assertEquals("fixture", child.readText())
+            val after = store.read()
+            assertFalse(after.signedInVerified)
+            assertEquals(previous.grantEpoch + 1L, after.grantEpoch)
+            assertNotEquals(previous.registrationId, after.registrationId)
+        }
+    }
+
     @Test fun googleUrlAndSingleLineCodeOnly() {
         val allowed = "https://accounts.google.com/o/oauth2/v2/auth?client_id=sample"
         assertEquals(allowed, LoginInput.challenge("Open: $allowed"))
