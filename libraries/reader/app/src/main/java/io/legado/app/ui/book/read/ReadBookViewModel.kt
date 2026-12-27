@@ -645,7 +645,11 @@ class ReadBookViewModel(
 
     /** 云端进度同步域；投影目标 isReadingProgressSyncConfigured 仍留在 UiState 供菜单读。 */
     private val readingProgressSyncDelegate by lazy {
-        ReadingProgressSyncDelegate(viewModelScope, getReadingProgressUseCase) { configured ->
+        ReadingProgressSyncDelegate(viewModelScope, getReadingProgressUseCase, bookRepository,
+            dialog = { _uiState.value.activeDialog },
+            ask = { p -> _uiState.update { it.copy(activeDialog = ReadBookDialog.SureSyncProgress(p)) } },
+            toast = { _effects.tryEmit(ReadBookEffect.ShowToast(context.getString(it))) },
+        ) { configured ->
             _uiState.update { it.copy(isReadingProgressSyncConfigured = configured) }
         }
     }
@@ -1003,7 +1007,7 @@ class ReadBookViewModel(
                 _uiState.update { it.withSheet(ReadBookSheet.FontSelect) }
             }
             is ReadBookIntent.SureNewProgress -> ReadBook.setProgress(intent.progress)
-            is ReadBookIntent.SureSyncProgress -> ReadBook.setProgress(intent.progress)
+            is ReadBookIntent.SureSyncProgress -> readingProgressSyncDelegate.confirm(intent.progress)
             is ReadBookIntent.AddBookmark -> bookmarkDelegate.addForCurrentPage()
             is ReadBookIntent.ToggleBookmark -> bookmarkDelegate.toggleForCurrentPage()
             is ReadBookIntent.SaveBookmark -> bookmarkDelegate.save(intent.bookmark)
@@ -1066,7 +1070,10 @@ class ReadBookViewModel(
             is ReadBookIntent.ResolveReadRecordAlias ->
                 readRecordAliasDelegate.resolve(intent.merge, intent.rememberChoice)
             is ReadBookIntent.ClearReadRecordAliasDecisions -> readRecordAliasDelegate.clearDecisions()
-            is ReadBookIntent.DismissDialog -> _uiState.update { it.copy(activeDialog = null) }
+            is ReadBookIntent.DismissDialog -> {
+                readingProgressSyncDelegate.dismiss()
+                _uiState.update { it.copy(activeDialog = null) }
+            }
             is ReadBookIntent.ShowLogin -> {
                 ReadBook.bookSource?.bookSourceUrl?.let { sourceUrl ->
                     _effects.tryEmit(ReadBookEffect.ShowLogin(sourceUrl))
@@ -1159,11 +1166,7 @@ class ReadBookViewModel(
                 ReadBook.loadContent(false)
             }
 
-            is ReadBookIntent.MenuGetProgress -> {
-                ReadBook.book?.let { book ->
-                    _effects.tryEmit(ReadBookEffect.SyncBookProgress(book))
-                }
-            }
+            is ReadBookIntent.MenuGetProgress -> readingProgressSyncDelegate.pull()
 
             is ReadBookIntent.MenuChangeSource -> handleChangeSource()
             is ReadBookIntent.MenuBookChangeSource -> {

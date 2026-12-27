@@ -1,6 +1,9 @@
 package io.legado.app.help
 
 import android.net.Uri
+import com.google.gson.Strictness
+import com.google.gson.stream.JsonReader
+import com.google.gson.stream.JsonToken
 import io.legado.app.R
 import io.legado.app.constant.AppLog
 import io.legado.app.data.appDb
@@ -8,6 +11,10 @@ import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookProgress
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.domain.gateway.BackupSettingsGateway
+import io.legado.app.domain.gateway.ProgressReadResult
+import io.legado.app.domain.gateway.ReadingProgressPull
+import io.legado.app.domain.model.ReadingProgress
+import io.legado.app.domain.model.settings.BackupSettings
 import io.legado.app.help.config.LocalConfig
 import io.legado.app.help.storage.Backup
 import io.legado.app.help.storage.BackupRestoreLock
@@ -27,6 +34,7 @@ import io.legado.app.utils.fromJsonObject
 import io.legado.app.utils.isJson
 import io.legado.app.utils.normalizeFileName
 import io.legado.app.utils.toastOnUi
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,6 +45,66 @@ import kotlinx.coroutines.sync.withLock
 import io.legado.app.embedded.appCtx
 import org.koin.core.context.GlobalContext
 import java.io.File
+
+/** 旧文件可省略空标题。章号、偏移和时间不能由反序列化器静默补成零。 */
+internal suspend fun readProgressFile(
+    name: String,
+    author: String,
+    download: suspend () -> ByteArray?,
+    directoryExists: suspend () -> Boolean,
+): ProgressReadResult {
+    try {
+        currentCoroutineContext().ensureActive()
+        val bytes = download()
+        currentCoroutineContext().ensureActive()
+        if (bytes == null) {
+            val valid = directoryExists()
+            currentCoroutineContext().ensureActive()
+            return if (valid) ProgressReadResult.Absent else ProgressReadResult.Failed
+        }
+        val json = bytes.decodeToString(throwOnInvalidSequence = true)
+        return JsonReader(json.reader()).use { reader ->
+            reader.strictness = Strictness.STRICT
+            val seen = mutableSetOf<String>()
+            var index: Int? = null
+            var offset: Int? = null
+            var time: Long? = null
+            var title: String? = null
+            fun field(type: JsonToken): String {
+                require(reader.peek() == type)
+                return reader.nextString()
+            }
+            reader.beginObject()
+            while (reader.hasNext()) {
+                val key = reader.nextName()
+                require(seen.add(key))
+                when (key) {
+                    "name" -> require(field(JsonToken.STRING) == name && name.isNotBlank())
+                    "author" -> require(field(JsonToken.STRING) == author)
+                    "durChapterIndex" -> index = field(JsonToken.NUMBER).toInt()
+                    "durChapterPos" -> offset = field(JsonToken.NUMBER).toInt()
+                    "durChapterTime" -> time = field(JsonToken.NUMBER).toLong()
+                    "durChapterTitle" -> {
+                        if (reader.peek() == JsonToken.NULL) reader.nextNull() else title = field(JsonToken.STRING)
+                    }
+                    else -> reader.skipValue()
+                }
+            }
+            reader.endObject()
+            require(reader.peek() == JsonToken.END_DOCUMENT && "name" in seen && "author" in seen)
+            val chapterIndex = requireNotNull(index)
+            val chapterOffset = requireNotNull(offset)
+            val chapterTime = requireNotNull(time)
+            require(chapterIndex >= 0 && chapterOffset >= 0 && chapterTime >= 0)
+            ProgressReadResult.Found(ReadingProgress(name, author, chapterIndex, chapterOffset, chapterTime, title))
+        }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        currentCoroutineContext().ensureActive()
+        return ProgressReadResult.Failed
+    }
+}
 
 /**
  * WebDAV 配置就绪状态（本地配置 + 本次进程的网络初始化结果）。
@@ -73,6 +141,7 @@ object AppWebDav {
     private val bgWebDavUrl get() = "${rootWebDavUrl}background/"
 
     private val configMutex = Mutex()
+    @Volatile
     private var appliedConfig: AppliedWebDavConfig? = null
 
     /**
@@ -108,27 +177,14 @@ object AppWebDav {
 
     val isJianGuoYun get() = rootWebDavUrl.startsWith(defaultWebDavUrl, true)
 
-    private val rootWebDavUrl: String
-        get() {
-            val configUrl = backupGateway.currentSettings.webDavUrl.trim()
-            var url = if (configUrl.isEmpty()) defaultWebDavUrl else configUrl
-            if (!url.endsWith("/")) url = "${url}/"
-            backupGateway.currentSettings.webDavDir.trim().let {
-                if (it.isNotEmpty()) {
-                    url = "${url}${it}/"
-                }
-            }
-            return url
-        }
+    private val rootWebDavUrl get() = backupGateway.currentSettings.davConfig().root
+
+    private fun BackupSettings.davConfig() =
+        AppliedWebDavConfig(webDavUrl, webDavAccount, webDavPassword, webDavDir)
 
     suspend fun upConfig() {
         configMutex.withLock {
-            val config = AppliedWebDavConfig(
-                url = backupGateway.currentSettings.webDavUrl,
-                account = backupGateway.currentSettings.webDavAccount,
-                password = backupGateway.currentSettings.webDavPassword,
-                dir = backupGateway.currentSettings.webDavDir,
-            )
+            val config = backupGateway.currentSettings.davConfig()
             // 配置没变时状态只会是 Ready 或 Unconfigured，两者都无需重新网络初始化。
             if (appliedConfig == config) return
 
@@ -140,17 +196,20 @@ object AppWebDav {
                 return
             }
 
+            appliedConfig = null
             _configState.value = WebDavConfigState.Preparing
             kotlin.runCatching {
                 val mAuthorization = Authorization(config.account, config.password)
-                checkAuthorization(mAuthorization)
-                WebDav(rootWebDavUrl, mAuthorization).makeAsDir()
-                WebDav(bookProgressUrl, mAuthorization).makeAsDir()
-                WebDav(exportsWebDavUrl, mAuthorization).makeAsDir()
-                WebDav(bgWebDavUrl, mAuthorization).makeAsDir()
-                val rootBooksUrl = "${rootWebDavUrl}books/"
+                val root = config.root
+                checkAuthorization(mAuthorization, root)
+                WebDav(root, mAuthorization).makeAsDir()
+                WebDav("${root}bookProgress/", mAuthorization).makeAsDir()
+                WebDav("${root}books/", mAuthorization).makeAsDir()
+                WebDav("${root}background/", mAuthorization).makeAsDir()
+                val rootBooksUrl = "${root}books/"
                 defaultBookWebDav = RemoteBookWebDav(rootBooksUrl, mAuthorization)
                 authorization = mAuthorization
+                appliedConfig = config
                 _configState.value = WebDavConfigState.Ready
             }.onFailure { e ->
                 // 不再静默：此前异常被吞掉，UI 上表现为进度同步入口无声消失。
@@ -159,8 +218,6 @@ object AppWebDav {
                 _configState.value = WebDavConfigState.Failed(e.localizedMessage)
                 AppLog.put("webDav初始化失败\n${e.localizedMessage}", e)
             }
-            // appliedConfig 只在成功时推进，失败留白以便下次设置变化或显式调用时重试。
-            if (_configState.value == WebDavConfigState.Ready) appliedConfig = config
         }
     }
 
@@ -184,11 +241,17 @@ object AppWebDav {
         val account: String,
         val password: String,
         val dir: String,
-    )
+    ) {
+        val root: String
+            get() {
+                val base = url.trim().ifEmpty { defaultWebDavUrl }.removeSuffix("/") + "/"
+                return if (dir.isBlank()) base else "$base${dir.trim()}/"
+            }
+    }
 
     @Throws(WebDavException::class)
-    private suspend fun checkAuthorization(authorization: Authorization) {
-        if (!WebDav(rootWebDavUrl, authorization).check()) {
+    private suspend fun checkAuthorization(authorization: Authorization, root: String = rootWebDavUrl) {
+        if (!WebDav(root, authorization).check()) {
             //appCtx.removePref(PreferKey.webDavPassword)
             appCtx.toastOnUi(R.string.webdav_application_authorization_error)
             throw WebDavException(appCtx.getString(R.string.webdav_application_authorization_error))
@@ -413,6 +476,30 @@ object AppWebDav {
 
     private fun getProgressFileName(name: String, author: String): String {
         return UrlUtil.replaceReservedChar("${name}_${author}".normalizeFileName()) + ".json"
+    }
+
+    /** 与菜单打开时的初始化分离。拉取只能使用点击时已就绪的同一代授权和根目录。 */
+    internal fun beginProgressPull(name: String, author: String): ReadingProgressPull? {
+        val config = appliedConfig ?: return null
+        val auth = authorization ?: return null
+        val directory = "${config.root}bookProgress/"
+        return object : ReadingProgressPull {
+            override fun isCurrent(): Boolean {
+                val settings = backupGateway.currentSettings
+                return settings.syncBookProgress && settings.davConfig() == config &&
+                    configState.value == WebDavConfigState.Ready && appliedConfig === config &&
+                    authorization === auth
+            }
+
+            override suspend fun read(): ProgressReadResult = readProgressFile(
+                name, author,
+                download = {
+                    check(isCurrent())
+                    WebDav(directory + getProgressFileName(name, author), auth).downloadProgress()
+                },
+                directoryExists = { isCurrent() && WebDav(directory, auth).isProgressDirectory() },
+            )
+        }.takeIf { it.isCurrent() }
     }
 
     /**

@@ -26,6 +26,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import org.intellij.lang.annotations.Language
 import io.legado.embedded.jsoup.Jsoup
+import io.legado.embedded.jsoup.nodes.Element
 import io.legado.embedded.jsoup.parser.Parser
 import java.io.File
 import java.io.FileOutputStream
@@ -38,6 +39,53 @@ import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.coroutineContext
+
+// 单条进度和 Depth 0 的目录元数据都应当很小。按解压后的字节数限制无长度响应。
+private const val MAX_PROGRESS_RESPONSE_BYTES = 1024L * 1024L
+
+private fun Response.checkProgressSize() {
+    if (body.contentLength() > MAX_PROGRESS_RESPONSE_BYTES ||
+        body.source().request(MAX_PROGRESS_RESPONSE_BYTES + 1)
+    ) throw WebDavException("WebDAV 进度响应过大")
+}
+
+/** 只有实际的文件 GET 404 可以进入父目录核验，禁止从错误正文猜测缺失。 */
+internal fun Response.progressBytes(): ByteArray? = use {
+    when (it.code) {
+        200 -> {
+            it.checkProgressSize()
+            it.body.bytes()
+        }
+        404 -> null
+        else -> throw WebDavException("WebDAV GET ${it.code}")
+    }
+}
+
+/** 解析当前元素作用域内的 DAV 命名空间，兼容默认命名空间、前缀和局部重绑定。 */
+private fun Element.davChildren(name: String) = children().asSequence().filter { child ->
+    val tag = child.tagName()
+    if (tag.substringAfter(':') != name) return@filter false
+    val namespace = if (':' in tag) "xmlns:${tag.substringBefore(':')}" else "xmlns"
+    generateSequence(child) { it.parent() }.firstOrNull { it.hasAttr(namespace) }?.attr(namespace) == "DAV:"
+}
+
+internal fun Response.isProgressDirectoryResponse(): Boolean = use { response ->
+    if (response.code != 207) return@use false
+    response.checkProgressSize()
+    val target = response.request.url
+    val doc = Jsoup.parse(response.body.string(), Parser.xmlParser())
+    val result = doc.davChildren("multistatus").singleOrNull() ?: return@use false
+    val entry = result.davChildren("response").singleOrNull() ?: return@use false
+    val href = entry.davChildren("href").singleOrNull()?.text() ?: return@use false
+    if (href.isBlank() || target.resolve(href) != target) return@use false
+    entry.davChildren("propstat").any { property ->
+        val status = property.davChildren("status").singleOrNull()?.text()
+        status?.matches(Regex("""HTTP/[0-9]\.[0-9] 200(?: .*)?""")) == true &&
+            property.davChildren("prop").any { prop ->
+                prop.davChildren("resourcetype").any { it.davChildren("collection").any() }
+            }
+    }
+}
 
 @Suppress("unused", "MemberVisibilityCanBePrivate")
 open class WebDav(
@@ -457,6 +505,22 @@ open class WebDav(
             checkResult(this)
         }.body.byteStream()
         return byteStream
+    }
+
+    /** 进度的文件与目录必须属于本次授权的原目标，不跟随重定向。 */
+    internal suspend fun downloadProgress(): ByteArray? {
+        val target = httpUrl ?: throw WebDavException("WebDAV GET")
+        return webDavClient.newBuilder().followRedirects(false).build()
+            .newCallResponse { url(target) }.progressBytes()
+    }
+
+    internal suspend fun isProgressDirectory(): Boolean {
+        val target = httpUrl?.toHttpUrl() ?: return false
+        return webDavClient.newBuilder().followRedirects(false).build().newCallResponse {
+            url(target)
+            addHeader("Depth", "0")
+            method("PROPFIND", EXISTS.toRequestBody("application/xml".toMediaType()))
+        }.isProgressDirectoryResponse()
     }
 
     /**

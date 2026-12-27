@@ -2,6 +2,7 @@ package io.legado.app.data.repository
 
 import io.legado.app.data.entities.BookProgress
 import io.legado.app.domain.gateway.ReadingProgressGateway
+import io.legado.app.domain.gateway.ReadingProgressPull
 import io.legado.app.domain.model.ReadingProgress
 import io.legado.app.help.AppWebDav
 import io.legado.app.help.WebDavConfigState
@@ -25,6 +26,9 @@ class WebDavReadingProgressRepository : ReadingProgressGateway {
     override suspend fun ensureConfigured() {
         AppWebDav.ensureConfigured()
     }
+
+    override fun beginPull(name: String, author: String): ReadingProgressPull? =
+        AppWebDav.beginProgressPull(name, author)
 
     override suspend fun getProgress(name: String, author: String): ReadingProgress? {
         AppWebDav.ensureConfigured()

@@ -1,6 +1,7 @@
 package io.legado.app.domain.usecase
 
 import io.legado.app.domain.gateway.ReadingProgressGateway
+import io.legado.app.domain.gateway.ReadingProgressPull
 import io.legado.app.domain.model.ReadingProgress
 import kotlinx.coroutines.flow.Flow
 
@@ -19,6 +20,9 @@ class GetReadingProgressUseCase(
     suspend fun ensureConfigured() {
         readingProgressGateway.ensureConfigured()
     }
+
+    fun beginPull(name: String, author: String): ReadingProgressPull? =
+        readingProgressGateway.beginPull(name, author)
 
     suspend fun execute(name: String, author: String): ReadingProgress? {
         return readingProgressGateway.getProgress(name, author)
