@@ -1,10 +1,13 @@
 package com.kiyori.feature.settings.screens.theme
 
+import android.content.Context
+import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
@@ -18,10 +21,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -29,10 +35,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
+import com.ai.assistance.operit.data.model.ActivePrompt
 import com.canhub.cropper.CropImageContract
 import com.canhub.cropper.CropImageContractOptions
 import com.canhub.cropper.CropImageOptions
-import com.kiyori.data.preferences.DisplayPreferencesManager
+import com.kiyori.data.preferences.ActivePromptManager
+import com.kiyori.data.preferences.CharacterCardManager
+import com.kiyori.data.preferences.CharacterGroupCardManager
 import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.design.theme.getTextColorForBackground
 import com.kiyori.design.theme.resolveConfiguredFontFamily
@@ -41,17 +50,18 @@ import com.kiyori.feature.chat.components.style.bubble.BubbleImageStyleConfig
 import com.kiyori.feature.settings.components.ColorPickerDialog
 import com.kiyori.feature.settings.sections.BubbleSurfaceMaterial
 import com.kiyori.feature.settings.sections.CursorUserSurfaceMaterial
-import com.kiyori.feature.settings.sections.SaveThemeSettingsAction
 import com.kiyori.feature.settings.sections.ThemeSettingsAiMessageCard
 import com.kiyori.feature.settings.sections.ThemeSettingsAvatarSection
 import com.kiyori.feature.settings.sections.ThemeSettingsCharacterBindingInfoCard
 import com.kiyori.feature.settings.sections.ThemeSettingsChatLayoutCard
 import com.kiyori.feature.settings.sections.ThemeSettingsDisplayOptionsSection
 import com.kiyori.feature.settings.sections.ThemeSettingsUserMessageCard
-import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.FileUtils
+import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -66,67 +76,217 @@ private data class NinePatchBubbleAutoParams(
     val repeatYEndRatio: Float,
 )
 
-private enum class ThemeSettingsBubbleTarget {
-    USER,
-    AI,
+internal enum class ThemePickSource { BUBBLE, AVATAR, FONT }
+internal enum class ThemePickPhase { PICK, CROP }
+
+internal enum class ThemePickTarget(val source: ThemePickSource, val filePrefix: String) {
+    USER_BUBBLE(ThemePickSource.BUBBLE, "bubble_user"),
+    AI_BUBBLE(ThemePickSource.BUBBLE, "bubble_ai"),
+    USER_AVATAR(ThemePickSource.AVATAR, "user_avatar"),
+    AI_AVATAR(ThemePickSource.AVATAR, "ai_avatar"),
+    GLOBAL_AVATAR(ThemePickSource.AVATAR, "global_user_avatar"),
+    USER_FONT(ThemePickSource.FONT, "bubble_user_font"),
+    AI_FONT(ThemePickSource.FONT, "bubble_ai_font"),
 }
 
-private enum class ThemeSettingsAvatarPickerMode(val uniqueName: String) {
-    USER("user_avatar"),
-    AI("ai_avatar"),
-    GLOBAL_USER("global_user_avatar");
+internal data class PendingThemePick(
+    val requestId: String,
+    val owner: ActivePrompt,
+    val target: ThemePickTarget,
+    val phase: ThemePickPhase,
+)
+
+private val ActivePrompt.pickerId: String
+    get() = when (this) {
+        is ActivePrompt.CharacterCard -> id
+        is ActivePrompt.CharacterGroup -> id
+    }
+
+// The Activity result contains no request id. Rotate all registrations together on
+// completion so a late result cannot be attributed to a newer pick of the same kind.
+internal class ThemePickerRequests private constructor(
+    private var pending: PendingThemePick?,
+    val interrupted: Boolean,
+) {
+    constructor() : this(null, false)
+
+    var registrationId by mutableStateOf(pending?.requestId ?: UUID.randomUUID().toString())
+        private set
+    private var handling = false
+
+    fun begin(key: String, owner: ActivePrompt, target: ThemePickTarget): Boolean {
+        if (pending != null || registrationId != key || !validOwner(owner)) return false
+        pending = PendingThemePick(key, owner, target, ThemePickPhase.PICK)
+        return true
+    }
+
+    fun claim(
+        key: String,
+        owner: ActivePrompt,
+        source: ThemePickSource,
+        phase: ThemePickPhase,
+    ): PendingThemePick? {
+        val pick = pending ?: return null
+        if (handling || pick.requestId != key || pick.target.source != source || pick.phase != phase) return null
+        if (pick.owner != owner) {
+            cancel(key)
+            return null
+        }
+        handling = true
+        return pick
+    }
+
+    fun crop(pick: PendingThemePick): Boolean {
+        if (!handling || pick !== pending || pick.phase != ThemePickPhase.PICK ||
+            pick.target.source == ThemePickSource.FONT) return false
+        pending = pick.copy(phase = ThemePickPhase.CROP)
+        handling = false
+        return true
+    }
+
+    fun finish(pick: PendingThemePick, current: ActivePrompt): Boolean {
+        if (!handling || pick !== pending) return false
+        cancel(pick.requestId)
+        return pick.owner == current
+    }
+
+    fun cancel(key: String) {
+        if (key != registrationId) return
+        pending = null
+        handling = false
+        registrationId = UUID.randomUUID().toString()
+    }
+
+    fun save(): List<String> {
+        val pick = pending ?: return emptyList()
+        // Copying cannot resume without the original URI grant. Never replay a write.
+        if (handling) return listOf("interrupted")
+        val kind = if (pick.owner is ActivePrompt.CharacterCard) "card" else "group"
+        return listOf("1", pick.requestId, kind, pick.owner.pickerId, pick.target.name, pick.phase.name)
+    }
 
     companion object {
-        fun fromKey(key: String): ThemeSettingsAvatarPickerMode =
-            when (key) {
-                "user" -> USER
-                "ai" -> AI
-                "global_user" -> GLOBAL_USER
-                else -> error("Unsupported avatar picker mode: $key")
+        private fun validOwner(owner: ActivePrompt) = owner.pickerId.run { isNotBlank() && length <= 256 }
+
+        fun restore(values: List<*>): ThemePickerRequests {
+            fun invalid() = ThemePickerRequests(null, true)
+            if (values.size != 6) return invalid()
+            val saved = values.map { it as? String ?: return invalid() }
+            if (saved[0] != "1" || saved[1].length != 36 ||
+                runCatching { UUID.fromString(saved[1]).toString() }.getOrNull() != saved[1]) return invalid()
+            val owner = when (saved[2]) {
+                "card" -> ActivePrompt.CharacterCard(saved[3])
+                "group" -> ActivePrompt.CharacterGroup(saved[3])
+                else -> return invalid()
             }
+            val target = ThemePickTarget.entries.find { it.name == saved[4] } ?: return invalid()
+            val phase = ThemePickPhase.entries.find { it.name == saved[5] } ?: return invalid()
+            if (!validOwner(owner) || (target.source == ThemePickSource.FONT && phase == ThemePickPhase.CROP)) {
+                return invalid()
+            }
+            return ThemePickerRequests(PendingThemePick(saved[1], owner, target, phase), false)
+        }
     }
 }
 
-internal data class ThemeSettingsChatRuntimeState(
-    val context: android.content.Context,
-    val scope: CoroutineScope,
-    val preferencesManager: UserPreferencesManager,
-    val displayPreferencesManager: DisplayPreferencesManager,
-    val saveThemeSettingsWithCharacterCard: SaveThemeSettingsAction,
-    val onFeedback: (String) -> Unit,
-    val onBubbleUserBubbleLiquidGlassInputChange: (Boolean) -> Unit,
-    val onBubbleUserBubbleWaterGlassInputChange: (Boolean) -> Unit,
-    val onBubbleAiBubbleLiquidGlassInputChange: (Boolean) -> Unit,
-    val onBubbleAiBubbleWaterGlassInputChange: (Boolean) -> Unit,
-    val onBubbleUserUseImageInputChange: (Boolean) -> Unit,
-    val onBubbleAiUseImageInputChange: (Boolean) -> Unit,
-    val onBubbleUserImageUriInputChange: (String?) -> Unit,
-    val onBubbleAiImageUriInputChange: (String?) -> Unit,
-    val onBubbleUserImageCropLeftInputChange: (Float) -> Unit,
-    val onBubbleUserImageCropTopInputChange: (Float) -> Unit,
-    val onBubbleUserImageCropRightInputChange: (Float) -> Unit,
-    val onBubbleUserImageCropBottomInputChange: (Float) -> Unit,
-    val onBubbleUserImageRepeatStartInputChange: (Float) -> Unit,
-    val onBubbleUserImageRepeatEndInputChange: (Float) -> Unit,
-    val onBubbleUserImageRepeatYStartInputChange: (Float) -> Unit,
-    val onBubbleUserImageRepeatYEndInputChange: (Float) -> Unit,
-    val onBubbleUserImageScaleInputChange: (Float) -> Unit,
-    val onBubbleAiImageCropLeftInputChange: (Float) -> Unit,
-    val onBubbleAiImageCropTopInputChange: (Float) -> Unit,
-    val onBubbleAiImageCropRightInputChange: (Float) -> Unit,
-    val onBubbleAiImageCropBottomInputChange: (Float) -> Unit,
-    val onBubbleAiImageRepeatStartInputChange: (Float) -> Unit,
-    val onBubbleAiImageRepeatEndInputChange: (Float) -> Unit,
-    val onBubbleAiImageRepeatYStartInputChange: (Float) -> Unit,
-    val onBubbleAiImageRepeatYEndInputChange: (Float) -> Unit,
-    val onBubbleAiImageScaleInputChange: (Float) -> Unit,
-    val onBubbleImageRenderModeInputChange: (String) -> Unit,
-    val onUserAvatarUriInputChange: (String?) -> Unit,
-    val onAiAvatarUriInputChange: (String?) -> Unit,
-    val onGlobalUserAvatarUriInputChange: (String?) -> Unit,
-)
+private class ThemePicker(
+    private val requests: ThemePickerRequests,
+    private val scope: CoroutineScope,
+    private val shared: ThemeSettingsShared,
+) {
+    val key = requests.registrationId
+    private val context = shared.context
+    private val manager = ActivePromptManager.getInstance(context)
 
-internal data class ThemeSettingsChatRuntime(
+    fun failed() = shared.onFeedback(context.getString(R.string.kiyori_settings_operation_failed))
+
+    fun begin(target: ThemePickTarget?): Boolean {
+        if (target != null && requests.begin(key, shared.activePrompt, target)) return true
+        failed()
+        return false
+    }
+
+    fun launch(target: ThemePickTarget, start: () -> Unit) {
+        if (!begin(target)) return
+        try {
+            start()
+        } catch (_: Exception) {
+            requests.cancel(key)
+            failed()
+        }
+    }
+
+    fun crop(pick: PendingThemePick, start: () -> Unit) {
+        check(requests.crop(pick))
+        try {
+            start()
+        } catch (error: Exception) {
+            requests.cancel(key)
+            throw error
+        }
+    }
+
+    fun result(
+        source: ThemePickSource,
+        phase: ThemePickPhase,
+        uri: Uri?,
+        error: Throwable? = null,
+        action: suspend (PendingThemePick, Uri) -> Unit,
+    ) {
+        val pick = requests.claim(key, shared.activePrompt, source, phase) ?: return failed()
+        if (uri == null || error != null) {
+            requests.cancel(key)
+            if (error != null) failed()
+            return
+        }
+        scope.launch {
+            try {
+                check(manager.getActivePrompt() == pick.owner)
+                action(pick, uri)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                failed()
+            } finally {
+                // A successful PICK -> CROP already replaced this exact claim.
+                requests.finish(pick, pick.owner)
+            }
+        }
+    }
+
+    suspend fun beforeWrite(pick: PendingThemePick) {
+        val exists = when (val owner = pick.owner) {
+            is ActivePrompt.CharacterCard -> owner.id == CharacterCardManager.DEFAULT_CHARACTER_CARD_ID ||
+                owner.id in CharacterCardManager.getInstance(context).characterCardListFlow.first()
+            is ActivePrompt.CharacterGroup ->
+                CharacterGroupCardManager.getInstance(context).getCharacterGroupCard(owner.id) != null
+        }
+        check(exists)
+        check(requests.finish(pick, manager.getActivePrompt()))
+    }
+}
+
+// The avatar section calls onAvatarPickerModeChange and then launches unconditionally.
+// Block a second launch synchronously, without cancelling the first request.
+private class AvatarContentContract : ActivityResultContract<String, Uri?>() {
+    private val content = ActivityResultContracts.GetContent()
+    var allowed = false
+
+    override fun getSynchronousResult(context: Context, input: String): SynchronousResult<Uri?>? {
+        val launch = allowed
+        allowed = false
+        return if (launch) null else SynchronousResult<Uri?>(Uri.EMPTY)
+    }
+
+    override fun createIntent(context: Context, input: String): Intent = content.createIntent(context, input)
+
+    override fun parseResult(resultCode: Int, intent: Intent?): Uri? =
+        content.parseResult(resultCode, intent)?.takeUnless { it == Uri.EMPTY }
+}
+
+private data class ThemeSettingsChatRuntime(
+    val onPickBubbleUserFont: () -> Unit,
+    val onPickBubbleAiFont: () -> Unit,
     val onPickBubbleUserImage: () -> Unit,
     val onPickBubbleAiImage: () -> Unit,
     val onClearBubbleUserImage: () -> Unit,
@@ -219,65 +379,71 @@ private fun isNinePatchPngUri(context: android.content.Context, uri: Uri): Boole
 }
 
 @Composable
-internal fun rememberThemeSettingsChatRuntime(
-    state: ThemeSettingsChatRuntimeState,
+private fun rememberThemeSettingsChatRuntime(
+    shared: ThemeSettingsShared,
+    picker: ThemePicker,
+    clearUserPreview: () -> Unit,
+    clearAiPreview: () -> Unit,
 ): ThemeSettingsChatRuntime {
-    val context = state.context
-    var bubbleImagePickerTarget by remember { mutableStateOf(ThemeSettingsBubbleTarget.USER) }
-    val bubbleImageCropLauncher =
-        rememberLauncherForActivityResult(CropImageContract()) { result ->
-            if (result.isSuccessful) {
-                val croppedUri = result.uriContent
-                if (croppedUri != null) {
-                    state.scope.launch {
-                        val uniqueName =
-                            when (bubbleImagePickerTarget) {
-                                ThemeSettingsBubbleTarget.AI -> "bubble_ai"
-                                ThemeSettingsBubbleTarget.USER -> "bubble_user"
-                            }
-                        val internalUri =
-                            FileUtils.copyFileToInternalStorage(context, croppedUri, uniqueName)
-                        if (internalUri != null) {
-                            when (bubbleImagePickerTarget) {
-                                ThemeSettingsBubbleTarget.AI -> {
-                                    state.onBubbleAiImageUriInputChange(internalUri.toString())
-                                    state.onBubbleAiUseImageInputChange(true)
-                                    state.onBubbleAiBubbleLiquidGlassInputChange(false)
-                                    state.onBubbleAiBubbleWaterGlassInputChange(false)
-                                    state.saveThemeSettingsWithCharacterCard {
-                                        state.preferencesManager.saveThemeSettings(
-                                            bubbleAiImageUri = internalUri.toString(),
-                                            bubbleAiUseImage = true,
-                                            bubbleAiBubbleLiquidGlass = false,
-                                            bubbleAiBubbleWaterGlass = false,
-                                        )
-                                    }
-                                }
-                                ThemeSettingsBubbleTarget.USER -> {
-                                    state.onBubbleUserImageUriInputChange(internalUri.toString())
-                                    state.onBubbleUserUseImageInputChange(true)
-                                    state.onBubbleUserBubbleLiquidGlassInputChange(false)
-                                    state.onBubbleUserBubbleWaterGlassInputChange(false)
-                                    state.saveThemeSettingsWithCharacterCard {
-                                        state.preferencesManager.saveThemeSettings(
-                                            bubbleUserImageUri = internalUri.toString(),
-                                            bubbleUserUseImage = true,
-                                            bubbleUserBubbleLiquidGlass = false,
-                                            bubbleUserBubbleWaterGlass = false,
-                                        )
-                                    }
-                                }
-                            }
-                            state.onFeedback(context.getString(R.string.chat_style_bubble_image_saved))
-                        } else {
-                            state.onFeedback(context.getString(R.string.theme_copy_failed))
-                        }
-                    }
-                }
-            } else if (result.error != null) {
-                state.onFeedback(
-                    context.getString(R.string.theme_image_crop_failed, result.error!!.message),
+    val context = shared.context
+    val cropContract = remember { CropImageContract() }
+    val contentContract = remember { ActivityResultContracts.GetContent() }
+
+    suspend fun saveBubble(pick: PendingThemePick, uri: Uri, ninePatch: Boolean) {
+        val internalUri = checkNotNull(FileUtils.copyFileToInternalStorage(context, uri, pick.target.filePrefix))
+        val params = if (ninePatch) {
+            checkNotNull(parseNinePatchBubbleParams(context, uri) ?: parseNinePatchBubbleParams(context, internalUri))
+        } else null
+        val renderMode = params?.let { UserPreferencesManager.BUBBLE_IMAGE_RENDER_MODE_NINE_PATCH }
+        picker.beforeWrite(pick)
+        // The existing preference collectors update the preview only after the owner writes.
+        shared.saveThemeSettingsWithCharacterCard {
+            when (pick.target) {
+                ThemePickTarget.AI_BUBBLE -> shared.preferencesManager.saveThemeSettings(
+                    bubbleAiImageUri = internalUri.toString(),
+                    bubbleAiUseImage = true,
+                    bubbleAiBubbleLiquidGlass = false,
+                    bubbleAiBubbleWaterGlass = false,
+                    bubbleAiImageCropLeft = params?.cropLeftRatio,
+                    bubbleAiImageCropTop = params?.cropTopRatio,
+                    bubbleAiImageCropRight = params?.cropRightRatio,
+                    bubbleAiImageCropBottom = params?.cropBottomRatio,
+                    bubbleAiImageRepeatStart = params?.repeatXStartRatio,
+                    bubbleAiImageRepeatEnd = params?.repeatXEndRatio,
+                    bubbleAiImageRepeatYStart = params?.repeatYStartRatio,
+                    bubbleAiImageRepeatYEnd = params?.repeatYEndRatio,
+                    bubbleAiImageScale = params?.let { 1f },
+                    bubbleImageRenderMode = renderMode,
                 )
+                ThemePickTarget.USER_BUBBLE -> shared.preferencesManager.saveThemeSettings(
+                    bubbleUserImageUri = internalUri.toString(),
+                    bubbleUserUseImage = true,
+                    bubbleUserBubbleLiquidGlass = false,
+                    bubbleUserBubbleWaterGlass = false,
+                    bubbleUserImageCropLeft = params?.cropLeftRatio,
+                    bubbleUserImageCropTop = params?.cropTopRatio,
+                    bubbleUserImageCropRight = params?.cropRightRatio,
+                    bubbleUserImageCropBottom = params?.cropBottomRatio,
+                    bubbleUserImageRepeatStart = params?.repeatXStartRatio,
+                    bubbleUserImageRepeatEnd = params?.repeatXEndRatio,
+                    bubbleUserImageRepeatYStart = params?.repeatYStartRatio,
+                    bubbleUserImageRepeatYEnd = params?.repeatYEndRatio,
+                    bubbleUserImageScale = params?.let { 1f },
+                    bubbleImageRenderMode = renderMode,
+                )
+                else -> error("Invalid bubble picker target")
+            }
+            shared.onFeedback(context.getString(R.string.chat_style_bubble_image_saved))
+        }
+    }
+
+    val bubbleImageCropLauncher =
+        rememberLauncherForActivityResult(cropContract) { result ->
+            picker.result(
+                ThemePickSource.BUBBLE, ThemePickPhase.CROP,
+                result.uriContent.takeIf { result.isSuccessful }, result.error,
+            ) { pick, uri ->
+                saveBubble(pick, uri, ninePatch = false)
             }
         }
 
@@ -302,159 +468,38 @@ internal fun rememberThemeSettingsChatRuntime(
     }
 
     val bubbleImagePickerLauncher =
-        rememberLauncherForActivityResult(contract = ActivityResultContracts.GetContent()) { uri: Uri? ->
-            if (uri != null) {
-                if (!isNinePatchPngUri(context, uri)) {
-                    launchBubbleImageCrop(uri)
-                    return@rememberLauncherForActivityResult
-                }
-
-                state.scope.launch {
-                    val uniqueName =
-                        when (bubbleImagePickerTarget) {
-                            ThemeSettingsBubbleTarget.AI -> "bubble_ai"
-                            ThemeSettingsBubbleTarget.USER -> "bubble_user"
-                        }
-                    val internalUri =
-                        FileUtils.copyFileToInternalStorage(context, uri, uniqueName)
-                    if (internalUri == null) {
-                        state.onFeedback(context.getString(R.string.theme_copy_failed))
-                        return@launch
-                    }
-
-                    val autoParams =
-                        parseNinePatchBubbleParams(context, uri)
-                            ?: parseNinePatchBubbleParams(context, internalUri)
-                    if (autoParams == null) {
-                        state.onFeedback(context.getString(R.string.theme_copy_failed))
-                        return@launch
-                    }
-
-                    val internalUriString = internalUri.toString()
-                    val renderMode = UserPreferencesManager.BUBBLE_IMAGE_RENDER_MODE_NINE_PATCH
-                    state.onBubbleImageRenderModeInputChange(renderMode)
-                    when (bubbleImagePickerTarget) {
-                        ThemeSettingsBubbleTarget.AI -> {
-                            state.onBubbleAiImageUriInputChange(internalUriString)
-                            state.onBubbleAiUseImageInputChange(true)
-                            state.onBubbleAiBubbleLiquidGlassInputChange(false)
-                            state.onBubbleAiBubbleWaterGlassInputChange(false)
-                            state.onBubbleAiImageCropLeftInputChange(autoParams.cropLeftRatio)
-                            state.onBubbleAiImageCropTopInputChange(autoParams.cropTopRatio)
-                            state.onBubbleAiImageCropRightInputChange(autoParams.cropRightRatio)
-                            state.onBubbleAiImageCropBottomInputChange(autoParams.cropBottomRatio)
-                            state.onBubbleAiImageRepeatStartInputChange(autoParams.repeatXStartRatio)
-                            state.onBubbleAiImageRepeatEndInputChange(autoParams.repeatXEndRatio)
-                            state.onBubbleAiImageRepeatYStartInputChange(autoParams.repeatYStartRatio)
-                            state.onBubbleAiImageRepeatYEndInputChange(autoParams.repeatYEndRatio)
-                            state.onBubbleAiImageScaleInputChange(1f)
-                            state.saveThemeSettingsWithCharacterCard {
-                                state.preferencesManager.saveThemeSettings(
-                                    bubbleAiImageUri = internalUriString,
-                                    bubbleAiUseImage = true,
-                                    bubbleAiBubbleLiquidGlass = false,
-                                    bubbleAiBubbleWaterGlass = false,
-                                    bubbleAiImageCropLeft = autoParams.cropLeftRatio,
-                                    bubbleAiImageCropTop = autoParams.cropTopRatio,
-                                    bubbleAiImageCropRight = autoParams.cropRightRatio,
-                                    bubbleAiImageCropBottom = autoParams.cropBottomRatio,
-                                    bubbleAiImageRepeatStart = autoParams.repeatXStartRatio,
-                                    bubbleAiImageRepeatEnd = autoParams.repeatXEndRatio,
-                                    bubbleAiImageRepeatYStart = autoParams.repeatYStartRatio,
-                                    bubbleAiImageRepeatYEnd = autoParams.repeatYEndRatio,
-                                    bubbleAiImageScale = 1f,
-                                    bubbleImageRenderMode = renderMode,
-                                )
-                            }
-                        }
-                        ThemeSettingsBubbleTarget.USER -> {
-                            state.onBubbleUserImageUriInputChange(internalUriString)
-                            state.onBubbleUserUseImageInputChange(true)
-                            state.onBubbleUserBubbleLiquidGlassInputChange(false)
-                            state.onBubbleUserBubbleWaterGlassInputChange(false)
-                            state.onBubbleUserImageCropLeftInputChange(autoParams.cropLeftRatio)
-                            state.onBubbleUserImageCropTopInputChange(autoParams.cropTopRatio)
-                            state.onBubbleUserImageCropRightInputChange(autoParams.cropRightRatio)
-                            state.onBubbleUserImageCropBottomInputChange(autoParams.cropBottomRatio)
-                            state.onBubbleUserImageRepeatStartInputChange(autoParams.repeatXStartRatio)
-                            state.onBubbleUserImageRepeatEndInputChange(autoParams.repeatXEndRatio)
-                            state.onBubbleUserImageRepeatYStartInputChange(autoParams.repeatYStartRatio)
-                            state.onBubbleUserImageRepeatYEndInputChange(autoParams.repeatYEndRatio)
-                            state.onBubbleUserImageScaleInputChange(1f)
-                            state.saveThemeSettingsWithCharacterCard {
-                                state.preferencesManager.saveThemeSettings(
-                                    bubbleUserImageUri = internalUriString,
-                                    bubbleUserUseImage = true,
-                                    bubbleUserBubbleLiquidGlass = false,
-                                    bubbleUserBubbleWaterGlass = false,
-                                    bubbleUserImageCropLeft = autoParams.cropLeftRatio,
-                                    bubbleUserImageCropTop = autoParams.cropTopRatio,
-                                    bubbleUserImageCropRight = autoParams.cropRightRatio,
-                                    bubbleUserImageCropBottom = autoParams.cropBottomRatio,
-                                    bubbleUserImageRepeatStart = autoParams.repeatXStartRatio,
-                                    bubbleUserImageRepeatEnd = autoParams.repeatXEndRatio,
-                                    bubbleUserImageRepeatYStart = autoParams.repeatYStartRatio,
-                                    bubbleUserImageRepeatYEnd = autoParams.repeatYEndRatio,
-                                    bubbleUserImageScale = 1f,
-                                    bubbleImageRenderMode = renderMode,
-                                )
-                            }
-                        }
-                    }
-
-                    state.onFeedback(context.getString(R.string.chat_style_bubble_image_saved))
+        rememberLauncherForActivityResult(contentContract) { result ->
+            picker.result(ThemePickSource.BUBBLE, ThemePickPhase.PICK, result) { pick, uri ->
+                if (withContext(Dispatchers.IO) { isNinePatchPngUri(context, uri) }) {
+                    saveBubble(pick, uri, ninePatch = true)
+                } else {
+                    picker.crop(pick) { launchBubbleImageCrop(uri) }
                 }
             }
         }
 
-    var avatarPickerMode by remember { mutableStateOf(ThemeSettingsAvatarPickerMode.USER) }
-    val cropAvatarLauncher = rememberLauncherForActivityResult(CropImageContract()) { result ->
-        if (result.isSuccessful) {
-            val croppedUri = result.uriContent
-            if (croppedUri != null) {
-                state.scope.launch {
-                    val internalUri =
-                        FileUtils.copyFileToInternalStorage(
-                            context,
-                            croppedUri,
-                            avatarPickerMode.uniqueName,
-                        )
-                    if (internalUri != null) {
-                        when (avatarPickerMode) {
-                            ThemeSettingsAvatarPickerMode.USER -> {
-                                AppLogger.d("ThemeSettings", "User avatar saved to: $internalUri")
-                                state.onUserAvatarUriInputChange(internalUri.toString())
-                                state.saveThemeSettingsWithCharacterCard {
-                                    state.preferencesManager.saveThemeSettings(
-                                        customUserAvatarUri = internalUri.toString(),
-                                    )
-                                }
-                            }
-                            ThemeSettingsAvatarPickerMode.AI -> {
-                                AppLogger.d("ThemeSettings", "AI avatar saved to: $internalUri")
-                                state.onAiAvatarUriInputChange(internalUri.toString())
-                                state.saveThemeSettingsWithCharacterCard {
-                                    state.preferencesManager.saveThemeSettings(
-                                        customAiAvatarUri = internalUri.toString(),
-                                    )
-                                }
-                            }
-                            ThemeSettingsAvatarPickerMode.GLOBAL_USER -> {
-                                AppLogger.d("ThemeSettings", "Global user avatar saved to: $internalUri")
-                                state.onGlobalUserAvatarUriInputChange(internalUri.toString())
-                                state.displayPreferencesManager.saveDisplaySettings(
-                                    globalUserAvatarUri = internalUri.toString(),
-                                )
-                            }
-                        }
-                        state.onFeedback(context.getString(R.string.avatar_updated))
-                    } else {
-                        state.onFeedback(context.getString(R.string.theme_copy_failed))
-                    }
+    val cropAvatarLauncher = rememberLauncherForActivityResult(cropContract) { result ->
+        picker.result(
+            ThemePickSource.AVATAR, ThemePickPhase.CROP,
+            result.uriContent.takeIf { result.isSuccessful }, result.error,
+        ) { pick, uri ->
+            val path = checkNotNull(FileUtils.copyFileToInternalStorage(context, uri, pick.target.filePrefix)).toString()
+            picker.beforeWrite(pick)
+            when (pick.target) {
+                ThemePickTarget.GLOBAL_AVATAR -> {
+                    shared.displayPreferencesManager.saveDisplaySettings(globalUserAvatarUri = path)
+                    shared.onFeedback(context.getString(R.string.avatar_updated))
                 }
+                ThemePickTarget.AI_AVATAR, ThemePickTarget.USER_AVATAR -> shared.saveThemeSettingsWithCharacterCard {
+                    if (pick.target == ThemePickTarget.AI_AVATAR) {
+                        shared.preferencesManager.saveThemeSettings(customAiAvatarUri = path)
+                    } else {
+                        shared.preferencesManager.saveThemeSettings(customUserAvatarUri = path)
+                    }
+                    shared.onFeedback(context.getString(R.string.avatar_updated))
+                }
+                else -> error("Invalid avatar picker target")
             }
-        } else if (result.error != null) {
-            state.onFeedback(context.getString(R.string.avatar_crop_failed, result.error!!.message))
         }
     }
 
@@ -481,37 +526,66 @@ internal fun rememberThemeSettingsChatRuntime(
         cropAvatarLauncher.launch(cropOptions)
     }
 
-    val avatarImagePicker =
-        rememberLauncherForActivityResult(contract = ActivityResultContracts.GetContent()) { uri: Uri? ->
-            if (uri != null) {
-                launchAvatarCrop(uri)
+    val avatarContract = remember { AvatarContentContract() }
+    val avatarImagePicker = rememberLauncherForActivityResult(avatarContract) { result ->
+        if (result != Uri.EMPTY) {
+            picker.result(ThemePickSource.AVATAR, ThemePickPhase.PICK, result) { pick, uri ->
+                picker.crop(pick) { launchAvatarCrop(uri) }
             }
         }
+    }
+    val fontPicker = rememberLauncherForActivityResult(contentContract) { result ->
+        picker.result(ThemePickSource.FONT, ThemePickPhase.PICK, result) { pick, uri ->
+            val extension = withContext(Dispatchers.IO) { FileUtils.getFileExtension(context, uri)?.lowercase() }
+            if (extension != "ttf" && extension != "otf" && extension != "ttc") {
+                shared.onFeedback(context.getString(R.string.unsupported_font_format))
+                return@result
+            }
+            val internalUri = FileUtils.copyFileToInternalStorage(context, uri, pick.target.filePrefix)
+            if (internalUri == null) {
+                shared.onFeedback(context.getString(R.string.font_file_save_failed))
+                return@result
+            }
+            picker.beforeWrite(pick)
+            shared.saveThemeSettingsWithCharacterCard {
+                when (pick.target) {
+                    ThemePickTarget.USER_FONT -> shared.preferencesManager.saveThemeSettings(
+                        bubbleUserCustomFontPath = internalUri.toString(),
+                        bubbleUserFontType = UserPreferencesManager.FONT_TYPE_FILE,
+                    )
+                    ThemePickTarget.AI_FONT -> shared.preferencesManager.saveThemeSettings(
+                        bubbleAiCustomFontPath = internalUri.toString(),
+                        bubbleAiFontType = UserPreferencesManager.FONT_TYPE_FILE,
+                    )
+                    else -> error("Invalid font picker target")
+                }
+                shared.onFeedback(context.getString(R.string.font_file_saved, extension))
+            }
+        }
+    }
 
     return ThemeSettingsChatRuntime(
+        onPickBubbleUserFont = { picker.launch(ThemePickTarget.USER_FONT) { fontPicker.launch("*/*") } },
+        onPickBubbleAiFont = { picker.launch(ThemePickTarget.AI_FONT) { fontPicker.launch("*/*") } },
         onPickBubbleUserImage = {
-            bubbleImagePickerTarget = ThemeSettingsBubbleTarget.USER
-            bubbleImagePickerLauncher.launch("image/*")
+            picker.launch(ThemePickTarget.USER_BUBBLE) { bubbleImagePickerLauncher.launch("image/*") }
         },
         onPickBubbleAiImage = {
-            bubbleImagePickerTarget = ThemeSettingsBubbleTarget.AI
-            bubbleImagePickerLauncher.launch("image/*")
+            picker.launch(ThemePickTarget.AI_BUBBLE) { bubbleImagePickerLauncher.launch("image/*") }
         },
         onClearBubbleUserImage = {
-            state.onBubbleUserImageUriInputChange(null)
-            state.onBubbleUserUseImageInputChange(false)
-            state.saveThemeSettingsWithCharacterCard {
-                state.preferencesManager.saveThemeSettings(
+            clearUserPreview()
+            shared.saveThemeSettingsWithCharacterCard {
+                shared.preferencesManager.saveThemeSettings(
                     bubbleUserImageUri = "",
                     bubbleUserUseImage = false,
                 )
             }
         },
         onClearBubbleAiImage = {
-            state.onBubbleAiImageUriInputChange(null)
-            state.onBubbleAiUseImageInputChange(false)
-            state.saveThemeSettingsWithCharacterCard {
-                state.preferencesManager.saveThemeSettings(
+            clearAiPreview()
+            shared.saveThemeSettingsWithCharacterCard {
+                shared.preferencesManager.saveThemeSettings(
                     bubbleAiImageUri = "",
                     bubbleAiUseImage = false,
                 )
@@ -519,7 +593,13 @@ internal fun rememberThemeSettingsChatRuntime(
         },
         avatarImagePicker = avatarImagePicker,
         onAvatarPickerModeChange = {
-            avatarPickerMode = ThemeSettingsAvatarPickerMode.fromKey(it)
+            val target = when (it) {
+                "user" -> ThemePickTarget.USER_AVATAR
+                "ai" -> ThemePickTarget.AI_AVATAR
+                "global_user" -> ThemePickTarget.GLOBAL_AVATAR
+                else -> null
+            }
+            avatarContract.allowed = picker.begin(target)
         },
     )
 }
@@ -882,58 +962,31 @@ internal fun ThemeSettingsChatTab(
         showChatFloatingDotsAnimationInput = showChatFloatingDotsAnimation
     }
 
-    val bubbleFontPicker =
-        rememberBubbleFontPicker(
+    val requests = rememberSaveable(
+        saver = listSaver<ThemePickerRequests, Any>(
+            save = { it.save() },
+            restore = { ThemePickerRequests.restore(it) },
+        ),
+    ) { ThemePickerRequests() }
+    val pickerScope = rememberCoroutineScope()
+    val picker = ThemePicker(requests, pickerScope, shared)
+    LaunchedEffect(requests) {
+        if (requests.interrupted) picker.failed()
+    }
+    val runtime = key(picker.key) {
+        rememberThemeSettingsChatRuntime(
             shared = shared,
-            onUserFontSaved = { path ->
-                bubbleUserCustomFontPathInput = path
-                bubbleUserFontTypeInput = UserPreferencesManager.FONT_TYPE_FILE
+            picker = picker,
+            clearUserPreview = {
+                bubbleUserImageUriInput = null
+                bubbleUserUseImageInput = false
             },
-            onAiFontSaved = { path ->
-                bubbleAiCustomFontPathInput = path
-                bubbleAiFontTypeInput = UserPreferencesManager.FONT_TYPE_FILE
+            clearAiPreview = {
+                bubbleAiImageUriInput = null
+                bubbleAiUseImageInput = false
             },
         )
-    val runtime = rememberThemeSettingsChatRuntime(
-        state = ThemeSettingsChatRuntimeState(
-            context = shared.context,
-            scope = shared.scope,
-            preferencesManager = preferencesManager,
-            displayPreferencesManager = displayPreferencesManager,
-            saveThemeSettingsWithCharacterCard = shared.saveThemeSettingsWithCharacterCard,
-            onFeedback = shared.onFeedback,
-            onBubbleUserBubbleLiquidGlassInputChange = { bubbleUserBubbleLiquidGlassInput = it },
-            onBubbleUserBubbleWaterGlassInputChange = { bubbleUserBubbleWaterGlassInput = it },
-            onBubbleAiBubbleLiquidGlassInputChange = { bubbleAiBubbleLiquidGlassInput = it },
-            onBubbleAiBubbleWaterGlassInputChange = { bubbleAiBubbleWaterGlassInput = it },
-            onBubbleUserUseImageInputChange = { bubbleUserUseImageInput = it },
-            onBubbleAiUseImageInputChange = { bubbleAiUseImageInput = it },
-            onBubbleUserImageUriInputChange = { bubbleUserImageUriInput = it },
-            onBubbleAiImageUriInputChange = { bubbleAiImageUriInput = it },
-            onBubbleUserImageCropLeftInputChange = { bubbleUserImageCropLeftInput = it },
-            onBubbleUserImageCropTopInputChange = { bubbleUserImageCropTopInput = it },
-            onBubbleUserImageCropRightInputChange = { bubbleUserImageCropRightInput = it },
-            onBubbleUserImageCropBottomInputChange = { bubbleUserImageCropBottomInput = it },
-            onBubbleUserImageRepeatStartInputChange = { bubbleUserImageRepeatStartInput = it },
-            onBubbleUserImageRepeatEndInputChange = { bubbleUserImageRepeatEndInput = it },
-            onBubbleUserImageRepeatYStartInputChange = { bubbleUserImageRepeatYStartInput = it },
-            onBubbleUserImageRepeatYEndInputChange = { bubbleUserImageRepeatYEndInput = it },
-            onBubbleUserImageScaleInputChange = { bubbleUserImageScaleInput = it },
-            onBubbleAiImageCropLeftInputChange = { bubbleAiImageCropLeftInput = it },
-            onBubbleAiImageCropTopInputChange = { bubbleAiImageCropTopInput = it },
-            onBubbleAiImageCropRightInputChange = { bubbleAiImageCropRightInput = it },
-            onBubbleAiImageCropBottomInputChange = { bubbleAiImageCropBottomInput = it },
-            onBubbleAiImageRepeatStartInputChange = { bubbleAiImageRepeatStartInput = it },
-            onBubbleAiImageRepeatEndInputChange = { bubbleAiImageRepeatEndInput = it },
-            onBubbleAiImageRepeatYStartInputChange = { bubbleAiImageRepeatYStartInput = it },
-            onBubbleAiImageRepeatYEndInputChange = { bubbleAiImageRepeatYEndInput = it },
-            onBubbleAiImageScaleInputChange = { bubbleAiImageScaleInput = it },
-            onBubbleImageRenderModeInputChange = { bubbleImageRenderModeInput = it },
-            onUserAvatarUriInputChange = { userAvatarUriInput = it },
-            onAiAvatarUriInputChange = { aiAvatarUriInput = it },
-            onGlobalUserAvatarUriInputChange = { globalUserAvatarUriInput = it },
-        ),
-    )
+    }
 
     val isBubbleMode = chatStyleInput == UserPreferencesManager.CHAT_STYLE_BUBBLE
     val previewChatStyle = if (isBubbleMode) ChatStyle.BUBBLE else ChatStyle.CURSOR
@@ -1312,7 +1365,7 @@ internal fun ThemeSettingsChatTab(
                     }
                 },
                 customFontPath = bubbleUserCustomFontPathInput,
-                onPickFont = bubbleFontPicker.onPickBubbleUserFont,
+                onPickFont = runtime.onPickBubbleUserFont,
                 onClearFont = {
                     bubbleUserCustomFontPathInput = null
                     shared.saveThemeSettingsWithCharacterCard {
@@ -1499,7 +1552,7 @@ internal fun ThemeSettingsChatTab(
                     }
                 },
                 customFontPath = bubbleAiCustomFontPathInput,
-                onPickFont = bubbleFontPicker.onPickBubbleAiFont,
+                onPickFont = runtime.onPickBubbleAiFont,
                 onClearFont = {
                     bubbleAiCustomFontPathInput = null
                     shared.saveThemeSettingsWithCharacterCard {
@@ -1682,67 +1735,6 @@ internal fun ThemeSettingsChatTab(
             onDismiss = { showColorPicker = false },
         )
     }
-}
-
-private data class BubbleFontPicker(
-    val onPickBubbleUserFont: () -> Unit,
-    val onPickBubbleAiFont: () -> Unit,
-)
-
-@Composable
-private fun rememberBubbleFontPicker(
-    shared: ThemeSettingsShared,
-    onUserFontSaved: (String) -> Unit,
-    onAiFontSaved: (String) -> Unit,
-): BubbleFontPicker {
-    val context = shared.context
-    var targetName by remember { mutableStateOf("bubble_user_font") }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-        if (uri != null) {
-            shared.scope.launch {
-                val extension = FileUtils.getFileExtension(context, uri)?.lowercase()
-                if (extension != null && (extension == "ttf" || extension == "otf" || extension == "ttc")) {
-                    val internalUri = FileUtils.copyFileToInternalStorage(context, uri, targetName)
-                    if (internalUri != null) {
-                        val isUser = targetName == "bubble_user_font"
-                        if (isUser) {
-                            onUserFontSaved(internalUri.toString())
-                        } else {
-                            onAiFontSaved(internalUri.toString())
-                        }
-                        shared.saveThemeSettingsWithCharacterCard {
-                            if (isUser) {
-                                shared.preferencesManager.saveThemeSettings(
-                                    bubbleUserCustomFontPath = internalUri.toString(),
-                                    bubbleUserFontType = UserPreferencesManager.FONT_TYPE_FILE,
-                                )
-                            } else {
-                                shared.preferencesManager.saveThemeSettings(
-                                    bubbleAiCustomFontPath = internalUri.toString(),
-                                    bubbleAiFontType = UserPreferencesManager.FONT_TYPE_FILE,
-                                )
-                            }
-                        }
-                        shared.onFeedback(context.getString(R.string.font_file_saved, extension))
-                    } else {
-                        shared.onFeedback(context.getString(R.string.font_file_save_failed))
-                    }
-                } else {
-                    shared.onFeedback(context.getString(R.string.unsupported_font_format))
-                }
-            }
-        }
-    }
-    return BubbleFontPicker(
-        onPickBubbleUserFont = {
-            targetName = "bubble_user_font"
-            launcher.launch("*/*")
-        },
-        onPickBubbleAiFont = {
-            targetName = "bubble_ai_font"
-            launcher.launch("*/*")
-        },
-    )
 }
 
 private fun saveSelectedChatColor(
