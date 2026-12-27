@@ -100,6 +100,7 @@ import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.MediaAssetType
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.MediaPreviewEngine
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.MediaProject
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.OverlayClip
+import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.ResolvedTimeline
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.SelectionKind
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.StudioTimebase
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.TextOverlayItem
@@ -111,6 +112,64 @@ import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
+
+// Track snapshots include in-progress edits before the revision is committed.
+@Composable
+internal fun rememberTimelineSnapTargets(
+    project: MediaProject,
+    timeline: ResolvedTimeline,
+    enabled: Boolean,
+): List<Long>? {
+    if (!enabled) return null
+    return remember(
+        project.fps, timeline.spans, timeline.totalDurationMs, project.overlayClips,
+        project.audioClips, project.textOverlays, project.markers,
+    ) {
+        buildSet<Long> {
+            add(0L)
+            add(timeline.totalDurationMs)
+            timeline.spans.forEach { add(it.startMs); add(it.endMs) }
+            project.overlayClips.forEach { add(it.timelineStartMs); add(it.timelineEndMs) }
+            project.audioClips.forEach { add(it.timelineStartMs); add(it.timelineEndMs) }
+            project.textOverlays.forEach { add(it.timelineStartMs); add(it.timelineEndMs) }
+            project.markers.forEach { add(it.positionMs) }
+        }.sorted()
+    }
+}
+
+/** The playhead competes with the two closest eligible static neighbours on every drag sample. */
+internal fun nearestSnap(
+    targets: List<Long>?,
+    playheadMs: Long,
+    rawMs: Long,
+    excludeMs: Long?,
+    zoomDpPerSec: Float,
+): Long {
+    if (targets == null) return rawMs.coerceAtLeast(0L)
+    val thresholdMs = (10f / (zoomDpPerSec / 1000f)).toLong().coerceIn(55L, 220L)
+    fun excluded(time: Long) = excludeMs != null && abs(time - excludeMs) < 5L
+
+    val hit = targets.binarySearch(rawMs)
+    var right = if (hit >= 0) hit else -hit - 1
+    var left = right - 1
+    while (left >= 0 && excluded(targets[left])) left--
+    while (right < targets.size && excluded(targets[right])) right++
+
+    var best = rawMs
+    var bestDistance = thresholdMs + 1L
+    fun consider(time: Long) {
+        val distance = abs(rawMs - time)
+        if (distance !in 0L..thresholdMs) return
+        if (distance < bestDistance || (distance == bestDistance && time < best)) {
+            best = time
+            bestDistance = distance
+        }
+    }
+    if (left >= 0) consider(targets[left])
+    if (right < targets.size) consider(targets[right])
+    if (!excluded(playheadMs)) consider(playheadMs)
+    return best.coerceAtLeast(0L)
+}
 
 /**
  * Viewport-virtualized multi-track timeline (Stage C upgraded, fixes F27 & F28):
@@ -154,8 +213,12 @@ internal fun StudioTimelineView(
     val haptic = LocalHapticFeedback.current
     val verticalScroll = rememberScrollState()
 
-    val spans = remember(project.videoClips, project.fps) { project.mainTrackSpans() }
-    val actualTotalMs = project.totalDurationMs
+    val timeline = remember(
+        project.videoClips, project.fps, project.overlayClips, project.audioClips,
+        project.textOverlays, project.trackStates,
+    ) { project.resolveTimeline() }
+    val spans = timeline.spans
+    val actualTotalMs = timeline.totalDurationMs
     val minClipDurMs = remember(project.fps) { StudioTimebase.minClipDurationMs(project.fps) }
 
     val pxPerSec = with(density) { zoomDpPerSec.dp.toPx() }.coerceAtLeast(12f)
@@ -164,6 +227,7 @@ internal fun StudioTimelineView(
     val latestTotalMs by rememberUpdatedState(actualTotalMs)
     val latestPxPerMs by rememberUpdatedState(pxPerMs)
     val latestZoomDp by rememberUpdatedState(zoomDpPerSec)
+    val latestIsPlaying by rememberUpdatedState(isPlaying)
     val latestOnSeek by rememberUpdatedState(onSeek)
     val latestOnZoomChange by rememberUpdatedState(onZoomChange)
 
@@ -183,35 +247,9 @@ internal fun StudioTimelineView(
         if (!isPlaying) userDetachedDuringPlay = false
     }
 
-    // Magnetic snap points: 0, playhead, clip edges, audio/text/overlay edges, markers, project end
-    val snapTargetsMs = remember(project.videoClips, project.overlayClips, project.audioClips, project.textOverlays, project.markers, playheadMs) {
-        buildList {
-            add(0L)
-            add(playheadMs)
-            add(actualTotalMs)
-            spans.forEach { add(it.startMs); add(it.endMs) }
-            project.overlayClips.forEach { add(it.timelineStartMs); add(it.timelineEndMs) }
-            project.audioClips.forEach { add(it.timelineStartMs); add(it.timelineEndMs) }
-            project.textOverlays.forEach { add(it.timelineStartMs); add(it.timelineEndMs) }
-            project.markers.forEach { add(it.positionMs) }
-        }.distinct().sorted()
-    }
-
-    fun snapTimeMs(rawCandidateMs: Long, excludeMs: Long? = null): Long {
-        if (!snapEnabled) return rawCandidateMs.coerceAtLeast(0L)
-        val thresholdMs = (10f / (zoomDpPerSec / 1000f)).toLong().coerceIn(55L, 220L)
-        var best = rawCandidateMs
-        var bestDist = thresholdMs + 1L
-        for (target in snapTargetsMs) {
-            if (excludeMs != null && abs(target - excludeMs) < 5L) continue
-            val d = abs(rawCandidateMs - target)
-            if (d <= thresholdMs && d < bestDist) {
-                best = target
-                bestDist = d
-            }
-        }
-        return best.coerceAtLeast(0L)
-    }
+    val snapTargetsMs = rememberTimelineSnapTargets(project, timeline, snapEnabled)
+    fun snapTimeMs(rawCandidateMs: Long, excludeMs: Long): Long =
+        nearestSnap(snapTargetsMs, playheadMs, rawCandidateMs, excludeMs, zoomDpPerSec)
 
     val textLanes = remember(project.textOverlays) { packTextLanes(project.textOverlays) }
     val audioTrack0 = remember(project.audioClips) { project.audioClips.filter { it.trackIndex == 0 } }
@@ -409,7 +447,7 @@ internal fun StudioTimelineView(
                                                     val maxPx = maxOf(latestTotalMs * latestPxPerMs, 0f)
                                                     val nextScroll = (scrollOffsetPx - pan.x).coerceIn(0f, maxPx)
                                                     scrollOffsetPx = nextScroll
-                                                    if (isPlaying) {
+                                                    if (latestIsPlaying) {
                                                         userDetachedDuringPlay = true
                                                     } else if (latestTotalMs > 0L) {
                                                         latestOnSeek((nextScroll / latestPxPerMs).toLong().coerceIn(0L, latestTotalMs))
@@ -464,7 +502,8 @@ internal fun StudioTimelineView(
                                         }
                                     } else {
                                         // Only compose clips inside the visible viewport window! (F27)
-                                        spans.filter { it.endMs >= visibleStartMs && it.startMs <= visibleEndMs }.forEach { span ->
+                                        spans.forEach { span ->
+                                            if (span.endMs < visibleStartMs || span.startMs > visibleEndMs) return@forEach
                                             val xPx = timeToScreenXPx(span.startMs).roundToInt()
                                             // True time-proportional width (only hairline min 6dp so short clips stay visible without distorting layout)
                                             val wDp = with(density) { (span.durationMs * pxPerMs).toDp() }.coerceAtLeast(6.dp)
@@ -575,8 +614,8 @@ internal fun StudioTimelineView(
                                     )
                                     Box(modifier = Modifier.weight(1f).fillMaxHeight().clipToBounds()) {
                                         project.overlayClips
-                                            .filter { it.timelineEndMs >= visibleStartMs && it.timelineStartMs <= visibleEndMs }
                                             .forEach { overlay ->
+                                                if (overlay.timelineEndMs < visibleStartMs || overlay.timelineStartMs > visibleEndMs) return@forEach
                                                 val xPx = timeToScreenXPx(overlay.timelineStartMs).roundToInt()
                                                 val wDp = with(density) { (overlay.timelineDurationMs * pxPerMs).toDp() }.coerceAtLeast(18.dp)
                                                 val selected = selection.kind == SelectionKind.OVERLAY_CLIP && selection.itemId == overlay.id
@@ -659,8 +698,8 @@ internal fun StudioTimelineView(
                                         )
                                         Box(modifier = Modifier.weight(1f).fillMaxHeight().clipToBounds()) {
                                             laneItems
-                                                .filter { it.timelineEndMs >= visibleStartMs && it.timelineStartMs <= visibleEndMs }
                                                 .forEach { textItem ->
+                                                    if (textItem.timelineEndMs < visibleStartMs || textItem.timelineStartMs > visibleEndMs) return@forEach
                                                     val xPx = timeToScreenXPx(textItem.timelineStartMs).roundToInt()
                                                     val wDp = with(density) { (textItem.durationMs * pxPerMs).toDp() }.coerceAtLeast(18.dp)
                                                     val selected = selection.kind == SelectionKind.TEXT_OVERLAY && selection.itemId == textItem.id
@@ -729,8 +768,8 @@ internal fun StudioTimelineView(
                                         }
                                     } else {
                                         audioTrack0
-                                            .filter { it.timelineEndMs >= visibleStartMs && it.timelineStartMs <= visibleEndMs }
                                             .forEach { audio ->
+                                                if (audio.timelineEndMs < visibleStartMs || audio.timelineStartMs > visibleEndMs) return@forEach
                                                 val xPx = timeToScreenXPx(audio.timelineStartMs).roundToInt()
                                                 val wDp = with(density) { (audio.timelineDurationMs * pxPerMs).toDp() }.coerceAtLeast(20.dp)
                                                 val selected = selection.kind == SelectionKind.AUDIO_CLIP && selection.itemId == audio.id
@@ -779,8 +818,8 @@ internal fun StudioTimelineView(
                                     )
                                     Box(modifier = Modifier.weight(1f).fillMaxHeight().clipToBounds()) {
                                         audioTrack1
-                                            .filter { it.timelineEndMs >= visibleStartMs && it.timelineStartMs <= visibleEndMs }
                                             .forEach { audio ->
+                                                if (audio.timelineEndMs < visibleStartMs || audio.timelineStartMs > visibleEndMs) return@forEach
                                                 val xPx = timeToScreenXPx(audio.timelineStartMs).roundToInt()
                                                 val wDp = with(density) { (audio.timelineDurationMs * pxPerMs).toDp() }.coerceAtLeast(20.dp)
                                                 val selected = selection.kind == SelectionKind.AUDIO_CLIP && selection.itemId == audio.id
@@ -1006,6 +1045,8 @@ private fun VirtualizedTimelineRuler(
     val latestCenter by rememberUpdatedState(centerXPx)
     val latestPxPerSec by rememberUpdatedState(pxPerSec)
     val latestMarkers by rememberUpdatedState(markers)
+    val latestOnTapTime by rememberUpdatedState(onTapTime)
+    val latestOnMarkerClick by rememberUpdatedState(onMarkerClick)
 
     val baseLabelStyle = MaterialTheme.typography.labelSmall
     val labelStyle = remember(textColor, baseLabelStyle) {
@@ -1023,7 +1064,7 @@ private fun VirtualizedTimelineRuler(
                         val mx = latestCenter + (m.positionMs / 1000f) * latestPxPerSec - latestScroll
                         abs(mx - offset.x) <= 14.dp.toPx()
                     }
-                    if (hitMarker != null) onMarkerClick(hitMarker) else onTapTime(tappedMs)
+                    if (hitMarker != null) latestOnMarkerClick(hitMarker) else latestOnTapTime(tappedMs)
                 }
             },
     ) {
@@ -1105,9 +1146,6 @@ private fun TimelineVideoClipBlock(
         thumbs = MediaPreviewEngine.loadClipThumbnails(clip, frameCount = thumbCount, targetHeightPx = 88)
     }
 
-    val latestClip by rememberUpdatedState(clip)
-    val latestSpan by rememberUpdatedState(span)
-    val latestPxPerMs by rememberUpdatedState(pxPerMs)
     val borderColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
 
     Box(
@@ -1181,22 +1219,13 @@ private fun TimelineVideoClipBlock(
                     .align(Alignment.CenterStart)
                     .width(22.dp)
                     .fillMaxHeight()
-                    .pointerInput(clip.id) {
-                        detectHorizontalDragGestures(
-                            onDragStart = {
-                                leftRawStart = latestClip.trimStartMs
-                                onBeginGesture()
-                            },
-                            onDragEnd = { onEndGesture() },
-                            onDragCancel = { onEndGesture() },
-                        ) { change, dragAmount ->
-                            change.consume()
-                            val c = latestClip
-                            val deltaSourceMs = ((dragAmount / latestPxPerMs) * c.safeSpeed).toLong()
-                            leftRawStart += deltaSourceMs
-                            val nextStart = leftRawStart.coerceIn(0L, (c.trimEndMs - minClipDurMs).coerceAtLeast(0L))
-                            onLiveTrim(nextStart, c.trimEndMs, latestSpan.startMs)
-                        }
+                    .timelineDrag(clip.id, onBegin = {
+                        leftRawStart = clip.trimStartMs
+                        onBeginGesture()
+                    }, onEnd = onEndGesture) { dragAmount ->
+                        leftRawStart += ((dragAmount / pxPerMs) * clip.safeSpeed).toLong()
+                        val nextStart = leftRawStart.coerceIn(0L, (clip.trimEndMs - minClipDurMs).coerceAtLeast(0L))
+                        onLiveTrim(nextStart, clip.trimEndMs, span.startMs)
                     },
                 contentAlignment = Alignment.CenterStart,
             ) {
@@ -1211,24 +1240,15 @@ private fun TimelineVideoClipBlock(
                     .align(Alignment.CenterEnd)
                     .width(22.dp)
                     .fillMaxHeight()
-                    .pointerInput(clip.id) {
-                        detectHorizontalDragGestures(
-                            onDragStart = {
-                                rightRawEnd = latestClip.trimEndMs
-                                onBeginGesture()
-                            },
-                            onDragEnd = { onEndGesture() },
-                            onDragCancel = { onEndGesture() },
-                        ) { change, dragAmount ->
-                            change.consume()
-                            val c = latestClip
-                            val deltaSourceMs = ((dragAmount / latestPxPerMs) * c.safeSpeed).toLong()
-                            rightRawEnd += deltaSourceMs
-                            val maxDur = if (c.mediaType == MediaAssetType.IMAGE) MAX_IMAGE_DURATION_MS else c.sourceDurationMs.coerceAtLeast(minClipDurMs)
-                            val nextEnd = rightRawEnd.coerceIn(c.trimStartMs + minClipDurMs, maxDur)
-                            val newTimelineDur = ((nextEnd - c.trimStartMs) / c.safeSpeed).toLong()
-                            onLiveTrim(c.trimStartMs, nextEnd, latestSpan.startMs + newTimelineDur)
-                        }
+                    .timelineDrag(clip.id, onBegin = {
+                        rightRawEnd = clip.trimEndMs
+                        onBeginGesture()
+                    }, onEnd = onEndGesture) { dragAmount ->
+                        rightRawEnd += ((dragAmount / pxPerMs) * clip.safeSpeed).toLong()
+                        val maxDur = if (clip.mediaType == MediaAssetType.IMAGE) MAX_IMAGE_DURATION_MS else clip.sourceDurationMs.coerceAtLeast(minClipDurMs)
+                        val nextEnd = rightRawEnd.coerceIn(clip.trimStartMs + minClipDurMs, maxDur)
+                        val newTimelineDur = ((nextEnd - clip.trimStartMs) / clip.safeSpeed).toLong()
+                        onLiveTrim(clip.trimStartMs, nextEnd, span.startMs + newTimelineDur)
                     },
                 contentAlignment = Alignment.CenterEnd,
             ) {
@@ -1288,8 +1308,6 @@ private fun DraggableOverlayTrackBar(
     onLiveUpdate: (newStartMs: Long, newDurationMs: Long) -> Unit,
     onEndGesture: () -> Unit,
 ) {
-    val latestOverlay by rememberUpdatedState(overlay)
-    val latestPxPerMs by rememberUpdatedState(pxPerMs)
     var rawAccumStartMs by remember(overlay.id) { mutableLongStateOf(overlay.timelineStartMs) }
 
     Box(
@@ -1302,20 +1320,13 @@ private fun DraggableOverlayTrackBar(
             .clickable { onSelect() }
             .then(
                 if (!locked) {
-                    Modifier.pointerInput(overlay.id) {
-                        detectHorizontalDragGestures(
-                            onDragStart = {
-                                onSelect()
-                                rawAccumStartMs = latestOverlay.timelineStartMs
-                                onBeginGesture()
-                            },
-                            onDragEnd = { onEndGesture() },
-                            onDragCancel = { onEndGesture() },
-                        ) { change, dragAmount ->
-                            change.consume()
-                            rawAccumStartMs += (dragAmount / latestPxPerMs).toLong()
-                            onLiveUpdate(rawAccumStartMs.coerceAtLeast(0L), latestOverlay.timelineDurationMs)
-                        }
+                    Modifier.timelineDrag(overlay.id, onBegin = {
+                        onSelect()
+                        rawAccumStartMs = overlay.timelineStartMs
+                        onBeginGesture()
+                    }, onEnd = onEndGesture) { dragAmount ->
+                        rawAccumStartMs += (dragAmount / pxPerMs).toLong()
+                        onLiveUpdate(rawAccumStartMs.coerceAtLeast(0L), overlay.timelineDurationMs)
                     }
                 } else Modifier,
             ),
@@ -1345,12 +1356,12 @@ private fun DraggableOverlayTrackBar(
                 alignment = Alignment.CenterEnd,
                 key = "${overlay.id}_end",
                 onBegin = {
-                    rawDurMs = latestOverlay.timelineDurationMs
+                    rawDurMs = overlay.timelineDurationMs
                     onBeginGesture()
                 },
                 onDragPx = { dx ->
-                    rawDurMs += (dx / latestPxPerMs).toLong()
-                    onLiveUpdate(latestOverlay.timelineStartMs, rawDurMs.coerceAtLeast(150L))
+                    rawDurMs += (dx / pxPerMs).toLong()
+                    onLiveUpdate(overlay.timelineStartMs, rawDurMs.coerceAtLeast(150L))
                 },
                 onEnd = onEndGesture,
             )
@@ -1371,8 +1382,6 @@ private fun DraggableTextTrackBar(
     onLiveUpdate: (newStartMs: Long, newEndMs: Long, movedWhole: Boolean) -> Unit,
     onEndGesture: () -> Unit,
 ) {
-    val latestItem by rememberUpdatedState(item)
-    val latestPxPerMs by rememberUpdatedState(pxPerMs)
     val bgColor = if (item.isSubtitle) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.primaryContainer
     val fgColor = if (item.isSubtitle) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onPrimaryContainer
     var rawAccumStartMs by remember(item.id) { mutableLongStateOf(item.timelineStartMs) }
@@ -1387,21 +1396,14 @@ private fun DraggableTextTrackBar(
             .clickable { onSelect() }
             .then(
                 if (!locked) {
-                    Modifier.pointerInput(item.id) {
-                        detectHorizontalDragGestures(
-                            onDragStart = {
-                                onSelect()
-                                rawAccumStartMs = latestItem.timelineStartMs
-                                onBeginGesture()
-                            },
-                            onDragEnd = { onEndGesture() },
-                            onDragCancel = { onEndGesture() },
-                        ) { change, dragAmount ->
-                            change.consume()
-                            rawAccumStartMs += (dragAmount / latestPxPerMs).toLong()
-                            val nextStart = rawAccumStartMs.coerceAtLeast(0L)
-                            onLiveUpdate(nextStart, nextStart + latestItem.durationMs, true)
-                        }
+                    Modifier.timelineDrag(item.id, onBegin = {
+                        onSelect()
+                        rawAccumStartMs = item.timelineStartMs
+                        onBeginGesture()
+                    }, onEnd = onEndGesture) { dragAmount ->
+                        rawAccumStartMs += (dragAmount / pxPerMs).toLong()
+                        val nextStart = rawAccumStartMs.coerceAtLeast(0L)
+                        onLiveUpdate(nextStart, nextStart + item.durationMs, true)
                     }
                 } else Modifier,
             ),
@@ -1432,22 +1434,20 @@ private fun DraggableTextTrackBar(
             MiniTrimHandle(
                 alignment = Alignment.CenterStart,
                 key = "${item.id}_start",
-                onBegin = { rawStart = latestItem.timelineStartMs; onBeginGesture() },
+                onBegin = { rawStart = item.timelineStartMs; onBeginGesture() },
                 onDragPx = { dx ->
-                    rawStart += (dx / latestPxPerMs).toLong()
-                    val t = latestItem
-                    onLiveUpdate(rawStart.coerceIn(0L, t.timelineEndMs - 150L), t.timelineEndMs, false)
+                    rawStart += (dx / pxPerMs).toLong()
+                    onLiveUpdate(rawStart.coerceIn(0L, item.timelineEndMs - 150L), item.timelineEndMs, false)
                 },
                 onEnd = onEndGesture,
             )
             MiniTrimHandle(
                 alignment = Alignment.CenterEnd,
                 key = "${item.id}_end",
-                onBegin = { rawEnd = latestItem.timelineEndMs; onBeginGesture() },
+                onBegin = { rawEnd = item.timelineEndMs; onBeginGesture() },
                 onDragPx = { dx ->
-                    rawEnd += (dx / latestPxPerMs).toLong()
-                    val t = latestItem
-                    onLiveUpdate(t.timelineStartMs, rawEnd.coerceAtLeast(t.timelineStartMs + 150L), false)
+                    rawEnd += (dx / pxPerMs).toLong()
+                    onLiveUpdate(item.timelineStartMs, rawEnd.coerceAtLeast(item.timelineStartMs + 150L), false)
                 },
                 onEnd = onEndGesture,
             )
@@ -1469,8 +1469,6 @@ private fun DraggableAudioWaveformBar(
     onLiveUpdate: (newTimelineStartMs: Long, newTrimStartMs: Long, newTrimEndMs: Long) -> Unit,
     onEndGesture: () -> Unit,
 ) {
-    val latestAudio by rememberUpdatedState(audio)
-    val latestPxPerMs by rememberUpdatedState(pxPerMs)
     val baseAccent = if (isVoiceTrack) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
     val barColor = baseAccent.copy(alpha = if (audio.muted) 0.22f else 0.78f)
     val bgColor = MaterialTheme.colorScheme.surfaceContainerHighest
@@ -1498,20 +1496,13 @@ private fun DraggableAudioWaveformBar(
             .clickable { onSelect() }
             .then(
                 if (!locked) {
-                    Modifier.pointerInput(audio.id) {
-                        detectHorizontalDragGestures(
-                            onDragStart = {
-                                onSelect()
-                                rawAccumStartMs = latestAudio.timelineStartMs
-                                onBeginGesture()
-                            },
-                            onDragEnd = { onEndGesture() },
-                            onDragCancel = { onEndGesture() },
-                        ) { change, dragAmount ->
-                            change.consume()
-                            rawAccumStartMs += (dragAmount / latestPxPerMs).toLong()
-                            onLiveUpdate(rawAccumStartMs.coerceAtLeast(0L), latestAudio.trimStartMs, latestAudio.trimEndMs)
-                        }
+                    Modifier.timelineDrag(audio.id, onBegin = {
+                        onSelect()
+                        rawAccumStartMs = audio.timelineStartMs
+                        onBeginGesture()
+                    }, onEnd = onEndGesture) { dragAmount ->
+                        rawAccumStartMs += (dragAmount / pxPerMs).toLong()
+                        onLiveUpdate(rawAccumStartMs.coerceAtLeast(0L), audio.trimStartMs, audio.trimEndMs)
                     }
                 } else Modifier,
             ),
@@ -1580,10 +1571,10 @@ private fun DraggableAudioWaveformBar(
             MiniTrimHandle(
                 alignment = Alignment.CenterStart,
                 key = "${audio.id}_start",
-                onBegin = { rawTrimStart = latestAudio.trimStartMs; onBeginGesture() },
+                onBegin = { rawTrimStart = audio.trimStartMs; onBeginGesture() },
                 onDragPx = { dx ->
-                    val a = latestAudio
-                    val deltaSrc = ((dx / latestPxPerMs) * a.safeSpeed).toLong()
+                    val a = audio
+                    val deltaSrc = ((dx / pxPerMs) * a.safeSpeed).toLong()
                     rawTrimStart += deltaSrc
                     val nextTrimStart = rawTrimStart.coerceIn(0L, a.trimEndMs - 150L)
                     val actualTlDelta = ((nextTrimStart - a.trimStartMs) / a.safeSpeed).toLong()
@@ -1594,15 +1585,38 @@ private fun DraggableAudioWaveformBar(
             MiniTrimHandle(
                 alignment = Alignment.CenterEnd,
                 key = "${audio.id}_end",
-                onBegin = { rawTrimEnd = latestAudio.trimEndMs; onBeginGesture() },
+                onBegin = { rawTrimEnd = audio.trimEndMs; onBeginGesture() },
                 onDragPx = { dx ->
-                    val a = latestAudio
-                    rawTrimEnd += ((dx / latestPxPerMs) * a.safeSpeed).toLong()
+                    val a = audio
+                    rawTrimEnd += ((dx / pxPerMs) * a.safeSpeed).toLong()
                     val nextTrimEnd = rawTrimEnd.coerceIn(a.trimStartMs + 150L, a.sourceDurationMs.coerceAtLeast(200L))
                     onLiveUpdate(a.timelineStartMs, a.trimStartMs, nextTrimEnd)
                 },
                 onEnd = onEndGesture,
             )
+        }
+    }
+}
+
+// Keep the detector and raw displacement alive while the project, playhead or zoom changes.
+@Composable
+private fun Modifier.timelineDrag(
+    key: String,
+    onBegin: () -> Unit,
+    onEnd: () -> Unit,
+    onDragPx: (Float) -> Unit,
+): Modifier {
+    val latestBegin by rememberUpdatedState(onBegin)
+    val latestEnd by rememberUpdatedState(onEnd)
+    val latestDrag by rememberUpdatedState(onDragPx)
+    return pointerInput(key) {
+        detectHorizontalDragGestures(
+            onDragStart = { latestBegin() },
+            onDragEnd = { latestEnd() },
+            onDragCancel = { latestEnd() },
+        ) { change, dragAmount ->
+            change.consume()
+            latestDrag(dragAmount)
         }
     }
 }
@@ -1615,22 +1629,12 @@ private fun androidx.compose.foundation.layout.BoxScope.MiniTrimHandle(
     onDragPx: (Float) -> Unit,
     onEnd: () -> Unit,
 ) {
-    val latestDrag by rememberUpdatedState(onDragPx)
     Box(
         modifier = Modifier
             .align(alignment)
             .width(18.dp)
             .fillMaxHeight()
-            .pointerInput(key) {
-                detectHorizontalDragGestures(
-                    onDragStart = { onBegin() },
-                    onDragEnd = { onEnd() },
-                    onDragCancel = { onEnd() },
-                ) { change, dragAmount ->
-                    change.consume()
-                    latestDrag(dragAmount)
-                }
-            },
+            .timelineDrag(key, onBegin, onEnd, onDragPx),
         contentAlignment = alignment,
     ) {
         Box(
