@@ -9,6 +9,7 @@ import android.provider.Settings
 import com.ai.assistance.operit.core.ffmpeg.runtime.FFmpegRuntimeClient
 import com.ai.assistance.operit.data.preferences.SpeechServiceProfilesPreferences
 import com.ai.assistance.operit.data.preferences.SpeechServiceProfilesPreferences.TtsProfile
+import com.ai.assistance.operit.data.preferences.SpeechServiceProfilesPreferences.TtsProfilesSnapshot
 import com.kiyori.platform.logging.KiyoriLogger
 import com.kiyori.runtime.api.voice.OfficialTtsPresets
 import com.kiyori.runtime.api.voice.VoiceServiceFactory
@@ -79,6 +80,7 @@ data class RelaySynthesisResult(
 object KiyoriTtsRelayEngine {
     private const val TAG = "KiyoriTtsRelayEngine"
     const val VOICE_NAME_PREFIX = "kiyori-profile-"
+    internal const val DEFAULT_VOICE_NAME = "kiyori-default-zh-cn"
     private const val MAX_LOG_ENTRIES = 30
     private const val SYNTHESIS_TIMEOUT_MS = 90_000L
 
@@ -127,23 +129,53 @@ object KiyoriTtsRelayEngine {
         context: Context,
         requestedProfileHint: String? = null,
         rejectSimpleTtsRecursion: Boolean = false,
+    ): TtsProfile = resolveSynthesisProfile(
+        context, TtsRelaySource.HTTP_RELAY, requestedProfileHint, rejectSimpleTtsRecursion,
+    )
+
+    internal fun configuredProfile(snapshot: TtsProfilesSnapshot, relayProfileId: String): TtsProfile? =
+        if (relayProfileId.isBlank()) snapshot.current else snapshot.profiles.firstOrNull { it.id == relayProfileId }
+
+    internal fun selectProfile(
+        snapshot: TtsProfilesSnapshot,
+        relayProfileId: String,
+        source: TtsRelaySource,
+        requestedProfileHint: String?,
+    ): TtsProfile {
+        val hint = requestedProfileHint?.trim().orEmpty()
+        val profiles = snapshot.profiles
+        if (hint.isEmpty() || (source == TtsRelaySource.SYSTEM_TTS && hint == DEFAULT_VOICE_NAME)) {
+            return checkNotNull(configuredProfile(snapshot, relayProfileId)) {
+                "固定的中转语音配置已失效，请重新选择。"
+            }
+        }
+
+        // 阅读和试听传入的是固定 ID。失效后不能把同名配置或音色当成原目标。
+        val profile = when {
+            source == TtsRelaySource.READER || source == TtsRelaySource.PREVIEW ->
+                profiles.firstOrNull { it.id == hint }
+            hint.startsWith(VOICE_NAME_PREFIX) -> profileIdFromVoiceName(hint)?.let { id ->
+                profiles.firstOrNull { it.id == id }
+            }
+            source == TtsRelaySource.HTTP_RELAY ->
+                profiles.firstOrNull { it.id == hint }
+                    ?: profiles.firstOrNull { it.name.equals(hint, ignoreCase = true) }
+                    ?: profiles.firstOrNull { it.httpConfig.voiceId.equals(hint, ignoreCase = true) }
+            else -> null
+        }
+        return requireNotNull(profile) { "指定的中转语音配置不存在，请检查语音目标。" }
+    }
+
+    private suspend fun resolveSynthesisProfile(
+        context: Context,
+        source: TtsRelaySource,
+        requestedProfileHint: String?,
+        rejectSimpleTtsRecursion: Boolean,
     ): TtsProfile {
         val appContext = context.applicationContext
         val snapshot = SpeechServiceProfilesPreferences(appContext).ttsProfilesSnapshotFlow.first()
         val relayConfig = KiyoriTtsRelayPreferences(appContext).getConfig()
-        val hint = requestedProfileHint?.trim().orEmpty()
-        val strippedVoiceId = profileIdFromVoiceName(hint)
-
-        val resolved = when {
-            strippedVoiceId != null -> snapshot.profiles.firstOrNull { it.id == strippedVoiceId }
-            hint.isNotEmpty() -> snapshot.profiles.firstOrNull { it.id == hint }
-                ?: snapshot.profiles.firstOrNull { it.name.equals(hint, ignoreCase = true) }
-                ?: snapshot.profiles.firstOrNull { it.httpConfig.voiceId.equals(hint, ignoreCase = true) }
-            relayConfig.relayProfileId.isNotBlank() -> snapshot.profiles.firstOrNull {
-                it.id == relayConfig.relayProfileId
-            }
-            else -> null
-        } ?: snapshot.current
+        val resolved = selectProfile(snapshot, relayConfig.relayProfileId, source, requestedProfileHint)
 
         if (rejectSimpleTtsRecursion &&
             resolved.serviceType == VoiceServiceType.SIMPLE_TTS &&
@@ -179,9 +211,9 @@ object KiyoriTtsRelayEngine {
         rejectSimpleTtsRecursion: Boolean = false,
     ): RelaySynthesisResult = withContext(Dispatchers.IO) {
         val start = SystemClock.elapsedRealtime()
-        var resolvedProfileName = profileHint.orEmpty().ifBlank { "默认配置" }
+        var resolvedProfileName = "未解析"
         try {
-            val profile = resolveProfile(context, profileHint, rejectSimpleTtsRecursion)
+            val profile = resolveSynthesisProfile(context, source, profileHint, rejectSimpleTtsRecursion)
             resolvedProfileName = "${profile.name} (${OfficialTtsPresets.title(profile.serviceType)})"
             val cleaned = applyCleanerRegexes(rawText, profile.cleanerRegexs)
             require(cleaned.isNotBlank()) { "待合成文本为空" }

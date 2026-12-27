@@ -31,7 +31,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.ai.assistance.operit.data.preferences.SpeechServiceProfilesPreferences.TtsProfile
+import com.ai.assistance.operit.data.preferences.SpeechServiceProfilesPreferences.TtsProfilesSnapshot
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
@@ -39,6 +39,7 @@ import com.kiyori.runtime.api.voice.OfficialTtsPresets
 import com.kiyori.runtime.api.voice.VoiceServiceFactory.VoiceServiceType
 import com.kiyori.runtime.api.voice.relay.KiyoriHttpTtsRelayServer
 import com.kiyori.runtime.api.voice.relay.KiyoriTtsRelayConfig
+import com.kiyori.runtime.api.voice.relay.KiyoriTtsRelayEngine
 import com.kiyori.runtime.api.voice.relay.TtsRelayLogEntry
 import com.kiyori.ui.components.KiyoriConfirmDialog
 import com.kiyori.ui.components.KiyoriOutlinedTextField
@@ -223,8 +224,7 @@ internal fun TtsWorkbenchScreen(onSettings: () -> Unit, onBack: () -> Unit) {
                         if (activeTab == 0) {
                             TtsRelayHubContent(
                                 relayState = relayState,
-                                profiles = profiles.snapshot?.profiles.orEmpty(),
-                                currentProfile = profile,
+                                snapshot = profiles.snapshot,
                                 busy = busy,
                                 onSelectRelayProfile = relayModel::setRelayProfileId,
                                 onToggleSystemTts = relayModel::setSystemTtsEnabled,
@@ -431,8 +431,7 @@ internal fun TtsWorkbenchScreen(onSettings: () -> Unit, onBack: () -> Unit) {
 @Composable
 private fun TtsRelayHubContent(
     relayState: TtsRelayUiState,
-    profiles: List<TtsProfile>,
-    currentProfile: TtsProfile?,
+    snapshot: TtsProfilesSnapshot?,
     busy: Boolean,
     onSelectRelayProfile: (String) -> Unit,
     onToggleSystemTts: (Boolean) -> Unit,
@@ -447,7 +446,7 @@ private fun TtsRelayHubContent(
 ) {
     val config = relayState.config
     val telemetry = relayState.telemetry
-    val effectiveProfile = profiles.firstOrNull { it.id == config.relayProfileId } ?: currentProfile
+    val effectiveProfile = snapshot?.let { KiyoriTtsRelayEngine.configuredProfile(it, config.relayProfileId) }
     val recursionRisk = relayState.isSystemDefaultEngine && effectiveProfile?.serviceType == VoiceServiceType.SIMPLE_TTS
 
     var portInput by remember(config.httpPort) { mutableStateOf(config.httpPort.toString()) }
@@ -472,22 +471,21 @@ private fun TtsRelayHubContent(
             }
             TextButton(onClick = onOpenVoiceSettings, enabled = !busy) { Text("引擎与音色设置") }
         }
+        val followLabel = snapshot?.let { "跟随 Kiyori 当前活动配置（${it.current.name}）" } ?: "正在加载"
         val profileOptions = buildList {
-            add("" to "跟随 Kiyori 当前活动配置（${currentProfile?.name ?: "默认"}）")
-            profiles.forEach { item ->
+            add("" to followLabel)
+            snapshot?.profiles.orEmpty().forEach { item ->
                 add(item.id to "${item.name} · ${OfficialTtsPresets.title(item.serviceType)}")
             }
         }
-        val selectedLabel = if (config.relayProfileId.isBlank()) {
-            "跟随 Kiyori 当前活动配置（${currentProfile?.name ?: "默认"}）"
-        } else {
-            profiles.firstOrNull { it.id == config.relayProfileId }
-                ?.let { "${it.name} · ${OfficialTtsPresets.title(it.serviceType)}" }
-                ?: "跟随 Kiyori 当前活动配置"
+        val selectedLabel = when {
+            snapshot == null || config.relayProfileId.isBlank() -> followLabel
+            effectiveProfile == null -> "固定配置已失效，请重新选择"
+            else -> "${effectiveProfile.name} · ${OfficialTtsPresets.title(effectiveProfile.serviceType)}"
         }
         SpeechProfileDropdown(
             value = selectedLabel,
-            enabled = !busy,
+            enabled = snapshot != null && !busy,
             options = profileOptions,
             selectedId = config.relayProfileId,
             onSelect = onSelectRelayProfile,
@@ -526,7 +524,7 @@ private fun TtsRelayHubContent(
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             FilledTonalButton(
                 onClick = onPreview,
-                enabled = !busy && !relayState.previewing && !recursionRisk,
+                enabled = effectiveProfile != null && !busy && !relayState.previewing && !recursionRisk,
                 shape = KiyoriUiShapes.control,
             ) {
                 Icon(Icons.Outlined.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -721,9 +719,11 @@ private fun TtsRelayHubContent(
         val activePort = if (telemetry.httpServerRunning) telemetry.httpPort else config.httpPort
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(
+                enabled = effectiveProfile != null,
                 onClick = {
+                    val profile = effectiveProfile ?: return@OutlinedButton
                     val json = KiyoriHttpTtsRelayServer.buildLegadoHttpTtsJson(
-                        name = "Kiyori 中转 · ${effectiveProfile?.name ?: "默认"}",
+                        name = "Kiyori 中转 · ${profile.name}",
                         port = activePort,
                         token = config.httpAccessToken,
                         format = config.defaultFormat,

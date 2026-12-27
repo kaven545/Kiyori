@@ -91,7 +91,7 @@ class KiyoriTtsRelayService : TextToSpeechService() {
         }
         if (voices.isEmpty()) {
             voices += Voice(
-                "kiyori-default-zh-cn",
+                KiyoriTtsRelayEngine.DEFAULT_VOICE_NAME,
                 Locale.SIMPLIFIED_CHINESE,
                 Voice.QUALITY_HIGH,
                 Voice.LATENCY_NORMAL,
@@ -104,8 +104,8 @@ class KiyoriTtsRelayService : TextToSpeechService() {
 
     override fun onIsValidVoiceName(voiceName: String?): Int {
         if (voiceName.isNullOrBlank()) return TextToSpeech.ERROR
-        return if (voiceName.startsWith(KiyoriTtsRelayEngine.VOICE_NAME_PREFIX) ||
-            voiceName == "kiyori-default-zh-cn"
+        return if (KiyoriTtsRelayEngine.profileIdFromVoiceName(voiceName) != null ||
+            voiceName == KiyoriTtsRelayEngine.DEFAULT_VOICE_NAME
         ) {
             TextToSpeech.SUCCESS
         } else {
