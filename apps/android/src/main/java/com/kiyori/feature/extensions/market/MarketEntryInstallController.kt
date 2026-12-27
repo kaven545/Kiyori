@@ -4,6 +4,8 @@ import com.ai.assistance.operit.ui.features.packages.market.resolveToolPkgApiCom
 import android.content.Context
 import android.widget.Toast
 import com.ai.assistance.operit.R
+import com.ai.assistance.operit.data.api.ArtifactProjectDetailResponse
+import com.ai.assistance.operit.data.api.ArtifactProjectVersionResponse
 import com.ai.assistance.operit.data.api.MarketStatsApiService
 import com.ai.assistance.operit.data.api.MarketV2Entry
 import com.ai.assistance.operit.data.mcp.MCPLocalServer
@@ -179,21 +181,22 @@ class MarketEntryInstallController(
         entry: MarketV2Entry,
         onProgress: MarketInstallProgressReporter
     ) {
-        onProgress(MarketInstallStage.FETCHING_METADATA, null)
-        val project = marketStatsApiService.artifactProjectFromEntry(entry)
-        val defaultVersion =
-            project.versions.firstOrNull { it.versionId == project.defaultVersionId }
-                ?: throw IllegalStateException("Default artifact version not found")
-        val installedIssue = installArtifactProjectVersion(
-            context = appContext,
-            packageManager = packageManager,
-            projectVersions = project.versions,
-            version = defaultVersion,
-            onProgress = onProgress
+        val installedIssue = installSelectedMarketArtifact(
+            entry = entry,
+            projectFromEntry = { snapshot ->
+                onProgress(MarketInstallStage.FETCHING_METADATA, null)
+                marketStatsApiService.artifactProjectFromEntry(snapshot)
+            },
+            downloadUrlForAsset = marketStatsApiService::downloadUrlForAsset,
+            install = { versions, target ->
+                installArtifactProjectVersion(appContext, packageManager, versions, target, onProgress)
+            },
+            mark = { runtimeId, snapshot ->
+                withContext(Dispatchers.IO) {
+                    writeMarketInstallMarker(artifactMarketMarkerRoot(packageManager, runtimeId), snapshot)
+                }
+            }
         )
-        withContext(Dispatchers.IO) {
-            writeMarketInstallMarker(artifactMarketMarkerRoot(packageManager, defaultVersion.runtimePackageId), entry)
-        }
         MarketInstallStateStore.notifyArtifactCatalogChanged()
         installedIssue?.let { throw it }
         Toast.makeText(
@@ -226,12 +229,27 @@ class MarketEntryInstallController(
     }
 }
 
+internal inline fun <T> installSelectedMarketArtifact(
+    entry: MarketV2Entry,
+    projectFromEntry: (MarketV2Entry) -> ArtifactProjectDetailResponse,
+    noinline downloadUrlForAsset: (String) -> String,
+    install: (List<ArtifactProjectVersionResponse>, ArtifactProjectVersionResponse) -> T,
+    mark: (String, MarketV2Entry) -> Unit
+): T {
+    val selection = MarketSelectionRules.select(entry, entry.latestVersion?.id.orEmpty())
+    val project = projectFromEntry(selection.entry)
+    val target = selection.projectVersion(project.versions, downloadUrlForAsset)
+    val result = install(project.versions, target)
+    mark(target.runtimePackageId, selection.entry)
+    return result
+}
+
 fun MarketV2Entry.canInstallFromUnifiedMarket(): Boolean {
     return when (type.lowercase()) {
         "skill" -> source?.url.orEmpty().isNotBlank()
         "mcp" -> source?.url.orEmpty().isNotBlank() || latestVersion?.installConfig.orEmpty().isNotBlank()
         "script",
-        "package" -> artifact != null && assets.firstOrNull()?.id.orEmpty().isNotBlank()
+        "package" -> artifact != null && assets.any { it.versionId == latestVersion?.id && it.id.isNotBlank() }
         else -> false
     }
 }

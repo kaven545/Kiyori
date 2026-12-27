@@ -75,6 +75,7 @@ import com.kiyori.feature.extensions.market.MarketInstallStage
 import com.kiyori.feature.extensions.market.MarketLocalInstallState
 import com.kiyori.feature.extensions.market.MarketLocalInstallStateKind
 import com.kiyori.feature.extensions.market.MarketReviewState
+import com.kiyori.feature.extensions.market.MarketSelectionRules
 import com.kiyori.feature.extensions.market.UnifiedMarketDetailAction
 import com.kiyori.feature.extensions.market.UnifiedMarketDetailBanner
 import com.kiyori.feature.extensions.market.UnifiedMarketDetailCommentDialog
@@ -520,7 +521,11 @@ fun UnifiedMarketDetailEntryScreen(
             onDismiss = { showVersionHistoryDialog = false },
             onNavigateToAuthor = onNavigateToAuthor,
             onSelectVersion = { version ->
-                selectedEntry = entry.withSelectedVersion(version)
+                selectedEntry = if (PublishArtifactType.fromWireValue(entry.type) != null) {
+                    MarketSelectionRules.forDisplay(initialEntry, version)
+                } else {
+                    entry.withSelectedVersion(version)
+                }
                 showVersionHistoryDialog = false
             }
         )
@@ -542,7 +547,7 @@ private fun MarketVersionHistoryDialog(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(entry.versions, key = { it.id }) { version ->
+                items(entry.versions) { version ->
                     MarketVersionHistoryRow(
                         version = version,
                         showToolPkgApiVersion =
