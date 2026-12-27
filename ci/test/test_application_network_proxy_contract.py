@@ -214,8 +214,17 @@ class ApplicationNetworkProxyContractTest(unittest.TestCase):
             "导入订阅文件",
         ):
             self.assertIn(label, page)
-        for label, handler in (("更新订阅", "onUpdate"), ("编辑", "onEdit"), ("创建副本", "onCopy"), ("删除", "onDelete")):
-            self.assertRegex(page, rf'DropdownMenuItem\(\s*text = \{{ Text\("{label}"[^\n]+\n[^\n]+\n\s+onClick = {handler},')
+        # Keep the label and callback in the same shared menu item. Icon layout is incidental.
+        menu = page.split("internal fun NetworkProxySubscriptionRow(", 1)[1].split("\n}", 1)[0]
+        self.assertIn("KiyoriPopupMenu(", menu)
+        items = menu.split("KiyoriMenuItem(")[1:]
+        self.assertEqual(len(items), 4)
+        for item, (label, handler) in zip(items, (
+            ("更新订阅", "onUpdate"), ("编辑", "onEdit"), ("创建副本", "onCopy"), ("删除", "onDelete")
+        )):
+            with self.subTest(label=label):
+                self.assertRegex(item, rf'text\s*=\s*\{{\s*Text\("{label}"')
+                self.assertRegex(item, rf'onClick\s*=\s*{handler}\s*,')
         for redundant in ("当前项目", "刷新节点与分组", "节点布局", "单列", "双列", "多列", "测试地址"):
             self.assertNotIn(redundant, page)
         self.assertIn("NetworkProxyPageSection.CURRENT_NODE", page)
