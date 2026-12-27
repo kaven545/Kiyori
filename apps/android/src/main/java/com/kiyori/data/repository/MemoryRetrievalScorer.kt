@@ -143,6 +143,7 @@ internal object MemoryRetrievalScorer {
                 .thenByDescending { it.matchedTokenCount }
                 .thenByDescending { it.memory.importance }
                 .thenByDescending { it.memory.updatedAt.time }
+                .thenBy { it.memory.id }
         )
     }
 

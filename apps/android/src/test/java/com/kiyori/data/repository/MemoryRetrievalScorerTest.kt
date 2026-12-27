@@ -2,11 +2,46 @@ package com.kiyori.data.repository
 
 import com.ai.assistance.operit.data.model.Memory
 import com.ai.assistance.operit.data.model.MemoryCognitivePolicy
+import java.util.Date
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MemoryRetrievalScorerTest {
+
+    @Test
+    fun totalOrder() {
+        val first = Memory(id = 1, title = "abXcd", updatedAt = Date(1000))
+        val second = Memory(id = 16, title = "abYcd", updatedAt = Date(1000))
+        val third = Memory(id = 17, title = "ABZCD", updatedAt = Date(1000))
+        val unrelated = Memory(id = 2, title = "other", updatedAt = Date(1000))
+        fun rank(records: List<Memory>) =
+            MemoryRetrievalScorer.scoreLexicalCandidates("ab*cd", listOf("ab*cd"), records)
+
+        val tied = listOf(third, second, first)
+        val ranked = rank(tied)
+        assertEquals(listOf(1L, 16L, 17L), ranked.map { it.memory.id })
+        assertEquals(1, ranked.map { it.bm25Score }.distinct().size)
+        assertEquals(ranked, rank(tied.reversed()))
+        // Adding a non-match changes IDF, but must not decide which tied hit gets rank one.
+        assertEquals(listOf(1L, 16L, 17L), rank(tied + unrelated).map { it.memory.id })
+    }
+
+    @Test
+    fun idDoesNotOverrideExistingLexicalPriorities() {
+        val records = listOf(
+            Memory(id = 1, title = "other", content = "abXcd", importance = 1f, updatedAt = Date(2000)),
+            Memory(id = 2, title = "abXcd", updatedAt = Date(1000)),
+            Memory(id = 3, title = "abYcd", updatedAt = Date(2000)),
+            Memory(id = 4, title = "abZcd", importance = 1f, updatedAt = Date(1000)),
+            Memory(id = 5, title = "literal ab*cd", updatedAt = Date(1000)),
+            Memory(id = 6, title = "ab*cd", updatedAt = Date(1000)),
+        )
+
+        val ranked = MemoryRetrievalScorer.scoreLexicalCandidates("ab*cd", listOf("ab*cd"), records)
+
+        assertEquals(listOf(6L, 5L, 4L, 3L, 2L, 1L), ranked.map { it.memory.id })
+    }
 
     @Test
     fun fieldWeightedBm25RanksExactTitleAboveBodyOnlyMention() {
