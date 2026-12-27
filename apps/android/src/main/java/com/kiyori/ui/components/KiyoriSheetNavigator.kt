@@ -1,6 +1,7 @@
 package com.kiyori.ui.components
 
-import androidx.activity.compose.BackHandler
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -22,6 +24,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 
@@ -52,25 +55,39 @@ internal class KiyoriSheetBackRegistry {
 
 internal val LocalKiyoriSheetBackRegistry = compositionLocalOf<KiyoriSheetBackRegistry?> { null }
 
+// AnimatedContent 的退场页尚未注销。分发时还需核对当前路由以及每一级父路由。
+private val LocalSheetRouteActive = compositionLocalOf<() -> Boolean> { { true } }
+private val LocalSheetAncestors = compositionLocalOf<List<KiyoriSheetBackStack<*>>> { emptyList() }
+
 /**
  * 底部抽屉内子状态（如搜索、多选、子面板）统一返回拦截器：
  * - 在 [KiyoriModalBottomDrawer] 的 Dialog 窗口内优先拦截窗口级 Back；
- * - 在非 Dialog 内联底部抽屉中同步接入标准 [BackHandler]。
+ * - 在非 Dialog 内联底部抽屉中接入宿主的返回分发器。
  */
 @Composable
 internal fun KiyoriSheetBackHandler(
     enabled: Boolean,
     onBack: () -> Unit,
 ) {
+    SheetBackInterceptor(isEnabled = { enabled }, onBack = onBack)
+}
+
+@Composable
+private fun SheetBackInterceptor(
+    isEnabled: () -> Boolean,
+    popStack: KiyoriSheetBackStack<*>? = null,
+    onBack: () -> Unit,
+) {
     val registry = LocalKiyoriSheetBackRegistry.current
-    val currentEnabled by rememberUpdatedState(enabled)
+    val active = LocalSheetRouteActive.current
+    val canHandle by rememberUpdatedState { active() && isEnabled() }
     val currentOnBack by rememberUpdatedState(onBack)
 
     if (registry != null) {
         DisposableEffect(registry) {
             val unregister =
                 registry.register {
-                    if (currentEnabled) {
+                    if (canHandle()) {
                         currentOnBack()
                         true
                     } else {
@@ -79,9 +96,30 @@ internal fun KiyoriSheetBackHandler(
                 }
             onDispose { unregister() }
         }
-    }
-    BackHandler(enabled = enabled && registry == null) {
-        currentOnBack()
+    } else {
+        // push 与按返回可能在同一帧。只靠下一次重组更新 enabled 会吞掉返回或误关外层。
+        val dispatcher = checkNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
+        val owner = LocalLifecycleOwner.current
+        val ancestors = LocalSheetAncestors.current
+        val callback = remember {
+            object : OnBackPressedCallback(false) {
+                override fun handleOnBackPressed() {
+                    if (canHandle()) currentOnBack()
+                }
+            }
+        }
+        SideEffect { callback.isEnabled = canHandle() }
+        DisposableEffect(dispatcher, owner, ancestors, popStack) {
+            val refresh = { callback.isEnabled = canHandle() }
+            val stacks = if (popStack == null) ancestors else ancestors + popStack
+            stacks.forEach { it.observeStack(refresh) }
+            refresh()
+            dispatcher.addCallback(owner, callback)
+            onDispose {
+                callback.remove()
+                stacks.forEach { it.stopObservingStack(refresh) }
+            }
+        }
     }
 }
 
@@ -109,6 +147,7 @@ internal val LocalKiyoriSheetNavigateBack = compositionLocalOf<(() -> Unit)?> { 
 @Stable
 internal class KiyoriSheetBackStack<T : Any>(initialRoute: T) {
     private val stack = mutableStateListOf(initialRoute)
+    private val observers = mutableSetOf<() -> Unit>()
     private var lastPop = false
 
     val current: T get() = stack.last()
@@ -116,15 +155,20 @@ internal class KiyoriSheetBackStack<T : Any>(initialRoute: T) {
     val canPop: Boolean get() = stack.size > 1
     val isPopping: Boolean get() = lastPop
 
+    internal fun observeStack(observer: () -> Unit) { observers.add(observer) }
+    internal fun stopObservingStack(observer: () -> Unit) { observers.remove(observer) }
+
     fun push(route: T) {
         lastPop = false
         stack.add(route)
+        observers.forEach { it() }
     }
 
     fun pop(): Boolean {
         if (stack.size <= 1) return false
         lastPop = true
         stack.removeAt(stack.lastIndex)
+        observers.forEach { it() }
         return true
     }
 
@@ -132,6 +176,7 @@ internal class KiyoriSheetBackStack<T : Any>(initialRoute: T) {
         lastPop = false
         stack.clear()
         stack.add(route)
+        observers.forEach { it() }
     }
 }
 
@@ -149,35 +194,40 @@ internal fun <T : Any> KiyoriSheetNavigator(
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val dir = if (rtl) -1 else 1
 
-    KiyoriSheetBackHandler(enabled = backStack.canPop) {
+    val parentActive = LocalSheetRouteActive.current
+    val ancestors = LocalSheetAncestors.current
+    SheetBackInterceptor(isEnabled = { backStack.canPop }, popStack = backStack) {
         backStack.pop()
     }
 
-    CompositionLocalProvider(
-        LocalKiyoriSheetCanNavigateBack provides backStack.canPop,
-        LocalKiyoriSheetNavigateBack provides { backStack.pop() },
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .animateContentSize(animationSpec = KiyoriMotion.spatialSpringSpec(reducedMotion)),
     ) {
-        Box(
-            modifier = modifier
-                .fillMaxWidth()
-                .animateContentSize(animationSpec = KiyoriMotion.spatialSpringSpec(reducedMotion)),
-        ) {
-            AnimatedContent(
-                targetState = backStack.current,
-                transitionSpec = {
-                    val sign = if (backStack.isPopping) -dir else dir
-                    if (reducedMotion) {
-                        fadeIn(KiyoriMotion.fastEffectsSpec(true)) togetherWith
-                            fadeOut(KiyoriMotion.fastEffectsSpec(true))
-                    } else {
-                        (slideInHorizontally(KiyoriMotion.spatialSpringSpec(false)) { it / 4 * sign } +
-                            fadeIn(KiyoriMotion.fastEffectsSpec(false))) togetherWith
-                            (slideOutHorizontally(KiyoriMotion.spatialSpringSpec(false)) { -it / 6 * sign } +
-                                fadeOut(KiyoriMotion.fastEffectsSpec(false)))
-                    }
-                },
-                label = "kiyoriSheetNavigator",
-            ) { route ->
+        AnimatedContent(
+            targetState = backStack.current,
+            transitionSpec = {
+                val sign = if (backStack.isPopping) -dir else dir
+                if (reducedMotion) {
+                    fadeIn(KiyoriMotion.fastEffectsSpec(true)) togetherWith
+                        fadeOut(KiyoriMotion.fastEffectsSpec(true))
+                } else {
+                    (slideInHorizontally(KiyoriMotion.spatialSpringSpec(false)) { it / 4 * sign } +
+                        fadeIn(KiyoriMotion.fastEffectsSpec(false))) togetherWith
+                        (slideOutHorizontally(KiyoriMotion.spatialSpringSpec(false)) { -it / 6 * sign } +
+                            fadeOut(KiyoriMotion.fastEffectsSpec(false)))
+                }
+            },
+            label = "kiyoriSheetNavigator",
+        ) { route ->
+            val active = { parentActive() && route == backStack.current }
+            CompositionLocalProvider(
+                LocalSheetRouteActive provides active,
+                LocalSheetAncestors provides (ancestors + backStack),
+                LocalKiyoriSheetCanNavigateBack provides (active() && backStack.canPop),
+                LocalKiyoriSheetNavigateBack provides { if (active()) backStack.pop() },
+            ) {
                 content(route)
             }
         }
