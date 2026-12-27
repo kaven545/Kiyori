@@ -5,6 +5,16 @@ observed_on: 2026-12-11
 
 # 企业级产品全面审计
 
+## 题库搜题的异步结果归属（W027 · F32-06）
+
+W027 依赖 W011、W022。本切片仅处理 Workspace 中的搜题请求，沿用既有关键词、语义与混合检索。
+保留索引、代理入口、库文件、恢复流程和测试保密规则。回退前取消并等待在途请求，保留拒绝迟到结果的检查。
+
+V32-06 保持 `verification_pending`。本轮仅做静态源码核对，未构建或运行测试。候选命令为
+`./gradlew.bat :app:testDebugUnitTest --tests "*QuestionBankSearchGenerationTest" --tests "*QuestionBankCoreAndToolsTest"`。
+需复查输入法重提、清空、旧请求迟到失败与取消、共享题修改后重查及草稿保留，再用不同规模的合成库覆盖 FTS5、FTS4、
+短词和混合检索，核对顺序、锁等待、候选数、峰值堆和取消至退出时间。
+
 ## 三轮整改统一交付（2026-12-11）
 
 用户授权将三轮审计相关改动全部提交并推送至 `origin/main`。本轮基线为

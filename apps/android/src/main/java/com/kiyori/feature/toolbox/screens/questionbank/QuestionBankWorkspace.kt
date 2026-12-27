@@ -14,9 +14,11 @@ import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -124,6 +126,7 @@ class QuestionBankWorkspace internal constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _state = MutableStateFlow(QuestionBankUiState())
     val state: StateFlow<QuestionBankUiState> = _state.asStateFlow()
+    private val searches = SearchRequests(scope, _state, ::runSearch)
 
     private var aiStreamJob: Job? = null
     private var sheetAiStreamJob: Job? = null
@@ -454,6 +457,7 @@ class QuestionBankWorkspace internal constructor(
         folderNavGen.incrementAndGet()
         manageFolderNavGen.incrementAndGet()
         savedFolderNavGen.incrementAndGet()
+        searches.invalidate()
         val snapshot = _state.value
         val session = snapshot.activeSession?.let { db.getPracticeSession(it.sessionId) }
             ?.takeIf { it.items.isNotEmpty() }
@@ -592,6 +596,7 @@ class QuestionBankWorkspace internal constructor(
             prevVec?.join()
             runCatching {
                 db.clearAllCatalogData()
+                searches.invalidate(clearResults = true)
                 vectorIndex.deleteIndex()
                 _state.update {
                     it.copy(
@@ -601,8 +606,6 @@ class QuestionBankWorkspace internal constructor(
                         outlineOrderedSlots = emptyList(),
                         expandedSubjectNodes = emptyMap(),
                         expandedNestedCategoryFolders = emptySet(),
-                        searchResults = emptyList(),
-                        searchLastQuery = "",
                         activeSession = null,
                     )
                 }
@@ -901,8 +904,121 @@ class QuestionBankWorkspace internal constructor(
 
     // ==================== Search ====================
 
+    internal class SearchInput(val query: String, state: QuestionBankUiState) {
+        val searchMode = state.searchMode
+        val searchFields = state.searchFields.toSet()
+        val selectedQuestionTypes = state.selectedQuestionTypes.toSet()
+        val needSolution = state.displayFields.any { it != SearchField.STEM }
+        val vectorReady = state.vectorStatus.ready
+    }
+
+    /** 同步领取代次并登记任务。锁内只改请求和界面状态，不等待旧查询、数据库或网络。 */
+    internal class SearchRequests(
+        private val scope: CoroutineScope,
+        private val state: MutableStateFlow<QuestionBankUiState>,
+        private val search: suspend (SearchInput) -> List<QuestionItem>,
+    ) {
+        private val lock = Any()
+        private var searchEpoch = 0L
+        private var searchJob: Job? = null
+        // 在途或最近一次成功提交的条件，独立于尚未提交的输入与筛选器。
+        private var activeInput: SearchInput? = null
+
+        fun edit(query: String) {
+            if (query.isEmpty()) submit("")
+            else synchronized(lock) { state.update { it.copy(searchQuery = query) } }
+        }
+
+        fun invalidate(clearResults: Boolean = false) {
+            val previous = synchronized(lock) {
+                searchEpoch++
+                val old = searchJob
+                searchJob = null
+                activeInput = null
+                state.update {
+                    if (clearResults) it.copy(searchLoading = false, searchResults = emptyList(), searchLastQuery = "")
+                    else it.copy(searchLoading = false)
+                }
+                old
+            }
+            previous?.cancel()
+        }
+
+        fun submit(explicitQuery: String? = null) = replace(explicitQuery, changedOccurrence = null)
+
+        fun onQuestionChanged(occurrenceId: Long) = replace(explicitQuery = null, changedOccurrence = occurrenceId)
+
+        private fun replace(explicitQuery: String?, changedOccurrence: Long?) {
+            val (previous, next) = synchronized(lock) {
+                // 搜题结果取规范版本，首个来源的位置版本可能不同。变更后整轮重查，不能按版本相等筛选。
+                val input = if (changedOccurrence != null) activeInput else {
+                    val snapshot = state.value
+                    val query = (explicitQuery ?: snapshot.searchQuery).trim()
+                    if (query.isEmpty()) null else SearchInput(query, snapshot)
+                }
+                val epoch = ++searchEpoch
+                val old = searchJob
+                activeInput = input
+                val job = if (input == null) null else {
+                    scope.launch(start = CoroutineStart.LAZY) {
+                        try {
+                            val results = search(input)
+                            ensureActive()
+                            finish(epoch) { current ->
+                                current.copy(
+                                    searchLoading = false, searchResults = results, searchLastQuery = input.query,
+                                    searchUsedMode = input.searchMode,
+                                )
+                            }
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            ensureActive()
+                            finish(epoch, failed = true) { it.copy(searchLoading = false, bannerMessage = "搜题失败：${error.message}") }
+                        }
+                    }
+                }
+                searchJob = job
+                state.update { current ->
+                    when {
+                        changedOccurrence != null -> current.copy(
+                            searchLoading = job != null,
+                            searchResults = current.searchResults.filterNot { item ->
+                                item.occurrenceId == changedOccurrence || item.sources.any { it.occurrenceId == changedOccurrence }
+                            },
+                        )
+                        input == null -> current.copy(searchQuery = "", searchLoading = false, searchResults = emptyList(), searchLastQuery = "")
+                        else -> current.copy(searchQuery = input.query, searchLoading = true)
+                    }
+                }
+                old to job
+            }
+            previous?.cancel()
+            next?.invokeOnCompletion {
+                // 包括尚未开始就取消的任务。旧任务不能关闭后来请求的加载状态。
+                synchronized(lock) {
+                    if (searchJob === next) {
+                        searchJob = null
+                        activeInput = null
+                        state.update { it.copy(searchLoading = false) }
+                    }
+                }
+            }
+            next?.start()
+        }
+
+        private fun finish(epoch: Long, failed: Boolean = false, update: (QuestionBankUiState) -> QuestionBankUiState) {
+            synchronized(lock) {
+                if (epoch != searchEpoch) return
+                searchJob = null
+                if (failed) activeInput = null
+                state.update(update)
+            }
+        }
+    }
+
     fun updateSearchQuery(query: String) {
-        _state.update { it.copy(searchQuery = query) }
+        searches.edit(query)
     }
 
     fun setSearchMode(mode: SearchMode) {
@@ -986,72 +1102,56 @@ class QuestionBankWorkspace internal constructor(
     }
 
     fun executeSearch(explicitQuery: String? = null) {
-        val st = _state.value
-        val q = (explicitQuery ?: st.searchQuery).trim()
-        if (q.isEmpty()) {
-            _state.update { it.copy(searchResults = emptyList(), searchLastQuery = "") }
-            return
-        }
-        scope.launch {
-            _state.update { it.copy(searchLoading = true, searchQuery = q) }
-            runCatching {
-                val needSolution = st.displayFields.any { it != SearchField.STEM }
-                val results: List<QuestionItem> = when (st.searchMode) {
-                    SearchMode.KEYWORD -> db.searchKeyword(
-                        query = q,
-                        limit = 40,
-                        searchFields = st.searchFields,
-                        questionTypes = st.selectedQuestionTypes,
-                        includeSolution = needSolution,
-                    )
-                    SearchMode.SEMANTIC -> {
-                        val cfg = loadVectorConfig()
-                        val apiKey = readVectorApiKey()
-                        require(st.vectorStatus.ready && cfg.baseUrl.isNotBlank()) {
-                            "语义索引尚未就绪，请先在「设置 → 索引与搜索优化」中配置并构建向量索引"
-                        }
-                        val hits = vectorIndex.searchSemantic(q, cfg.baseUrl, apiKey, cfg.model, limit = 50)
-                        val loaded = db.getQuestionsByIds(
-                            hits.map { it.first },
-                            includeSolution = needSolution,
-                            scores = hits.associate { it.first to (it.second to "semantic") },
-                        )
-                        filterByQuestionTypes(loaded, st.selectedQuestionTypes).take(40)
-                    }
-                    SearchMode.HYBRID -> {
-                        val kw = db.searchKeyword(
-                            query = q,
-                            limit = 40,
-                            searchFields = st.searchFields,
-                            questionTypes = st.selectedQuestionTypes,
-                            includeSolution = needSolution,
-                        )
-                        val cfg = loadVectorConfig()
-                        val apiKey = readVectorApiKey()
-                        if (st.vectorStatus.ready && cfg.baseUrl.isNotBlank()) {
-                            val semHits = vectorIndex.searchSemantic(q, cfg.baseUrl, apiKey, cfg.model, limit = 40)
-                            val fused = vectorIndex.fuseRrf(kw.map { it.questionId }, semHits.map { it.first }, limit = 50)
-                            val loaded = db.getQuestionsByIds(
-                                fused.map { it.first },
-                                includeSolution = needSolution,
-                                scores = fused.associate { it.first to (it.second to "hybrid") },
-                            )
-                            filterByQuestionTypes(loaded, st.selectedQuestionTypes).take(40)
-                        } else {
-                            kw
-                        }
-                    }
+        searches.submit(explicitQuery)
+    }
+
+    private suspend fun runSearch(input: SearchInput): List<QuestionItem> {
+        val task = currentCoroutineContext()
+        fun keyword() = db.searchKeyword(
+            query = input.query,
+            limit = 40,
+            searchFields = input.searchFields,
+            questionTypes = input.selectedQuestionTypes,
+            includeSolution = input.needSolution,
+        )
+        task.ensureActive()
+        return when (input.searchMode) {
+            SearchMode.KEYWORD -> keyword()
+            SearchMode.SEMANTIC -> {
+                val cfg = loadVectorConfig()
+                val apiKey = readVectorApiKey()
+                require(input.vectorReady && cfg.baseUrl.isNotBlank()) {
+                    "语义索引尚未就绪，请先在「设置 → 索引与搜索优化」中配置并构建向量索引"
                 }
-                _state.update {
-                    it.copy(
-                        searchLoading = false,
-                        searchResults = results,
-                        searchLastQuery = q,
-                        searchUsedMode = st.searchMode,
+                task.ensureActive()
+                val hits = vectorIndex.searchSemantic(input.query, cfg.baseUrl, apiKey, cfg.model, limit = 50)
+                task.ensureActive()
+                val loaded = db.getQuestionsByIds(
+                    hits.map { it.first },
+                    includeSolution = input.needSolution,
+                    scores = hits.associate { it.first to (it.second to "semantic") },
+                )
+                filterByQuestionTypes(loaded, input.selectedQuestionTypes).take(40)
+            }
+            SearchMode.HYBRID -> {
+                val kw = keyword()
+                task.ensureActive()
+                val cfg = loadVectorConfig()
+                val apiKey = readVectorApiKey()
+                if (input.vectorReady && cfg.baseUrl.isNotBlank()) {
+                    task.ensureActive()
+                    val semHits = vectorIndex.searchSemantic(input.query, cfg.baseUrl, apiKey, cfg.model, limit = 40)
+                    task.ensureActive()
+                    val fused = vectorIndex.fuseRrf(kw.map { it.questionId }, semHits.map { it.first }, limit = 50)
+                    val loaded = db.getQuestionsByIds(
+                        fused.map { it.first },
+                        includeSolution = input.needSolution,
+                        scores = fused.associate { it.first to (it.second to "hybrid") },
                     )
+                    filterByQuestionTypes(loaded, input.selectedQuestionTypes).take(40)
+                } else {
+                    kw
                 }
-            }.onFailure { err ->
-                _state.update { it.copy(searchLoading = false, bannerMessage = "搜题失败：${err.message}") }
             }
         }
     }
@@ -1186,11 +1286,11 @@ class QuestionBankWorkspace internal constructor(
                     sourceCode = sourceCode,
                     imageIds = imageIds,
                 )
+                searches.onQuestionChanged(occurrenceId)
                 val session = _state.value.activeSession?.let { db.getPracticeSession(it.sessionId) }
                 _state.update { it.copy(activeSession = session ?: it.activeSession, bannerMessage = "已更新题目内容") }
                 refreshAllSnapshot()
                 refreshActiveOutlineSilently()
-                if (_state.value.searchLastQuery.isNotBlank()) executeSearch(_state.value.searchLastQuery)
                 withContext(Dispatchers.Main) { onDone?.invoke() }
             }.onFailure { err -> emitBanner("保存题目失败：${err.message}") }
         }
@@ -1201,6 +1301,7 @@ class QuestionBankWorkspace internal constructor(
             runCatching {
                 val ok = db.deleteOccurrence(occurrenceId)
                 if (ok) {
+                    searches.onQuestionChanged(occurrenceId)
                     // 若当前正处于刷题会话中，同步刷新或关闭已清空的会话，避免残留已删题目
                     val curSession = _state.value.activeSession
                     if (curSession != null && curSession.items.any { it.question.occurrenceId == occurrenceId }) {
@@ -1214,7 +1315,6 @@ class QuestionBankWorkspace internal constructor(
                     }
                     refreshAllSnapshot()
                     refreshActiveOutlineSilently()
-                    if (_state.value.searchLastQuery.isNotBlank()) executeSearch(_state.value.searchLastQuery)
                     emitBanner("已删除该题")
                     withContext(Dispatchers.Main) { onDone?.invoke() }
                 }
@@ -2293,6 +2393,7 @@ class QuestionBankWorkspace internal constructor(
             active.ftsStopRequested = true
             active.vectorPauseRequested = true
             active.importGen.incrementAndGet()
+            active.searches.invalidate()
             runCatching { active.importJob?.cancel() }
             runCatching { active.ftsIndexJob?.cancel() }
             runCatching { active.vectorBuildJob?.cancel() }
