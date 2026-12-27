@@ -20,6 +20,7 @@ import android.support.v4.media.session.PlaybackStateCompat
 import androidx.core.app.NotificationCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.media.AudioFocusRequestCompat
+import androidx.media.AudioManagerCompat
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -49,9 +50,9 @@ import io.legado.app.receiver.MediaButtonReceiver
 import io.legado.app.ui.main.MainActivity
 import io.legado.app.utils.activityPendingIntent
 import io.legado.app.utils.postEvent
-import io.legado.app.utils.printOnDebug
 import io.legado.app.utils.servicePendingIntent
 import io.legado.app.utils.toastOnUi
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers.Main
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -65,12 +66,79 @@ import splitties.systemservices.powerManager
 import splitties.systemservices.wifiManager
 import kotlin.time.Duration.Companion.milliseconds
 
+/** 同一本书重复点播也必须生成独立身份，避免旧请求的 GAIN 恢复后一次暂停。 */
+internal class AudioPlayAttempt(val book: String, val chapter: Int, val source: String) {
+    fun matches(book: String?, chapter: Int, source: String): Boolean =
+        this.book == book && this.chapter == chapter && this.source == source
+}
+
+/** 仅在服务主线程使用。临时失焦只释放播放锁，保留原焦点请求等待一次恢复。 */
+internal class AudioPlayFocusPolicy<R : Any>(
+    private val request: (AudioPlayAttempt) -> R?,
+    private val abandon: (R) -> Unit,
+    private val acquireLocks: () -> Unit,
+    private val releaseLocks: () -> Unit,
+) {
+    var current: AudioPlayAttempt? = null
+        private set
+    private var granted: R? = null
+    private var playing = false
+
+    fun start(attempt: AudioPlayAttempt, ignoreFocus: Boolean): Boolean {
+        stop()
+        if (!ignoreFocus) granted = request(attempt) ?: return false
+        current = attempt
+        acquire()
+        return true
+    }
+
+    fun canPlay(attempt: AudioPlayAttempt) = current === attempt && playing
+
+    fun interrupt(attempt: AudioPlayAttempt): Boolean {
+        if (!canPlay(attempt) || granted == null) return false
+        playing = false
+        releaseLocks()
+        return true
+    }
+
+    fun regain(attempt: AudioPlayAttempt, book: String?, chapter: Int, source: String): Boolean {
+        if (current !== attempt || playing || granted == null) return false
+        if (!attempt.matches(book, chapter, source)) {
+            stop()
+            return false
+        }
+        acquire()
+        return true
+    }
+
+    private fun acquire() {
+        playing = true
+        try {
+            acquireLocks()
+        } catch (error: Exception) {
+            stop()
+            throw error
+        }
+    }
+
+    fun stop() {
+        val previous = granted
+        current = null
+        granted = null
+        val release = playing
+        playing = false
+        try {
+            if (release) releaseLocks()
+        } finally {
+            if (previous != null) abandon(previous)
+        }
+    }
+}
+
 /**
  * 音频播放服务
  */
-class AudioPlayService : BaseService(),
-    AudioManager.OnAudioFocusChangeListener,
-    Player.Listener {
+class AudioPlayService : BaseService(), Player.Listener {
 
     companion object {
         @JvmStatic
@@ -116,15 +184,25 @@ class AudioPlayService : BaseService(),
             setReferenceCounted(false)
         }
     }
-    private val mFocusRequest: AudioFocusRequestCompat by lazy {
-        MediaHelp.buildAudioFocusRequestCompat(this)
-    }
+    private val focus: AudioPlayFocusPolicy<AudioFocusRequestCompat> = AudioPlayFocusPolicy(
+        request = { attempt ->
+            MediaHelp.buildAudioFocusRequestCompat { change -> onAudioFocusChange(attempt, change) }
+                .takeIf(MediaHelp::requestFocus)
+        },
+        abandon = { request ->
+            runCatching { AudioManagerCompat.abandonAudioFocusRequest(audioManager, request) }
+                .onFailure { AppLog.put("释放有声书音频焦点失败", it) }
+        },
+        acquireLocks = ::acquirePlaybackLocks,
+        releaseLocks = ::releasePlaybackLocks,
+    )
     private val exoPlayer: ExoPlayer by lazy {
         ExoPlayerHelper.createHttpExoPlayer(this)
     }
     private var mediaSessionCompat: MediaSessionCompat? = null
     private var broadcastReceiver: BroadcastReceiver? = null
-    private var needResumeOnAudioFocusGain = false
+    private var prepared: AudioPlayAttempt? = null
+    private var prepareJob: Job? = null
     private var position = AudioPlay.book?.durChapterPos ?: 0
     private var dsJob: Job? = null
     private var upNotificationJob: Coroutine<*>? = null
@@ -146,7 +224,7 @@ class AudioPlayService : BaseService(),
         AudioPlay.registerService(this)
         initMediaSession()
         initBroadcastReceiver()
-        upMediaSessionPlaybackState(PlaybackStateCompat.STATE_PLAYING)
+        upMediaSessionPlaybackState(PlaybackStateCompat.STATE_STOPPED)
         doDs()
         execute {
             ImageLoader
@@ -165,35 +243,14 @@ class AudioPlayService : BaseService(),
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         intent?.action?.let { action ->
             when (action) {
-                IntentAction.play -> {
-                    exoPlayer.stop()
-                    upPlayProgressJob?.cancel()
-                    pause = false
-                    position = AudioPlay.book?.durChapterPos ?: 0
-                    url = AudioPlay.durPlayUrl
-                    play()
-                }
-
-                IntentAction.playNew -> {
-                    exoPlayer.stop()
-                    upPlayProgressJob?.cancel()
-                    pause = false
-                    position = 0
-                    url = AudioPlay.durPlayUrl
-                    play()
-                }
-
-                IntentAction.stopPlay -> {
-                    exoPlayer.stop()
-                    upPlayProgressJob?.cancel()
-                    AudioPlay.status = Status.STOP
-                    postEvent(EventBus.AUDIO_STATE, Status.STOP)
-                }
+                IntentAction.play -> startOrResume(startPosition = AudioPlay.book?.durChapterPos ?: 0)
+                IntentAction.playNew -> startOrResume(startPosition = 0)
+                IntentAction.stopPlay -> stopPlayback()
 
                 IntentAction.pause -> pause()
-                IntentAction.resume -> resume()
-                IntentAction.prev -> AudioPlay.prev()
-                IntentAction.next -> AudioPlay.next()
+                IntentAction.resume -> startOrResume()
+                IntentAction.prev -> changeChapter(previous = true)
+                IntentAction.next -> changeChapter(previous = false)
                 IntentAction.adjustSpeed -> upSpeed(intent.getFloatExtra("adjust", 1f))
                 IntentAction.adjustGain -> applyGain(intent.getIntExtra("gain", 0))
                 IntentAction.addTimer -> addTimer()
@@ -202,7 +259,7 @@ class AudioPlayService : BaseService(),
                     adjustProgress(intent.getIntExtra("position", position))
                 }
 
-                IntentAction.stop -> stopSelf()
+                IntentAction.stop -> stopServicePlayback()
             }
         }
         return super.onStartCommand(intent, flags, startId)
@@ -214,121 +271,175 @@ class AudioPlayService : BaseService(),
     }
 
     override fun onDestroy() {
+        isRun = false
+        stopPlayback()
         GlobalContext.get().get<PlaybackCapsuleGateway>()
             .setSessionAvailable(PlaybackCapsuleSource.AudioBook, false)
         capsuleOverlayWindow?.close()
         capsuleOverlayWindow = null
         super.onDestroy()
-        if (useWakeLock) {
-            wakeLock.release()
-            wifiLock?.release()
-        }
-        isRun = false
-        abandonFocus()
         exoPlayer.release()
         loudnessEnhancer?.release()
         loudnessEnhancer = null
         mediaSessionCompat?.release()
         unregisterReceiver(broadcastReceiver)
-        upMediaSessionPlaybackState(PlaybackStateCompat.STATE_STOPPED)
-        AudioPlay.status = Status.STOP
-        postEvent(EventBus.AUDIO_STATE, Status.STOP)
         AudioPlay.unregisterService()
         upNotificationJob?.invokeOnCompletion {
             notificationManager.cancel(NotificationId.AudioPlayService)
         }
     }
 
-    /**
-     * 播放音频
-     */
     @SuppressLint("WakelockTimeout")
-    private fun play() {
+    private fun acquirePlaybackLocks() {
         if (useWakeLock) {
-            wakeLock.acquire()
-            wifiLock?.acquire()
+            if (!wakeLock.isHeld) wakeLock.acquire()
+            wifiLock?.let { if (!it.isHeld) it.acquire() }
         }
-        upAudioPlayNotification()
-        if (!requestFocus()) {
+    }
+
+    private fun releasePlaybackLocks() {
+        if (!useWakeLock) return
+        runCatching { wifiLock?.let { if (it.isHeld) it.release() } }
+            .onFailure { AppLog.put("释放有声书 Wi-Fi 锁失败", it) }
+        runCatching { if (wakeLock.isHeld) wakeLock.release() }
+            .onFailure { AppLog.put("释放有声书播放锁失败", it) }
+    }
+
+    private fun AudioPlayAttempt.matchesSelection() =
+        matches(AudioPlay.book?.bookUrl, AudioPlay.durChapterIndex, AudioPlay.durPlayUrl)
+
+    private fun mayPlay(attempt: AudioPlayAttempt): Boolean {
+        if (!focus.canPlay(attempt)) return false
+        if (attempt.matchesSelection()) return true
+        stopPlayback()
+        return false
+    }
+
+    private fun startOrResume(startPosition: Int? = null, gain: AudioPlayAttempt? = null) {
+        if (!isRun || (gain != null && focus.current !== gain)) return
+        val book = AudioPlay.book
+        val source = AudioPlay.durPlayUrl
+        if (book == null || source.isBlank()) {
+            stopPlayback()
+            // 仅显式续播可以让原 owner 解析地址，旧焦点回调不得触发加载。
+            if (book != null && startPosition == null && gain == null) AudioPlay.loadOrUpPlayUrl()
             return
         }
-        execute(context = Main) {
-            AudioPlay.status = Status.STOP
-            postEvent(EventBus.AUDIO_STATE, Status.STOP)
-            upPlayProgressJob?.cancel()
-            val analyzeUrl = AnalyzeUrl(
-                url,
-                source = AudioPlay.bookSource,
-                ruleData = AudioPlay.book,
-                chapter = AudioPlay.durChapter,
-                coroutineContext = coroutineContext
-            )
-            exoPlayer.setMediaItem(analyzeUrl.getMediaItem())
-            exoPlayer.playWhenReady = true
-            // 片头跳过设定（仅从头播放时生效）
-            val skipStartMs = (AudioPlay.book?.getOpenCredits() ?: 0) * 1000L
-            val playtime = if (position == 0) skipStartMs else position.toLong()
-            exoPlayer.seekTo(playtime)
-            exoPlayer.prepare()
-        }.onError {
-            AppLog.put("播放出错\n${it.localizedMessage}", it)
-            toastOnUi("$url ${it.localizedMessage}")
-            stopSelf()
-        }
-    }
-
-    /**
-     * 暂停播放
-     */
-    private fun pause(abandonFocus: Boolean = true) {
-        if (useWakeLock) {
-            wakeLock.release()
-            wifiLock?.release()
-        }
+        val attempt = gain ?: AudioPlayAttempt(book.bookUrl, AudioPlay.durChapterIndex, source)
+        val resumePrepared = startPosition == null && prepared?.matchesSelection() == true &&
+            (exoPlayer.playbackState == Player.STATE_READY || exoPlayer.playbackState == Player.STATE_BUFFERING)
         try {
-            pause = true
-            if (abandonFocus) {
-                abandonFocus()
+            if (gain != null) {
+                if (!focus.regain(gain, book.bookUrl, AudioPlay.durChapterIndex, source)) return
+            } else {
+                // 先撤旧请求和缓冲中的播放意图，再为本次显式操作重新申请焦点。
+                if (resumePrepared) {
+                    exoPlayer.pause()
+                    upPlayProgressJob?.cancel()
+                } else {
+                    stopPlayback(replacing = true)
+                    position = startPosition ?: book.durChapterPos
+                }
+                if (!focus.start(attempt, aloudSettingsGateway.currentSettings.ignoreAudioFocus)) {
+                    pause()
+                    toastOnUi("未获取到音频焦点")
+                    return
+                }
             }
-            upPlayProgressJob?.cancel()
-            position = exoPlayer.currentPosition.toInt()
-            if (exoPlayer.isPlaying) exoPlayer.pause()
-            upMediaSessionPlaybackState(PlaybackStateCompat.STATE_PAUSED)
-            AudioPlay.status = Status.PAUSE
-            postEvent(EventBus.AUDIO_STATE, Status.PAUSE)
-            upAudioPlayNotification()
-        } catch (e: Exception) {
-            e.printOnDebug()
-        }
-    }
-
-    /**
-     * 恢复播放
-     */
-    @SuppressLint("WakelockTimeout")
-    private fun resume() {
-        if (useWakeLock) {
-            wakeLock.acquire()
-            wifiLock?.acquire()
-        }
-        try {
+            if (!mayPlay(attempt)) return
             pause = false
-            if (url.isEmpty()) {
-                AudioPlay.loadOrUpPlayUrl()
-                return
-            }
-            if (!exoPlayer.isPlaying) {
-                exoPlayer.play()
-            }
-            upPlayProgress()
-            upMediaSessionPlaybackState(PlaybackStateCompat.STATE_PLAYING)
+            url = source
+            // 页面按 PLAY 切换到暂停操作，缓冲时也要允许用户撤销播放。
             AudioPlay.status = Status.PLAY
             postEvent(EventBus.AUDIO_STATE, Status.PLAY)
+            upMediaSessionPlaybackState(PlaybackStateCompat.STATE_BUFFERING)
+            if (resumePrepared) {
+                prepared = attempt
+                exoPlayer.play()
+                if (!mayPlay(attempt)) return
+                // 暂停期间缓冲可能已完成，续播时不一定再收到 READY 回调。
+                if (exoPlayer.playbackState == Player.STATE_READY) publishReady(attempt)
+            } else {
+                prepareJob = lifecycleScope.launch(Main) {
+                    try {
+                        if (!mayPlay(attempt)) return@launch
+                        val item = AnalyzeUrl(
+                            source,
+                            source = AudioPlay.bookSource,
+                            ruleData = book,
+                            chapter = AudioPlay.durChapter,
+                            coroutineContext = coroutineContext,
+                        ).getMediaItem()
+                        if (!mayPlay(attempt)) return@launch
+                        exoPlayer.setMediaItem(item)
+                        // 片头跳过仅用于从头播放。
+                        val start = if (position == 0) book.getOpenCredits() * 1000L else position.toLong()
+                        exoPlayer.seekTo(start)
+                        if (!mayPlay(attempt)) return@launch
+                        prepared = attempt
+                        exoPlayer.playWhenReady = true
+                        exoPlayer.prepare()
+                    } catch (cancelled: CancellationException) {
+                        if (focus.canPlay(attempt)) stopPlayback()
+                        throw cancelled
+                    } catch (error: Exception) {
+                        if (focus.canPlay(attempt)) failPlayback(error)
+                    }
+                }
+            }
             upAudioPlayNotification()
-        } catch (e: Exception) {
-            e.printOnDebug()
-            stopSelf()
+        } catch (error: Exception) {
+            failPlayback(error)
         }
+    }
+
+    private fun failPlayback(error: Exception) {
+        stopServicePlayback()
+        AudioPlay.upLoading(false)
+        AppLog.put("播放出错", error)
+        toastOnUi("音频播放出错")
+    }
+
+    private fun pause(transient: AudioPlayAttempt? = null) {
+        if (transient == null) focus.stop() else if (!focus.interrupt(transient)) return
+        pause = true
+        prepareJob?.cancel()
+        upPlayProgressJob?.cancel()
+        if (prepared != null) position = exoPlayer.currentPosition.toInt()
+        // isPlaying 在缓冲中为 false，但 playWhenReady 仍可能为 true。
+        exoPlayer.pause()
+        AudioPlay.upLoading(false)
+        upMediaSessionPlaybackState(PlaybackStateCompat.STATE_PAUSED)
+        AudioPlay.status = Status.PAUSE
+        postEvent(EventBus.AUDIO_STATE, Status.PAUSE)
+        upAudioPlayNotification()
+    }
+
+    private fun stopPlayback(replacing: Boolean = false) {
+        val stopped = focus.current
+        focus.stop()
+        prepareJob?.cancel()
+        upPlayProgressJob?.cancel()
+        pause = true
+        prepared = null
+        url = ""
+        exoPlayer.pause()
+        exoPlayer.stop()
+        // 切换内容时页面可能已经开始加载下一章，旧请求不得清掉它的进度。
+        if (!replacing && stopped?.matchesSelection() == true) AudioPlay.upLoading(false)
+        upMediaSessionPlaybackState(PlaybackStateCompat.STATE_STOPPED)
+        AudioPlay.status = Status.STOP
+        postEvent(EventBus.AUDIO_STATE, Status.STOP)
+    }
+
+    private fun stopServicePlayback() {
+        stopPlayback()
+        stopSelf()
+    }
+
+    private fun changeChapter(previous: Boolean) {
+        stopPlayback()
+        if (previous) AudioPlay.prev() else AudioPlay.next()
     }
 
     /**
@@ -368,30 +479,29 @@ class AudioPlayService : BaseService(),
             }
 
             Player.STATE_READY -> {
-                // 准备好
-                AudioPlay.upLoading(false)
-                applyGain(AudioPlay.book?.getAudioGain() ?: 0)
-                if (exoPlayer.playWhenReady) {
-                    AudioPlay.status = Status.PLAY
-                    postEvent(EventBus.AUDIO_STATE, Status.PLAY)
-                } else {
-                    AudioPlay.status = Status.PAUSE
-                    postEvent(EventBus.AUDIO_STATE, Status.PAUSE)
-                }
-                postEvent(EventBus.AUDIO_SIZE, exoPlayer.duration.toInt())
-                upMediaMetadata()
-                upPlayProgress()
-                AudioPlay.saveDurChapter(exoPlayer.duration)
+                val attempt = prepared ?: return
+                if (!mayPlay(attempt)) return
+                publishReady(attempt)
             }
 
             Player.STATE_ENDED -> {
                 // 结束
-                upPlayProgressJob?.cancel()
+                if (!mayPlay(prepared ?: return)) return
                 AudioPlay.playPositionChanged(exoPlayer.duration.toInt())
-                AudioPlay.next()
+                changeChapter(previous = false)
             }
         }
         upAudioPlayNotification()
+    }
+
+    private fun publishReady(attempt: AudioPlayAttempt) {
+        if (!exoPlayer.playWhenReady) return pause()
+        AudioPlay.upLoading(false)
+        applyGain(AudioPlay.book?.getAudioGain() ?: 0)
+        upPlayProgress(attempt)
+        postEvent(EventBus.AUDIO_SIZE, exoPlayer.duration.toInt())
+        upMediaMetadata()
+        AudioPlay.saveDurChapter(exoPlayer.duration)
     }
 
     private fun upMediaMetadata() {
@@ -410,8 +520,7 @@ class AudioPlayService : BaseService(),
      */
     override fun onPlayerError(error: PlaybackException) {
         super.onPlayerError(error)
-        AudioPlay.status = Status.STOP
-        postEvent(EventBus.AUDIO_STATE, Status.STOP)
+        stopPlayback()
         AudioPlay.upLoading(false)
         val errorMsg = "音频播放出错\n${error.errorCodeName} ${error.errorCode}"
         AppLog.put(errorMsg, error)
@@ -458,11 +567,11 @@ class AudioPlayService : BaseService(),
     /**
      * 每隔1秒发送播放进度
      */
-    private fun upPlayProgress() {
+    private fun upPlayProgress(attempt: AudioPlayAttempt) {
         upPlayProgressJob?.cancel()
         val skipEnds = AudioPlay.book?.getCloseCredits() ?: 0
-        upPlayProgressJob = lifecycleScope.launch {
-            while (isActive) {
+        upPlayProgressJob = lifecycleScope.launch(Main) {
+            while (isActive && mayPlay(attempt)) {
                 val durP = exoPlayer.currentPosition
                 //更新buffer位置
                 AudioPlay.playPositionChanged(durP.toInt())
@@ -474,10 +583,9 @@ class AudioPlayService : BaseService(),
                 if (skipEnds > 0) {
                     val duration = exoPlayer.duration
                     if (duration > 0 && durP >= duration - (skipEnds * 1000L)) {
-                        upPlayProgressJob?.cancel()
                         AudioPlay.playPositionChanged(duration.toInt())
-                        pause = true
-                        AudioPlay.next()
+                        changeChapter(previous = false)
+                        break
                     }
                 }
                 delay(1000.milliseconds)
@@ -547,7 +655,7 @@ class AudioPlayService : BaseService(),
                     return MediaButtonReceiver.handleIntent(this@AudioPlayService, mediaButtonEvent)
                 }
 
-                override fun onPlay() = resume()
+                override fun onPlay() = startOrResume()
 
                 override fun onPause() = pause()
 
@@ -555,19 +663,19 @@ class AudioPlayService : BaseService(),
                     action ?: return
 
                     when (action) {
-                        APP_ACTION_STOP -> stopSelf()
+                        APP_ACTION_STOP -> stopServicePlayback()
                         APP_ACTION_TIMER -> addTimer()
                     }
                 }
 
                 override fun onSkipToPrevious() {
                     super.onSkipToPrevious()
-                    AudioPlay.prev()
+                    changeChapter(previous = true)
                 }
 
                 override fun onSkipToNext() {
                     super.onSkipToNext()
-                    AudioPlay.next()
+                    changeChapter(previous = false)
                 }
 
             })
@@ -600,20 +708,15 @@ class AudioPlayService : BaseService(),
     /**
      * 音频焦点变化
      */
-    override fun onAudioFocusChange(focusChange: Int) {
+    private fun onAudioFocusChange(attempt: AudioPlayAttempt, focusChange: Int) {
+        if (focus.current !== attempt) return
+        if (!attempt.matchesSelection()) return stopPlayback()
         if (aloudSettingsGateway.currentSettings.ignoreAudioFocus) {
             AppLog.put("忽略音频焦点处理(有声)")
             return
         }
         when (focusChange) {
-            AudioManager.AUDIOFOCUS_GAIN -> {
-                if (needResumeOnAudioFocusGain) {
-                    AppLog.put("音频焦点获得,继续播放")
-                    resume()
-                } else {
-                    AppLog.put("音频焦点获得")
-                }
-            }
+            AudioManager.AUDIOFOCUS_GAIN -> startOrResume(gain = attempt)
 
             AudioManager.AUDIOFOCUS_LOSS -> {
                 AppLog.put("音频焦点丢失,暂停播放")
@@ -622,10 +725,7 @@ class AudioPlayService : BaseService(),
 
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
                 AppLog.put("音频焦点暂时丢失并会很快再次获得,暂停播放")
-                if (!pause) {
-                    needResumeOnAudioFocusGain = true
-                    pause(false)
-                }
+                pause(transient = attempt)
             }
 
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
@@ -731,25 +831,6 @@ class AudioPlayService : BaseService(),
             //创建通知出错不结束服务就会崩溃,服务必须绑定通知
             stopSelf()
         }
-    }
-
-    /**
-     * 请求音频焦点
-     * @return 音频焦点
-     */
-    private fun requestFocus(): Boolean {
-        if (aloudSettingsGateway.currentSettings.ignoreAudioFocus) {
-            return true
-        }
-        return MediaHelp.requestFocus(mFocusRequest)
-    }
-
-    /**
-     * 放弃音频焦点
-     */
-    private fun abandonFocus() {
-        @Suppress("DEPRECATION")
-        audioManager.abandonAudioFocus(this)
     }
 
 }
