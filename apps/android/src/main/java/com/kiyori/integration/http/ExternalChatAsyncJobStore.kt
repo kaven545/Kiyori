@@ -12,6 +12,9 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -129,7 +132,17 @@ internal class ExternalChatAsyncJobStore internal constructor(
     private val jobs = LinkedHashMap<String, ExternalChatAsyncJobRecord>()
     /** Completed execution results or callback state updates awaiting disk recovery (R3-05). */
     private val pendingDurableCommits = LinkedHashMap<String, ExternalChatAsyncJobRecord>()
-    private val inFlightDeliveries = ConcurrentHashMap.newKeySet<String>()
+    private val deliveryLock = Any()
+    private val inFlightDeliveries = mutableMapOf<String, DeliveryLease>()
+    private val revision = MutableStateFlow(0L)
+    val outboxRevision = revision.asStateFlow()
+
+    // 只传递复查意图。回调内容和重试资格始终由耐久记录决定。
+    fun signalOutbox() = revision.update { it + 1 }
+
+    fun deliveryDelayMillis(record: ExternalChatAsyncJobRecord): Long =
+        record.callbackNextAttemptAtMs?.let { it - nowProvider() } ?: 0L
+
     private var loaded = false
     private var corruptedError: AsyncJobStoreCorruptedException? = null
 
@@ -260,6 +273,7 @@ internal class ExternalChatAsyncJobStore internal constructor(
                 // R3-05: Retain the exact completed result inside the sole store owner so it is
                 // NEVER lost or left stuck as `running`, and rethrow so persistence fault is explicit.
                 pendingDurableCommits[requestId] = targetRecord
+                signalOutbox()
                 if (err is AsyncJobPersistenceException) {
                     throw err
                 }
@@ -310,6 +324,7 @@ internal class ExternalChatAsyncJobStore internal constructor(
                 }
             } catch (err: Exception) {
                 pendingDurableCommits[requestId] = updated
+                signalOutbox()
                 if (err is AsyncJobPersistenceException) {
                     throw err
                 }
@@ -383,19 +398,56 @@ internal class ExternalChatAsyncJobStore internal constructor(
             }
             val now = nowProvider()
             jobs.values.filter { record ->
-                record.isCallbackPendingOrRetryable && (
+                record.requestId !in pendingDurableCommits && record.isCallbackPendingOrRetryable && (
                     includeFutureScheduled ||
                         (record.callbackNextAttemptAtMs ?: 0L) <= now
                     )
             }
         }
 
-    fun tryAcquireDeliveryLease(requestId: String): Boolean {
-        return inFlightDeliveries.add(requestId)
+    class DeliveryLease(val requestId: String, val deliveryId: String?, val attempts: Int) {
+        var rescan = false
+    }
+
+    fun claimDelivery(record: ExternalChatAsyncJobRecord): DeliveryLease? =
+        synchronized(deliveryLock) {
+            val current = inFlightDeliveries[record.requestId]
+            if (current != null) {
+                current.rescan = true
+                return@synchronized null
+            }
+            DeliveryLease(record.requestId, record.deliveryId, record.callbackAttempts).also {
+                inFlightDeliveries[record.requestId] = it
+            }
+        }
+
+    fun currentDelivery(lease: DeliveryLease): ExternalChatAsyncJobRecord? = synchronized(lock) {
+        if (lease.requestId in pendingDurableCommits) return@synchronized null
+        jobs[lease.requestId]?.takeIf {
+            it.deliveryId == lease.deliveryId && it.callbackAttempts == lease.attempts &&
+                it.isCallbackPendingOrRetryable &&
+                synchronized(deliveryLock) { inFlightDeliveries[lease.requestId] === lease }
+        }
+    }
+
+    fun releaseDelivery(lease: DeliveryLease) {
+        // 完成监听可能在取消发起线程上执行，不等文件锁、不做磁盘操作。
+        val rescan = synchronized(deliveryLock) {
+            inFlightDeliveries.remove(lease.requestId, lease) && lease.rescan
+        }
+        if (rescan) signalOutbox()
+    }
+
+    // 原有按请求号领取的调用方只能释放自己这一类租约。
+    fun tryAcquireDeliveryLease(requestId: String): Boolean = synchronized(deliveryLock) {
+        if (requestId in inFlightDeliveries) return@synchronized false
+        inFlightDeliveries[requestId] = DeliveryLease(requestId, null, 0)
+        true
     }
 
     fun releaseDeliveryLease(requestId: String) {
-        inFlightDeliveries.remove(requestId)
+        val legacy = synchronized(deliveryLock) { inFlightDeliveries[requestId] }
+        if (legacy != null && legacy.deliveryId == null) releaseDelivery(legacy)
     }
 
     /**
@@ -420,6 +472,7 @@ internal class ExternalChatAsyncJobStore internal constructor(
         corruptedError = null
         loaded = true
         persistCandidateLocked(jobs)
+        signalOutbox()
         quarantineFile
     }
 
@@ -467,8 +520,11 @@ internal class ExternalChatAsyncJobStore internal constructor(
     }
 
     private fun replaceInMemoryLocked(candidate: LinkedHashMap<String, ExternalChatAsyncJobRecord>) {
+        // 查询、其他任务的提交和显式补写都能一起提交早先的结果。
+        val wake = candidate.values.any { it.isCallbackPendingOrRetryable && jobs[it.requestId] != it }
         jobs.clear()
         jobs.putAll(candidate)
+        if (wake) signalOutbox()
     }
 
     private fun ensureLoadedLocked() {
@@ -478,8 +534,12 @@ internal class ExternalChatAsyncJobStore internal constructor(
             loaded = true
             return
         }
+        val raw = try {
+            storeFile.readText(Charsets.UTF_8)
+        } catch (failure: IOException) {
+            throw AsyncJobPersistenceException("Unable to read async job store", failure)
+        }
         val persisted = try {
-            val raw = storeFile.readText(Charsets.UTF_8)
             json.decodeFromString<List<ExternalChatAsyncJobRecord>>(raw)
         } catch (e: Exception) {
             val err = AsyncJobStoreCorruptedException(
@@ -526,7 +586,9 @@ internal class ExternalChatAsyncJobStore internal constructor(
         }
         pruneTerminalHistoryLocked(candidate)
         if (mutated) {
-            persistCandidateLocked(candidate)
+            DataMaintenanceCoordinator.withWriteAccess("async_job_recover_interrupted") {
+                persistCandidateLocked(candidate)
+            }
         }
         replaceInMemoryLocked(candidate)
         loaded = true

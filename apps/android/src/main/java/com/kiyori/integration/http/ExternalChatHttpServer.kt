@@ -33,7 +33,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
@@ -43,6 +47,65 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.concurrent.TimeUnit
+
+/** 单个监听器合并变更。启动先读一次，扫描中发生的提交会由 StateFlow 再唤醒。 */
+internal suspend fun observeExternalOutbox(
+    store: ExternalChatAsyncJobStore,
+    onFault: (Exception) -> Unit,
+    deliver: (ExternalChatAsyncJobRecord) -> Unit
+): Unit = coroutineScope {
+    store.outboxRevision.collect {
+        var attempts = 0
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            try {
+                if (store.hasPendingCommits()) store.flushPendingCommits()
+                for (record in store.pendingRedeliveryJobs()) {
+                    currentCoroutineContext().ensureActive()
+                    scheduleExternalDelivery(store, record, deliver)
+                }
+                break
+            } catch (corrupt: AsyncJobStoreCorruptedException) {
+                // 保留损坏原件。仅操作员恢复或新提交可以重新唤醒。
+                onFault(corrupt)
+                break
+            } catch (failure: AsyncJobPersistenceException) {
+                onFault(failure)
+            } catch (maintenance: DataMaintenanceInProgressException) {
+                onFault(maintenance)
+            }
+            delay(ExternalChatAsyncJobStore.computeBackoffDelayMs(++attempts))
+        }
+    }
+}
+
+internal fun CoroutineScope.scheduleExternalDelivery(
+    store: ExternalChatAsyncJobStore,
+    record: ExternalChatAsyncJobRecord,
+    deliver: (ExternalChatAsyncJobRecord) -> Unit
+) {
+    val lease = store.claimDelivery(record) ?: return
+    val job = try {
+        launch {
+            while (true) {
+                val current = store.currentDelivery(lease) ?: return@launch
+                val wait = store.deliveryDelayMillis(current)
+                if (wait > 0L) {
+                    delay(wait)
+                    continue // 退避后重新检查投递编号、次数、资格及最新期限。
+                }
+                currentCoroutineContext().ensureActive()
+                deliver(current)
+                return@launch
+            }
+        }
+    } catch (failure: Throwable) {
+        store.releaseDelivery(lease)
+        throw failure
+    }
+    // 父作用域可能在协程体首次进入前被取消，体内 finally 无法覆盖这一路。
+    job.invokeOnCompletion { store.releaseDelivery(lease) }
+}
 
 class ExternalChatHttpServer(
     context: Context,
@@ -66,7 +129,7 @@ class ExternalChatHttpServer(
         .retryOnConnectionFailure(false)
         .build()
     private val running = AtomicBoolean(false)
-    private val pendingCommitFlushRunning = AtomicBoolean(false)
+    private var outboxObserver: Job? = null
 
     fun startServer() {
         if (running.get()) {
@@ -77,16 +140,10 @@ class ExternalChatHttpServer(
         val bindHost = if (allowLanAccess) LAN_LISTEN_HOST else LOOPBACK_LISTEN_HOST
         AppLogger.i(TAG, "External HTTP chat server started on $bindHost:$listeningPort")
         // 进程重启后若有已完成或中断待投递回调的任务，走单飞持久化 outbox 调度重投，绝不重新生成。
-        serviceScope.launch(Dispatchers.IO) {
-            if (asyncJobStore.hasPendingCommits()) {
-                schedulePendingCommitFlush()
-            }
-            val pending = runCatching { asyncJobStore.pendingRedeliveryJobs(includeFutureScheduled = true) }
-                .onFailure { err -> AppLogger.e(TAG, "Failed to inspect pending async callback outbox", err) }
-                .getOrDefault(emptyList())
-            pending.forEach { record ->
-                scheduleOutboxDelivery(record.requestId)
-            }
+        outboxObserver = serviceScope.launch(Dispatchers.IO) {
+            observeExternalOutbox(asyncJobStore, onFault = { fault ->
+                AppLogger.e(TAG, "Async callback outbox unavailable: ${fault.javaClass.simpleName}")
+            }, deliver = ::deliverOutboxJob)
         }
     }
 
@@ -94,6 +151,8 @@ class ExternalChatHttpServer(
         if (!running.get()) {
             return
         }
+        outboxObserver?.cancel()
+        outboxObserver = null
         stop()
         running.set(false)
         AppLogger.i(TAG, "External HTTP chat server stopped")
@@ -299,7 +358,7 @@ class ExternalChatHttpServer(
                         if (existing.callbackStatus == ExternalChatAsyncJobRecord.CALLBACK_FAILED) {
                             runCatching { asyncJobStore.scheduleManualRedelivery(existing.requestId) }
                         }
-                        scheduleOutboxDelivery(existing.requestId)
+                        asyncJobStore.signalOutbox()
                     }
                     return jsonResponse(
                         Response.Status.ACCEPTED,
@@ -322,19 +381,14 @@ class ExternalChatHttpServer(
                                 error = e.message ?: "Unknown error"
                             )
                         }
-                        val persisted = runCatching { asyncJobStore.recordResult(resolvedRequestId, result) }
+                        runCatching { asyncJobStore.recordResult(resolvedRequestId, result) }
                             .onFailure { err ->
                                 AppLogger.e(
                                     TAG,
                                     "Failed to durably persist async job result for $resolvedRequestId; retained in owner for bounded recovery flush",
                                     err
                                 )
-                                schedulePendingCommitFlush()
                             }
-                            .getOrNull()
-                        if (persisted != null) {
-                            scheduleOutboxDelivery(resolvedRequestId)
-                        }
                     }
                     return jsonResponse(
                         Response.Status.ACCEPTED,
@@ -368,6 +422,16 @@ class ExternalChatHttpServer(
             return jsonResponse(
                 Response.Status.SERVICE_UNAVAILABLE,
                 ExternalChatResult(requestId = requestId, success = false, error = e.message ?: "Async job store corrupted")
+            ).withCors()
+        } catch (_: AsyncJobPersistenceException) {
+            return jsonResponse(
+                Response.Status.SERVICE_UNAVAILABLE,
+                ExternalChatResult(requestId = requestId, success = false, error = "Async job store unavailable")
+            ).withCors()
+        } catch (_: DataMaintenanceInProgressException) {
+            return jsonResponse(
+                Response.Status.SERVICE_UNAVAILABLE,
+                ExternalChatResult(requestId = requestId, success = false, error = "Data maintenance in progress")
             ).withCors()
         }
             ?: return jsonResponse(
@@ -588,115 +652,26 @@ class ExternalChatHttpServer(
         }
     }
 
-    private fun scheduleOutboxDelivery(requestId: String) {
-        if (!asyncJobStore.tryAcquireDeliveryLease(requestId)) {
-            return
-        }
-        serviceScope.launch(Dispatchers.IO) {
-            try {
-                deliverOutboxJob(requestId)
-            } finally {
-                asyncJobStore.releaseDeliveryLease(requestId)
-            }
-        }
-    }
-
-    private suspend fun deliverOutboxJob(requestId: String) {
-        while (true) {
-            val record = runCatching { asyncJobStore.getJob(requestId) }.getOrNull() ?: return
-            val result = record.result ?: return
-            if (!record.isCallbackPendingOrRetryable) {
-                return
-            }
-            val now = System.currentTimeMillis()
-            val waitMs = (record.callbackNextAttemptAtMs ?: now) - now
-            if (waitMs > 0L) {
-                delay(waitMs)
-            }
-
-            val nextAttempt = record.callbackAttempts + 1
-            val outcome = postCallbackOnce(
-                callbackUrl = record.callbackUrl,
+    private fun deliverOutboxJob(record: ExternalChatAsyncJobRecord) {
+        val nextAttempt = record.callbackAttempts + 1
+        val outcome = postCallbackOnce(
+            callbackUrl = record.callbackUrl,
+            requestId = record.requestId,
+            deliveryId = record.deliveryId,
+            attempt = nextAttempt,
+            result = requireNotNull(record.result)
+        )
+        // 即使此时监听已被替换，也先交回本次实际结果，再归还租约。
+        try {
+            asyncJobStore.recordCallbackOutcome(
                 requestId = record.requestId,
-                deliveryId = record.deliveryId,
-                attempt = nextAttempt,
-                result = result
+                delivered = outcome == null,
+                attempts = nextAttempt,
+                error = outcome?.error,
+                retryable = outcome?.retryable == true
             )
-            if (outcome == null) {
-                runCatching {
-                    asyncJobStore.recordCallbackOutcome(
-                        requestId = requestId,
-                        delivered = true,
-                        attempts = nextAttempt
-                    )
-                }.onFailure { err ->
-                    AppLogger.e(
-                        TAG,
-                        "Failed to persist delivered callback state for $requestId; scheduling durable commit recovery",
-                        err
-                    )
-                    schedulePendingCommitFlush()
-                }
-                return
-            }
-
-            val updated = runCatching {
-                asyncJobStore.recordCallbackOutcome(
-                    requestId = requestId,
-                    delivered = false,
-                    attempts = nextAttempt,
-                    error = outcome.error,
-                    retryable = outcome.retryable
-                )
-            }.onFailure { err ->
-                AppLogger.e(
-                    TAG,
-                    "Failed to persist callback retry state for $requestId; scheduling durable commit recovery",
-                    err
-                )
-                schedulePendingCommitFlush()
-            }.getOrNull()
-
-            if (updated == null || !updated.isCallbackPendingOrRetryable) {
-                return
-            }
-        }
-    }
-
-    /**
-     * Single-flight bounded durability recovery loop (R3-05): flushes uncommitted results/callback
-     * states retained by [asyncJobStore] once transient storage/maintenance faults clear, then
-     * resumes outbox delivery without re-executing the completed turn.
-     */
-    private fun schedulePendingCommitFlush() {
-        if (!pendingCommitFlushRunning.compareAndSet(false, true)) {
-            return
-        }
-        serviceScope.launch(Dispatchers.IO) {
-            try {
-                var attempt = 0
-                while (asyncJobStore.hasPendingCommits()) {
-                    attempt++
-                    val delayMs = ExternalChatAsyncJobStore.computeBackoffDelayMs(attempt)
-                    delay(delayMs)
-                    val flushed = runCatching { asyncJobStore.flushPendingCommits() }
-                        .onFailure { err ->
-                            AppLogger.w(
-                                TAG,
-                                "Pending async job commit flush attempt $attempt deferred: ${err.message}"
-                            )
-                        }
-                        .getOrNull()
-                    if (flushed != null) {
-                        flushed.forEach { id -> scheduleOutboxDelivery(id) }
-                    }
-                }
-            } finally {
-                pendingCommitFlushRunning.set(false)
-                if (asyncJobStore.hasPendingCommits()) {
-                    schedulePendingCommitFlush()
-                }
-            }
+        } catch (fault: AsyncJobPersistenceException) {
+            AppLogger.e(TAG, "Callback state retained for durable recovery: ${fault.javaClass.simpleName}")
         }
     }
 
