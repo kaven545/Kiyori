@@ -2,6 +2,8 @@ package com.kiyori.runtime.tools.builtin.standard
 
 import java.nio.file.*
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.nio.file.NoSuchFileException
+import java.nio.file.attribute.BasicFileAttributes
 import java.util.Properties
 import java.util.UUID
 
@@ -10,6 +12,22 @@ internal data class RecycledFile(val id: String, val originalPath: String, val d
 
 /** 清单先落盘再移动；恢复与回收都沿用 no-replace，跨文件系统明确失败。 */
 internal object LocalFileRecycleBin {
+    private sealed interface PayloadState {
+        data object Present : PayloadState
+        data object Absent : PayloadState
+        class Unknown(val error: Exception) : PayloadState
+    }
+
+    // Files.exists 在拒绝访问时也可能返回 false，只有明确的缺失才能进入清理分支。
+    private fun probePayload(payload: Path): PayloadState = try {
+        Files.readAttributes(payload, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
+        PayloadState.Present
+    } catch (_: NoSuchFileException) {
+        PayloadState.Absent
+    } catch (error: Exception) {
+        PayloadState.Unknown(error)
+    }
+
     fun recycle(source: Path, root: Path, fingerprint: String, commit: (Path, Path) -> Unit) {
         require(source.isAbsolute && root.isAbsolute && !root.normalize().startsWith(source.normalize())) { "不能回收根目录或回收站本身" }
         require(!source.normalize().startsWith(root.normalize())) { "回收站内的项目请使用恢复或彻底删除" }
@@ -27,27 +45,62 @@ internal object LocalFileRecycleBin {
             setProperty("path", source.toAbsolutePath().normalize().toString())
             setProperty("deletedAt", System.currentTimeMillis().toString())
         }
+        var expectedAtSource = confirmed
         try {
             java.io.FileOutputStream(entry.resolve("record.properties").toFile()).use { metadata.store(it, null); it.fd.sync() }
             commit(source, entry.resolve("payload"))
             // 移动后读取本身失败也必须报告保留位置，不能把已移走的源当作普通未执行失败。
-            val change = try { managedTreeChangeAfterMove(confirmed, inspectManagedTree(entry.resolve("payload"))) }
+            val moved = try { inspectManagedTree(entry.resolve("payload")) }
             catch (failure: Exception) {
                 throw LocalCopyException(FileCopyErrorCode.FAILED, "项目已移入回收站，但复核失败，请检查回收内容", entry.toString(), failure)
             }
+            val change = managedTreeChangeAfterMove(confirmed, moved)
             if (change != null) {
                 try { commit(entry.resolve("payload"), source) }
                 catch (restore: Exception) {
                     throw LocalCopyException(FileCopyErrorCode.SOURCE_CHANGED, "项目发生变化（$change），内容保留在回收站，请检查", entry.toString(), restore)
                 }
+                // 成功回移的是刚复核过的版本，它可能已不同于用户最初确认的版本。
+                expectedAtSource = moved
                 throw IllegalStateException("项目发生变化（$change），已恢复原位置，请重新检查")
             }
         } catch (failure: Exception) {
-            // 只有确认 payload 未产生才允许清理空记录，不删除状态不明的用户内容。
-            if (!Files.exists(entry.resolve("payload"), NOFOLLOW_LINKS)) {
-                try { Files.deleteIfExists(entry.resolve("record.properties")); Files.delete(entry) }
-                catch (cleanup: Exception) {
-                    throw LocalCopyException(FileCopyErrorCode.FAILED, "${failure.message ?: "回收失败"}；回收记录清理失败", entry.toString(), failure)
+            val retained = entry.toString()
+            when (val state = probePayload(entry.resolve("payload"))) {
+                PayloadState.Present -> {
+                    if (failure is LocalCopyException && failure.stagingPath == retained) throw failure
+                    throw LocalCopyException(FileCopyErrorCode.FAILED, "回收未完成，请检查回收站中的内容", retained, failure)
+                }
+                is PayloadState.Unknown -> {
+                    throw LocalCopyException(FileCopyErrorCode.FAILED, "回收结果未确认，已保留回收记录，请检查原位置及回收站", retained, failure)
+                        .also { it.addSuppressed(state.error) }
+                }
+                PayloadState.Absent -> try {
+                    // 即使载荷缺失，也不能删除路径已被替换的记录或丢弃唯一的原位置线索。
+                    val original = expectedAtSource.entries.first().attributes
+                    val current = Files.readAttributes(source, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
+                    // F2FS 移动目录会变更根时间。无稳定标识时不能放宽为仅比较类型与时间。
+                    val sameSource = if (original.fileKey() != null) {
+                        original.isRegularFile == current.isRegularFile && original.isDirectory == current.isDirectory &&
+                            original.fileKey() == current.fileKey()
+                    } else {
+                        inspectManagedTree(source).fingerprint == expectedAtSource.fingerprint
+                    }
+                    check(sameSource) { "原位置的项目已经变化" }
+                    val manifest = entry.resolve("record.properties")
+                    check(root.toRealPath() == actualRoot && Files.isDirectory(entry, NOFOLLOW_LINKS) &&
+                        Files.newDirectoryStream(entry).use { it.singleOrNull() == manifest } &&
+                        readMetadata(entry) == metadata) { "回收记录已经变化" }
+                    when (val last = probePayload(entry.resolve("payload"))) {
+                        PayloadState.Absent -> Unit
+                        PayloadState.Present -> error("回收内容已出现")
+                        is PayloadState.Unknown -> throw last.error
+                    }
+                    Files.delete(manifest)
+                    Files.delete(entry)
+                } catch (cleanup: Exception) {
+                    throw LocalCopyException(FileCopyErrorCode.FAILED, "回收记录清理未完成，请检查原位置及回收站", retained, failure)
+                        .also { it.addSuppressed(cleanup) }
                 }
             }
             throw failure
@@ -63,7 +116,11 @@ internal object LocalFileRecycleBin {
                 try {
                     UUID.fromString(entry.fileName.toString())
                     require(Files.isDirectory(entry, NOFOLLOW_LINKS)) { "回收记录不是实际目录" }
-                    require(Files.exists(entry.resolve("payload"), NOFOLLOW_LINKS)) { "回收内容不在预期位置，可能有未完成的清理，请检查记录目录" }
+                    when (val state = probePayload(entry.resolve("payload"))) {
+                        PayloadState.Present -> Unit
+                        PayloadState.Absent -> error("回收内容不在预期位置，可能有未完成的清理，请检查记录目录")
+                        is PayloadState.Unknown -> throw IllegalStateException("回收内容状态未确认，请检查记录目录", state.error)
+                    }
                     val metadata = readMetadata(entry)
                     val original = Paths.get(requireNotNull(metadata.getProperty("path")))
                     require(original.isAbsolute && original.parent != null) { "回收记录中的原路径无效" }
