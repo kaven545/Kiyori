@@ -12,6 +12,96 @@ def extract(text: str, name: str) -> tuple[str, str]:
     return text[:match.start()] + text[match.end():], match.group()
 
 
+def native_executable_task(body: str) -> str:
+    prefix, marker, _ = body.partition('    @TaskAction\n    fun sync() {')
+    if not marker or body.count('@TaskAction') != 1:
+        raise ValueError('Expected one native executable sync action')
+    return prefix + '''    @get:Input
+    abstract val expectedAbis: org.gradle.api.provider.SetProperty<String>
+
+    @get:javax.inject.Inject
+    abstract val fileSystem: FileSystemOperations
+
+    @TaskAction
+    fun sync() {
+        val executable = executableName.get()
+        val library = packagedLibraryName.get()
+        val label = variantName.get() + "/" + executable
+        if (executable !in setOf("node_launcher", "go_exec_loader") || library != "lib$executable.so") {
+            throw GradleException("Unexpected native target for $label: $library")
+        }
+        val expected = expectedAbis.get().toSortedSet()
+        val supported = setOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+        if (expected.isEmpty() || !supported.containsAll(expected)) {
+            throw GradleException("Invalid ABI selection for $label: $expected")
+        }
+
+        val input = cxxRoot.get().asFile.toPath()
+        val output = outputDir.get().asFile.toPath()
+        val inputRoot = input.toFile().canonicalFile.toPath()
+        val outputRoot = output.toFile().canonicalFile.toPath()
+        if (inputRoot.startsWith(outputRoot) || outputRoot.startsWith(inputRoot)) {
+            throw GradleException("Overlapping native input and output for $label")
+        }
+
+        // All ABIs for this target must belong to the same <hash>/obj/<abi>/<target> tree.
+        val configurations = mutableSetOf<String>()
+        val candidates = Files.walk(input).use { paths ->
+            paths.iterator().asSequence().onEach { path ->
+                if (Files.isSymbolicLink(path)) throw GradleException("Linked native input for $label: $path")
+            }.filter { path -> path.fileName.toString() == executable }.groupBy { path ->
+                val relative = input.relativize(path)
+                if (relative.nameCount != 4 || relative.getName(1).toString() != "obj") {
+                    throw GradleException("Unexpected CMake path for $label: $relative")
+                }
+                configurations.add(relative.getName(0).toString())
+                relative.getName(2).toString()
+            }
+        }
+        if (configurations.size != 1 || candidates.keys != expected || candidates.values.any { it.size != 1 }) {
+            val counts = candidates.mapValues { it.value.size }.toSortedMap()
+            throw GradleException("Expected one CMake configuration and one binary per ABI for $label: " +
+                "configurations=$configurations, expected=$expected, found=$counts")
+        }
+        val binaries = expected.associateWith { abi ->
+            val binary = candidates.getValue(abi).single()
+            if (!Files.isRegularFile(binary, java.nio.file.LinkOption.NOFOLLOW_LINKS) || Files.size(binary) == 0L) {
+                throw GradleException("Invalid native binary for $label: $binary")
+            }
+            binary.toFile()
+        }
+
+        // Sync only the task-owned variant directory, after checking the entire candidate set.
+        if (Files.exists(output, java.nio.file.LinkOption.NOFOLLOW_LINKS) &&
+            Files.walk(output).use { paths -> paths.anyMatch(Files::isSymbolicLink) }
+        ) {
+            throw GradleException("Linked native output for $label: $output")
+        }
+        fileSystem.sync {
+            into(output.toFile())
+            filePermissions { unix("rwxr-xr-x") }
+            binaries.forEach { (abi, binary) ->
+                from(binary) {
+                    into(abi)
+                    rename { library }
+                }
+            }
+        }
+    }
+}
+'''
+
+
+def native_executable_wiring(text: str) -> str:
+    text = replace_once(text, 'androidComponents {',
+                        'val nativeExecutableAbis = android.defaultConfig.ndk.abiFilters.toSet()\nandroidComponents {',
+                        'native ABI selection')
+    for target in ('node_launcher', 'go_exec_loader'):
+        marker = f'            executableName.set("{target}")'
+        text = replace_once(text, marker, '            expectedAbis.set(nativeExecutableAbis)\n' + marker, target)
+    return text
+
+
 def common(text: str) -> str:
     text = text.replace('implementation("org.mozilla.geckoview:geckoview-arm64-v8a:142.0.20250827004350")',
         'implementation("org.mozilla.geckoview:geckoview-arm64-v8a:142.0.20250827004350") { attributes { attribute(com.kiyori.buildlogic.tasks.WebToAppGeckoTransform.attribute, "embedded") } }')
@@ -42,6 +132,10 @@ def configure() -> None:
         shell, body = extract(shell, name)
         if name not in tasks:
             tasks[name] = body
+        elif tasks[name] != body:
+            raise ValueError(f'Host and shell disagree on the shared {name} task')
+    tasks['SyncNativeExecutableJniLibsTask'] = native_executable_task(tasks['SyncNativeExecutableJniLibsTask'])
+    shell = native_executable_wiring(shell)
     task_imports = '''package com.kiyori.buildlogic.tasks
 import org.gradle.api.*
 import org.gradle.api.file.*
@@ -102,6 +196,7 @@ android.sourceSets.getByName("main").kotlin.directories += listOf(
     # The reader already supplies the APK-wide Cronet Java/native implementation.
     dependency_block = dependency_block.replace('implementation("org.chromium.net:cronet-embedded:143.7445.0")', 'compileOnly(fileTree(rootProject.file("libraries/reader/app/cronetlib")) { include("*.aar", "*.jar") })')
     native_wiring = app[app.index('val muslBridgeTask ='):app.index('\nprotobuf {')]
+    native_wiring = native_executable_wiring(native_wiring)
     native_wiring = native_wiring.replace('"scripts/', '"libraries/webtoapp/upstream/scripts/')
     native_wiring = native_wiring.replace('android.ndkDirectory', 'File(androidComponents.sdkComponents.sdkDirectory.get().asFile, "ndk/${providers.gradleProperty("kiyori.android.ndkVersion").get()}")')
     header = '''import com.kiyori.buildlogic.tasks.PrepareWebToAppTask

@@ -147,6 +147,18 @@ SHA-256：`5c0ee182e577de15c4e8f03afdfb7dc350af128aa35cbfd74d945569160e2118`。
 独立 shell 模板 8,923,371 字节，SHA-256：`60d536110719385dec9a8977d3d3072c89b494b682525bea495aedc2a8f1fdd9`。
 实包 JSON 报告位于忽略的 `build/reports/android/webtoapp-*-audit.json`，不提交构建产物。
 
+## 原生可执行文件的 ABI 校验（2026-12-27）
+
+W008 / G002 / F01-02 依据[独立模板与依赖](../../doc-src/contracts/webtoapp_packaging.md#独立模板与依赖)
+核对两个 CMake 可执行目标、各模块的 ABI 集和当前变体的输出，保留既有依赖与独立壳配置。
+从适配器再生任务与两处模块接线。回退须同步恢复三件生成物与适配器，未确认唯一来源时停止打包。
+
+W003、W014 和 V01-01 至 V01-04 均为 `verification_pending`。主机待核对
+`ci/test/test_webtoapp_native_outputs.py` 和 `:buildSrc:test`，再按相同参数两轮检查配置缓存。
+分别核对宿主与壳 Debug、Release 中两个目标的 ABI、来源和入包字节，验证双候选、跨散列目录拼组、
+异常层级及缺件时不消费旧输出。
+配置目录中只剩一份过时产物的情形，仍需对照本轮 CMake 产物清单确认。
+
 ## 未通过与待验证边界
 
 - 额外执行的全仓架构门禁未通过，存在本轮前已漂移的 ownership/import/历史快照约束；未禁用门禁或将其写成通过。相关 149 个文档/架构单测中 148 个通过，`test_m05a1_design_theme_accepts_pure_owner` 因既有 `KiyoriMinusOneQuickToolsPage` 不再导入 `KiyoriSettingsTheme` 而失败；该文件在起点即如此，本轮未改动。

@@ -365,6 +365,7 @@ tasks.matching { it.name == "mergeReleaseAssets" }.configureEach {
 }
 
 
+val nativeExecutableAbis = android.defaultConfig.ndk.abiFilters.toSet()
 androidComponents {
     onVariants(selector().withBuildType("release")) { variant ->
         variant.outputs.single().outputFileName.set("shell-release.apk")
@@ -380,6 +381,7 @@ androidComponents {
             description = "Copies ABI-specific node launcher executables into generated jniLibs for ${variant.name}."
             variantName.set(variant.name)
             buildTypeName.set(variantBuildTypeName)
+            expectedAbis.set(nativeExecutableAbis)
             executableName.set("node_launcher")
             packagedLibraryName.set("libnode_launcher.so")
             cxxRoot.set(layout.buildDirectory.dir("intermediates/cxx/$cxxBuildType"))
@@ -392,6 +394,7 @@ androidComponents {
             description = "Copies ABI-specific Go exec loader executables into generated jniLibs for ${variant.name}."
             variantName.set(variant.name)
             buildTypeName.set(variantBuildTypeName)
+            expectedAbis.set(nativeExecutableAbis)
             executableName.set("go_exec_loader")
             packagedLibraryName.set("libgo_exec_loader.so")
             cxxRoot.set(layout.buildDirectory.dir("intermediates/cxx/$cxxBuildType"))
