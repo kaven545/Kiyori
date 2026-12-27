@@ -416,7 +416,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
             notice = "请先在工具的查看面板恢复原始版式，再打印分页文档"
             return
         }
-        launchDocumentPrint(context, document, workspace.officeEngine).onFailure {
+        launchDocumentPrint(context, document, workspace).onFailure {
             notice = it.message ?: "无法发起打印"
         }
     }
