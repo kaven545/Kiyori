@@ -150,9 +150,22 @@ PR workflow 只有 `contents: read` 权限，不读取仓库 secret，也不上�
 
 ## Android 依赖
 
-JVM lane 只下载 `libs.zip`，完整 Android lane 下载四个固定归档。`download_android_dependencies.sh` 使用固定 Google Drive file ID；`prepare_android_dependencies.py` 限制成员数量、解压大小、压缩比和文件类型，重建固定输出根目录，只验证本次实际解出的文件，并拒绝越界路径、重复成员及符号链接。完整 lane 还必须传入固定 NDK 路径：脚本移除已由 Maven AAR 接管的旧 GIF native 副本、删除 ffmpeg AAR 内重复的旧 arm64 C++ 运行库，并用该 NDK 的 arm64 `libc++_shared.so` 作为唯一运行库。
+JVM lane 只准备 `libs.zip`，完整 Android lane 另需 `models.zip`、`subpack.zip` 和
+`jniLibs.zip`。`download_android_dependencies.sh` 委托 Python 用固定 Google Drive ID
+下载到新建暂存目录，整组通过成员预检后才创建下载缓存。已有缓存仅供准备脚本读取，禁止覆盖。
+缓存命中和新下载都检查路径、链接、重复成员、文件与目录冲突、文件类型、数量、解压大小和压缩比。
 
-这些 Drive 归档目前还没有内容 hash。归档内容寻址与许可证清单继续由[外部制品清单计划](../docs/TODO/refactor_building_sys/03_external_artifact_manifest.md)跟踪，在取得并审计真实归档前不记录推测值。
+请使用全新检出的隔离构建工作区。已有输出根会阻止准备，包括预置 Office、本机 AAR 或模型的目录。
+唯一例外是仅有原始换行占位文件的 `apps/android/libs/.keep`，该文件保留。独立办公输入仍可用
+`kiyori.office.runtimeDirectory` 指定。完整 lane 先核对 NDK 的 `source.properties` 与
+`toolchains.json`。旧 GIF 和 C++ 运行库副本的移除及两份播放器 AAR 的校验都在同卷暂存区执行。
+验证完成后用硬链接逐件独占创建，工作区文件系统须支持硬链接。写入异常时只撤回仍指向本轮
+暂存文件的链接及本轮新建且身份未变的空目录。单项清理失败时继续检查其余路径，最初的写入
+错误保留，附注逐件列出残留路径及原因。进程被强制终止后应检查并保留现场，另用新工作区准备。
+
+**归档身份仍待核准。** 准备前后的 SHA-256 比对只能发现同次处理期间的文件变化。
+四个外层 ZIP 仍缺独立审阅的内容摘要，缓存键、Drive ID 和内部播放器 AAR 摘要均不能证明整包身份。
+真实归档的锁定、缓存键接线和许可证仍由[外部制品清单计划](../docs/TODO/refactor_building_sys/03_external_artifact_manifest.md)跟踪。
 
 正式准备检查会拒绝任意层级已跟踪的 `__pycache__`、`.pyc` 与 `.pyo`；`.gitignore` 只阻止
 新文件被普通添加，已经跟踪的缓存必须从索引中移除。检查本身不删除本机文件。
