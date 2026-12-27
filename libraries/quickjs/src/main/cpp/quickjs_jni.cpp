@@ -2,10 +2,13 @@
 
 #include <atomic>
 #include <cstdio>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 #include "kiyori_quickjs.h"
@@ -149,20 +152,22 @@ std::optional<std::string> GetExceptionPropertyString(
     return result;
 }
 
-std::string JStringToString(JNIEnv* env, jstring value) {
-    if (env == nullptr || value == nullptr) {
-        return "";
-    }
-    const char* chars = env->GetStringUTFChars(value, nullptr);
-    if (chars == nullptr) {
-        if (env->ExceptionCheck()) {
-            env->ExceptionClear();
-        }
-        return "";
-    }
-    std::string result(chars);
-    env->ReleaseStringUTFChars(value, chars);
-    return result;
+auto BorrowUtf(JNIEnv* env, jstring input) {
+    auto release = [env, input](const char* value) noexcept {
+        env->ReleaseStringUTFChars(input, value);
+    };
+    return std::unique_ptr<const char, decltype(release)>(
+        env->GetStringUTFChars(input, nullptr), release);
+}
+
+struct DeleteLocal {
+    JNIEnv* env;
+    void operator()(jobject value) const noexcept { env->DeleteLocalRef(value); }
+};
+
+template<typename T>
+auto LocalRef(JNIEnv* env, T value) {
+    return std::unique_ptr<std::remove_pointer_t<T>, DeleteLocal>(value, DeleteLocal{env});
 }
 
 std::string DescribeJavaThrowable(JNIEnv* env, jthrowable throwable) {
@@ -170,78 +175,44 @@ std::string DescribeJavaThrowable(JNIEnv* env, jthrowable throwable) {
         return "Java host call failed";
     }
 
-    jclass throwable_class = env->FindClass("java/lang/Throwable");
-    if (throwable_class == nullptr) {
-        if (env->ExceptionCheck()) {
-            env->ExceptionClear();
-        }
-        env->DeleteLocalRef(throwable);
+    auto current = LocalRef(env, throwable);
+    auto throwable_class = LocalRef(env, env->FindClass("java/lang/Throwable"));
+    if (env->ExceptionCheck() || !throwable_class) {
         return "Java host call failed";
     }
 
     jmethodID to_string_method = env->GetMethodID(
-        throwable_class,
+        throwable_class.get(),
         "toString",
         "()Ljava/lang/String;"
     );
+    if (env->ExceptionCheck() || !to_string_method) {
+        return "Java host call failed";
+    }
     jmethodID get_cause_method = env->GetMethodID(
-        throwable_class,
+        throwable_class.get(),
         "getCause",
         "()Ljava/lang/Throwable;"
     );
-    if (to_string_method == nullptr || get_cause_method == nullptr) {
-        if (env->ExceptionCheck()) {
-            env->ExceptionClear();
-        }
-        env->DeleteLocalRef(throwable_class);
-        env->DeleteLocalRef(throwable);
+    if (env->ExceptionCheck() || !get_cause_method) {
         return "Java host call failed";
     }
 
     std::vector<std::string> parts;
-    jthrowable current = throwable;
-    while (current != nullptr && parts.size() < 6) {
-        jstring text_value = static_cast<jstring>(env->CallObjectMethod(current, to_string_method));
-        if (env->ExceptionCheck()) {
-            env->ExceptionClear();
-            if (text_value != nullptr) {
-                env->DeleteLocalRef(text_value);
-            }
-            env->DeleteLocalRef(current);
-            current = nullptr;
-            break;
-        }
+    for (int depth = 0; current && depth < 6; ++depth) {
+        auto text = LocalRef(env, static_cast<jstring>(
+            env->CallObjectMethod(current.get(), to_string_method)));
+        if (env->ExceptionCheck() || !text) break;
+        auto part = BorrowUtf(env, text.get());
+        if (env->ExceptionCheck() || !part) break;
+        if (*part != '\0') parts.emplace_back(part.get());
 
-        std::string part = JStringToString(env, text_value);
-        if (text_value != nullptr) {
-            env->DeleteLocalRef(text_value);
-        }
-        if (!part.empty()) {
-            parts.push_back(part);
-        }
-
-        jthrowable next = static_cast<jthrowable>(env->CallObjectMethod(current, get_cause_method));
-        if (env->ExceptionCheck()) {
-            env->ExceptionClear();
-            if (next != nullptr) {
-                env->DeleteLocalRef(next);
-            }
-            env->DeleteLocalRef(current);
-            current = nullptr;
-            break;
-        }
-        if (next != nullptr && env->IsSameObject(current, next)) {
-            env->DeleteLocalRef(next);
-            next = nullptr;
-        }
-        env->DeleteLocalRef(current);
-        current = next;
-    }
-    if (current != nullptr) {
-        env->DeleteLocalRef(current);
+        auto next = LocalRef(env, static_cast<jthrowable>(
+            env->CallObjectMethod(current.get(), get_cause_method)));
+        if (env->ExceptionCheck() || !next || env->IsSameObject(current.get(), next.get())) break;
+        current = std::move(next);
     }
 
-    env->DeleteLocalRef(throwable_class);
     if (parts.empty()) {
         return "Java host call failed";
     }
@@ -259,7 +230,11 @@ std::optional<std::string> TakeJavaExceptionMessage(JNIEnv* env) {
     }
     jthrowable throwable = env->ExceptionOccurred();
     env->ExceptionClear();
-    return DescribeJavaThrowable(env, throwable);
+    // The host protocol converts the original callback failure to a script error.
+    // A broken toString/getCause must not replace it or cause another lookup.
+    auto message = DescribeJavaThrowable(env, throwable);
+    if (env->ExceptionCheck()) env->ExceptionClear();
+    return message;
 }
 
 struct HostCallResult {
@@ -271,6 +246,18 @@ class QuickJsVm {
 public:
     QuickJsVm(JavaVM* java_vm, JNIEnv* env, jobject host_bridge, jlong memory_limit, jlong stack_limit)
         : java_vm_(java_vm), interrupted_(false) {
+        auto host_bridge_class = LocalRef(env, env->GetObjectClass(host_bridge));
+        if (env->ExceptionCheck() || !host_bridge_class) {
+            throw std::runtime_error("GetObjectClass(host_bridge) failed");
+        }
+        on_call_method_ = env->GetMethodID(
+            host_bridge_class.get(),
+            "onCall",
+            "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"
+        );
+        if (env->ExceptionCheck() || !on_call_method_) {
+            throw std::runtime_error("HostBridge.onCall(String, String) not found");
+        }
         runtime_ = JS_NewRuntime();
         if (runtime_ == nullptr) {
             throw std::runtime_error("JS_NewRuntime failed");
@@ -287,29 +274,11 @@ public:
         }
 
         host_bridge_ = env->NewGlobalRef(host_bridge);
-        if (host_bridge_ == nullptr) {
+        if (env->ExceptionCheck() || !host_bridge_) {
+            ReleaseHost(env);
             JS_FreeContext(context_);
             JS_FreeRuntime(runtime_);
-            context_ = nullptr;
-            runtime_ = nullptr;
             throw std::runtime_error("NewGlobalRef(host_bridge) failed");
-        }
-
-        jclass host_bridge_class = env->GetObjectClass(host_bridge);
-        on_call_method_ = env->GetMethodID(
-            host_bridge_class,
-            "onCall",
-            "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"
-        );
-        env->DeleteLocalRef(host_bridge_class);
-        if (on_call_method_ == nullptr) {
-            env->DeleteGlobalRef(host_bridge_);
-            host_bridge_ = nullptr;
-            JS_FreeContext(context_);
-            JS_FreeRuntime(runtime_);
-            context_ = nullptr;
-            runtime_ = nullptr;
-            throw std::runtime_error("HostBridge.onCall(String, String) not found");
         }
 
         JS_SetRuntimeOpaque(runtime_, this);
@@ -326,8 +295,10 @@ public:
             JS_FreeRuntime(runtime_);
             runtime_ = nullptr;
         }
-        JNIEnv* env = nullptr;
-        if (host_bridge_ != nullptr && java_vm_->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) == JNI_OK) {
+    }
+
+    void ReleaseHost(JNIEnv* env) noexcept {
+        if (host_bridge_) {
             env->DeleteGlobalRef(host_bridge_);
             host_bridge_ = nullptr;
         }
@@ -470,7 +441,7 @@ public:
     int ExecutePendingJobs(int max_jobs) {
         std::lock_guard<std::mutex> guard(lock_);
         int executed = 0;
-        while (executed < max_jobs) {
+        while (executed < max_jobs && !interrupted_.load()) {
             JSContext* current_context = nullptr;
             int status = JS_ExecutePendingJob(runtime_, &current_context);
             if (status <= 0) {
@@ -481,8 +452,13 @@ public:
         return executed;
     }
 
-    void Interrupt() {
+    void Interrupt() noexcept {
         interrupted_.store(true);
+    }
+
+    void FinishExecution() noexcept {
+        // A close may interrupt after Kotlin admitted a call but before it entered JNI.
+        interrupted_.store(false);
     }
 
 private:
@@ -491,7 +467,6 @@ private:
         size_t script_length,
         const std::string& script_preview
     ) {
-        interrupted_.store(false);
         current_file_name_ = file_name;
         current_script_length_ = script_length;
         current_script_preview_ = PreviewText(script_preview);
@@ -518,7 +493,14 @@ private:
         if (vm == nullptr) {
             return JS_ThrowInternalError(context, "QuickJsVm missing");
         }
-        return vm->HostCall(context, argc, argv);
+        if (vm->interrupted_.load()) {
+            return JS_ThrowInternalError(context, "interrupted");
+        }
+        try {
+            return vm->HostCall(context, argc, argv);
+        } catch (...) {
+            return JS_ThrowInternalError(context, "QuickJS host bridge failure");
+        }
     }
 
     JSValue HostCall(JSContext* context, int argc, JSValueConst* argv) {
@@ -580,68 +562,50 @@ private:
         const std::string& method,
         const std::optional<std::string>& args_json
     ) {
-        HostCallResult result;
         JNIEnv* env = nullptr;
-        bool attached = false;
-        if (java_vm_->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) != JNI_OK) {
+        const jint status = java_vm_->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6);
+        if (status == JNI_EDETACHED) {
             if (java_vm_->AttachCurrentThread(&env, nullptr) != JNI_OK) {
-                result.error = "Failed to attach current thread to JVM";
-                return result;
+                return {std::nullopt, "Failed to attach current thread to JVM"};
             }
-            attached = true;
+        } else if (status != JNI_OK) {
+            return {std::nullopt, "Failed to obtain JNI environment"};
         }
-
-        jstring j_method = env->NewStringUTF(method.c_str());
-        jstring j_args = nullptr;
-        jobject raw_result = nullptr;
-
-        result.error = TakeJavaExceptionMessage(env);
-        if (!result.error.has_value() && j_method == nullptr) {
-            result.error = "Failed to create JNI string for host method";
-        }
-
-        if (!result.error.has_value() && args_json.has_value()) {
-            j_args = env->NewStringUTF(args_json->c_str());
-            result.error = TakeJavaExceptionMessage(env);
-            if (!result.error.has_value() && j_args == nullptr) {
-                result.error = "Failed to create JNI string for host args";
-            }
-        }
-
-        if (!result.error.has_value()) {
-            raw_result = env->CallObjectMethod(host_bridge_, on_call_method_, j_method, j_args);
-            result.error = TakeJavaExceptionMessage(env);
-        }
-
-        if (!result.error.has_value() && raw_result != nullptr) {
-            auto* j_result = static_cast<jstring>(raw_result);
-            const char* chars = env->GetStringUTFChars(j_result, nullptr);
-            if (chars != nullptr) {
-                result.value = std::string(chars);
-                env->ReleaseStringUTFChars(j_result, chars);
-            } else {
-                result.error = TakeJavaExceptionMessage(env);
-                if (!result.error.has_value()) {
-                    result.value = std::string();
-                }
-            }
-        }
-
-        if (raw_result != nullptr) {
-            env->DeleteLocalRef(raw_result);
-        }
-
-        if (j_args != nullptr) {
-            env->DeleteLocalRef(j_args);
-        }
-        if (j_method != nullptr) {
-            env->DeleteLocalRef(j_method);
-        }
-
-        if (attached) {
+        auto detach = [this](JNIEnv* attached) noexcept {
+            // Only a thread attached here lacks a Java caller to receive the exception.
+            // Its failure has already been routed to the script error channel.
+            if (attached->ExceptionCheck()) attached->ExceptionClear();
             java_vm_->DetachCurrentThread();
+        };
+        std::unique_ptr<JNIEnv, decltype(detach)> attachment(
+            status == JNI_EDETACHED ? env : nullptr, detach);
+        if (!env || env->ExceptionCheck()) {
+            Interrupt();
+            return {std::nullopt, "JNI environment not ready"};
         }
-        return result;
+
+        auto j_method = LocalRef(env, env->NewStringUTF(method.c_str()));
+        if (env->ExceptionCheck() || !j_method) {
+            Interrupt();
+            return {std::nullopt, "Failed to create JNI string for host method"};
+        }
+        auto j_args = LocalRef(env, args_json ? env->NewStringUTF(args_json->c_str()) : nullptr);
+        if (env->ExceptionCheck() || (args_json && !j_args)) {
+            Interrupt();
+            return {std::nullopt, "Failed to create JNI string for host args"};
+        }
+        auto reply = LocalRef(env, static_cast<jstring>(
+            env->CallObjectMethod(host_bridge_, on_call_method_, j_method.get(), j_args.get())));
+        if (auto failure = TakeJavaExceptionMessage(env)) {
+            return {std::nullopt, std::move(failure)};
+        }
+        if (!reply) return {};  // HostBridge.onCall explicitly allows null.
+        auto chars = BorrowUtf(env, reply.get());
+        if (env->ExceptionCheck() || !chars) {
+            Interrupt();
+            return {std::nullopt, "Failed to read host result"};
+        }
+        return {std::string(chars.get()), std::nullopt};
     }
 
     std::string SerializeValue(JSValueConst value) {
@@ -734,6 +698,40 @@ QuickJsVm* FromHandle(jlong handle) {
     return reinterpret_cast<QuickJsVm*>(handle);
 }
 
+struct FinishCall {
+    QuickJsVm* vm;
+    ~FinishCall() noexcept { if (vm) vm->FinishExecution(); }
+};
+
+void ThrowBridgeFailure(JNIEnv* env) {
+    if (env->ExceptionCheck()) return;
+    auto type = LocalRef(env, env->FindClass("java/lang/IllegalStateException"));
+    if (env->ExceptionCheck() || !type) return;
+    env->ThrowNew(type.get(), "QuickJS native bridge failure");
+}
+
+template<typename F>
+jstring RunScript(JNIEnv* env, QuickJsVm* vm, F execute) {
+    FinishCall finish{vm};
+    if (env->ExceptionCheck()) return nullptr;
+    try {
+        std::string result = execute();
+        if (env->ExceptionCheck()) return nullptr;
+        auto envelope = env->NewStringUTF(result.c_str());
+        if (env->ExceptionCheck()) return nullptr;
+        if (!envelope) ThrowBridgeFailure(env);
+        return envelope;
+    } catch (...) {
+        ThrowBridgeFailure(env);
+        return nullptr;
+    }
+}
+
+std::string InputError(JNIEnv* env, const char* message) {
+    if (env->ExceptionCheck()) return {};
+    return BuildEvalEnvelope(false, std::nullopt, message, std::nullopt);
+}
+
 }  // namespace
 
 extern "C" JNIEXPORT jlong JNICALL
@@ -744,12 +742,12 @@ Java_com_ai_assistance_operit_core_tools_javascript_QuickJsNativeBridge_nativeCr
     jlong memory_limit,
     jlong stack_limit
 ) {
-    if (host_bridge == nullptr) {
+    if (env->ExceptionCheck() || host_bridge == nullptr) {
         return 0;
     }
 
     JavaVM* java_vm = nullptr;
-    if (env->GetJavaVM(&java_vm) != JNI_OK) {
+    if (env->GetJavaVM(&java_vm) != JNI_OK || env->ExceptionCheck() || !java_vm) {
         return 0;
     }
 
@@ -763,11 +761,12 @@ Java_com_ai_assistance_operit_core_tools_javascript_QuickJsNativeBridge_nativeCr
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_ai_assistance_operit_core_tools_javascript_QuickJsNativeBridge_nativeDestroy(
-    JNIEnv*,
+    JNIEnv* env,
     jclass,
     jlong handle
 ) {
-    delete FromHandle(handle);
+    std::unique_ptr<QuickJsVm> vm(FromHandle(handle));
+    if (vm) vm->ReleaseHost(env);
 }
 
 extern "C" JNIEXPORT jstring JNICALL
@@ -779,28 +778,16 @@ Java_com_ai_assistance_operit_core_tools_javascript_QuickJsNativeBridge_nativeEv
     jstring file_name
 ) {
     auto* vm = FromHandle(handle);
-    if (vm == nullptr || script == nullptr || file_name == nullptr) {
-        std::string error = BuildEvalEnvelope(false, std::nullopt, std::string("Invalid nativeEvaluate arguments"), std::nullopt);
-        return env->NewStringUTF(error.c_str());
-    }
-
-    const char* script_chars = env->GetStringUTFChars(script, nullptr);
-    const char* file_name_chars = env->GetStringUTFChars(file_name, nullptr);
-    if (script_chars == nullptr || file_name_chars == nullptr) {
-        if (script_chars != nullptr) {
-            env->ReleaseStringUTFChars(script, script_chars);
+    return RunScript(env, vm, [&] {
+        if (!vm || !script || !file_name) {
+            return InputError(env, "Invalid nativeEvaluate arguments");
         }
-        if (file_name_chars != nullptr) {
-            env->ReleaseStringUTFChars(file_name, file_name_chars);
-        }
-        std::string error = BuildEvalEnvelope(false, std::nullopt, std::string("GetStringUTFChars failed"), std::nullopt);
-        return env->NewStringUTF(error.c_str());
-    }
-
-    std::string result = vm->Eval(script_chars, file_name_chars);
-    env->ReleaseStringUTFChars(script, script_chars);
-    env->ReleaseStringUTFChars(file_name, file_name_chars);
-    return env->NewStringUTF(result.c_str());
+        auto source = BorrowUtf(env, script);
+        if (env->ExceptionCheck() || !source) return InputError(env, "GetStringUTFChars failed");
+        auto file = BorrowUtf(env, file_name);
+        if (env->ExceptionCheck() || !file) return InputError(env, "GetStringUTFChars failed");
+        return vm->Eval(source.get(), file.get());
+    });
 }
 
 extern "C" JNIEXPORT jstring JNICALL
@@ -813,47 +800,40 @@ Java_com_ai_assistance_operit_core_tools_javascript_QuickJsNativeBridge_nativeCa
     jstring call_site
 ) {
     auto* vm = FromHandle(handle);
-    if (vm == nullptr || function_name == nullptr || args_json == nullptr || call_site == nullptr) {
-        std::string error = BuildEvalEnvelope(false, std::nullopt, std::string("Invalid nativeCallFunction arguments"), std::nullopt);
-        return env->NewStringUTF(error.c_str());
-    }
-
-    const char* function_name_chars = env->GetStringUTFChars(function_name, nullptr);
-    const char* args_json_chars = env->GetStringUTFChars(args_json, nullptr);
-    const char* call_site_chars = env->GetStringUTFChars(call_site, nullptr);
-    if (function_name_chars == nullptr || args_json_chars == nullptr || call_site_chars == nullptr) {
-        if (function_name_chars != nullptr) {
-            env->ReleaseStringUTFChars(function_name, function_name_chars);
+    return RunScript(env, vm, [&] {
+        if (!vm || !function_name || !args_json || !call_site) {
+            return InputError(env, "Invalid nativeCallFunction arguments");
         }
-        if (args_json_chars != nullptr) {
-            env->ReleaseStringUTFChars(args_json, args_json_chars);
-        }
-        if (call_site_chars != nullptr) {
-            env->ReleaseStringUTFChars(call_site, call_site_chars);
-        }
-        std::string error = BuildEvalEnvelope(false, std::nullopt, std::string("GetStringUTFChars failed"), std::nullopt);
-        return env->NewStringUTF(error.c_str());
-    }
-
-    std::string result = vm->CallFunction(function_name_chars, args_json_chars, call_site_chars);
-    env->ReleaseStringUTFChars(function_name, function_name_chars);
-    env->ReleaseStringUTFChars(args_json, args_json_chars);
-    env->ReleaseStringUTFChars(call_site, call_site_chars);
-    return env->NewStringUTF(result.c_str());
+        auto name = BorrowUtf(env, function_name);
+        if (env->ExceptionCheck() || !name) return InputError(env, "GetStringUTFChars failed");
+        auto args = BorrowUtf(env, args_json);
+        if (env->ExceptionCheck() || !args) return InputError(env, "GetStringUTFChars failed");
+        auto site = BorrowUtf(env, call_site);
+        if (env->ExceptionCheck() || !site) return InputError(env, "GetStringUTFChars failed");
+        return vm->CallFunction(name.get(), args.get(), site.get());
+    });
 }
 
 extern "C" JNIEXPORT jint JNICALL
 Java_com_ai_assistance_operit_core_tools_javascript_QuickJsNativeBridge_nativeExecutePendingJobs(
-    JNIEnv*,
+    JNIEnv* env,
     jclass,
     jlong handle,
     jint max_jobs
 ) {
     auto* vm = FromHandle(handle);
-    if (vm == nullptr || max_jobs <= 0) {
+    FinishCall finish{vm};
+    // Zero jobs also finishes a late interrupt under the Kotlin lifecycle lock.
+    // Do not enter QuickJS or wait for its execution mutex on this path.
+    if (env->ExceptionCheck() || vm == nullptr || max_jobs <= 0) {
         return 0;
     }
-    return vm->ExecutePendingJobs(max_jobs);
+    try {
+        return vm->ExecutePendingJobs(max_jobs);
+    } catch (...) {
+        ThrowBridgeFailure(env);
+        return 0;
+    }
 }
 
 extern "C" JNIEXPORT void JNICALL

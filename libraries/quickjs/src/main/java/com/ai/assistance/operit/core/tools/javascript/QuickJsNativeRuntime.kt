@@ -1,7 +1,6 @@
 package com.ai.assistance.operit.core.tools.javascript
 
 import java.io.Closeable
-import java.util.concurrent.atomic.AtomicBoolean
 import org.json.JSONObject
 
 internal object QuickJsNativeBridge {
@@ -55,15 +54,25 @@ class QuickJsNativeRuntime private constructor(
             require(memoryLimit >= 0 && stackLimit >= 0)
             val handle = QuickJsNativeBridge.nativeCreate(hostBridge, memoryLimit, stackLimit)
             require(handle != 0L) { "Failed to create QuickJS runtime" }
-            return QuickJsNativeRuntime(handle, hostBridge)
+            return try {
+                QuickJsNativeRuntime(handle, hostBridge)
+            } catch (error: Throwable) {
+                runCatching { QuickJsNativeBridge.nativeDestroy(handle) }.exceptionOrNull()?.let(error::addSuppressed)
+                throw error
+            }
         }
     }
 
-    private val closed = AtomicBoolean(false)
+    // 执行互斥与生命周期分开。中断和关闭不能等待持有 VM 的脚本或其宿主回调。
+    private val executionLock = Any()
     private val lifecycleLock = Any()
+    private var executing = false
+    private var interruptRequested = false
+    private var closing = false
+    private var closed = false
 
     fun eval(script: String, fileName: String = "<eval>"): EvalResult {
-        val resultJson = QuickJsNativeBridge.nativeEvaluate(requireHandle(), script, fileName)
+        val resultJson = withOpenHandle { QuickJsNativeBridge.nativeEvaluate(it, script, fileName) }
         return parseEvalResult(resultJson)
     }
 
@@ -72,13 +81,9 @@ class QuickJsNativeRuntime private constructor(
         argsJson: String,
         callSite: String = "<call:$functionName>"
     ): EvalResult {
-        val resultJson =
-            QuickJsNativeBridge.nativeCallFunction(
-                requireHandle(),
-                functionName,
-                argsJson,
-                callSite
-            )
+        val resultJson = withOpenHandle {
+            QuickJsNativeBridge.nativeCallFunction(it, functionName, argsJson, callSite)
+        }
         return parseEvalResult(resultJson)
     }
 
@@ -87,15 +92,15 @@ class QuickJsNativeRuntime private constructor(
             script = buildQuickJsCompatScript(),
             fileName = "<quickjs-compat>"
         )
-        executePendingJobs()
         check(result.success) {
             result.describeFailure("Failed to initialize QuickJS compat layer")
         }
+        executePendingJobs()
     }
 
     fun executePendingJobs(maxJobs: Int = 128): Int {
         require(maxJobs > 0) { "maxJobs must be > 0" }
-        return QuickJsNativeBridge.nativeExecutePendingJobs(requireHandle(), maxJobs)
+        return withOpenHandle { QuickJsNativeBridge.nativeExecutePendingJobs(it, maxJobs) }
     }
 
     fun dispatchTimer(timerId: Int): EvalResult {
@@ -105,32 +110,67 @@ class QuickJsNativeRuntime private constructor(
         )
     }
 
-    fun clearAllTimers(): EvalResult {
-        return eval(
-            script = "(function(){ if (typeof globalThis.__operitClearAllTimers === 'function') { globalThis.__operitClearAllTimers(); } return null; })()",
-            fileName = "<clear-all-timers>"
-        )
-    }
+    fun clearAllTimers(): EvalResult = eval(
+        script = "(function(){ if (typeof globalThis.__operitClearAllTimers === 'function') { globalThis.__operitClearAllTimers(); } return null; })()",
+        fileName = "<clear-all-timers>",
+    )
 
     fun interrupt() {
         synchronized(lifecycleLock) {
-            if (!closed.get()) {
+            if (!closed && executing) {
                 QuickJsNativeBridge.nativeInterrupt(handle)
+                interruptRequested = true
             }
+        }
+    }
+
+    internal fun beginClose() {
+        synchronized(lifecycleLock) {
+            if (closing || closed) return
+            closing = true
+            if (executing) QuickJsNativeBridge.nativeInterrupt(handle)
         }
     }
 
     override fun close() {
         synchronized(lifecycleLock) {
-            if (closed.compareAndSet(false, true)) {
-                QuickJsNativeBridge.nativeDestroy(handle)
+            if (closed) return
+            closed = true
+            if (executing) {
+                // 直接使用 runtime 的宿主也可在回调中关闭，由当前借用者负责归还。
+                QuickJsNativeBridge.nativeInterrupt(handle)
+                return
             }
         }
+        QuickJsNativeBridge.nativeDestroy(handle)
     }
 
-    private fun requireHandle(): Long {
-        check(!closed.get()) { "QuickJS runtime already closed" }
-        return handle
+    private inline fun <T> withOpenHandle(block: (Long) -> T): T {
+        synchronized(lifecycleLock) {
+            check(!closed && !closing) { "QuickJS runtime already closed" }
+        }
+        return synchronized(executionLock) {
+            synchronized(lifecycleLock) {
+                check(!closed && !closing) { "QuickJS runtime already closed" }
+                check(!executing) { "Cannot re-enter the QuickJS runtime" }
+                if (interruptRequested) {
+                    // 中断可能迟至上一次 JNI 返回后才到达。零预算只做原生收尾，
+                    // 在新调用开放中断之前清掉旧请求，不运行任务或覆盖上次首错。
+                    QuickJsNativeBridge.nativeExecutePendingJobs(handle, 0)
+                    interruptRequested = false
+                }
+                executing = true
+            }
+            try {
+                block(handle)
+            } finally {
+                val release = synchronized(lifecycleLock) {
+                    executing = false
+                    closed
+                }
+                if (release) QuickJsNativeBridge.nativeDestroy(handle)
+            }
+        }
     }
 
     private fun parseEvalResult(resultJson: String): EvalResult {

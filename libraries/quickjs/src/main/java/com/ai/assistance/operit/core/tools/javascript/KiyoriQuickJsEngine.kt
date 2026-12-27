@@ -5,6 +5,7 @@ import java.lang.reflect.Method
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
+import java.util.concurrent.Future
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
@@ -14,28 +15,42 @@ import org.json.JSONTokener
 
 class KiyoriQuickJsEngine : Closeable {
 
-    private val runtimeRef = AtomicReference<QuickJsNativeRuntime?>()
     private val nativeInterfaceRef = AtomicReference<Any?>()
     private val methodCache = ConcurrentHashMap<String, Method>()
     private val closed = AtomicBoolean(false)
+    private val admission = Any()
+    private val runtimeThread = AtomicReference<Thread?>()
+    private var closeTask: Future<Unit>? = null
     private val runtimeExecutor = Executors.newSingleThreadExecutor { runnable ->
-        Thread(runnable, "OperitQuickJsRuntime").apply { isDaemon = true }
+        Thread(runnable, "OperitQuickJsRuntime").apply { isDaemon = true }.also(runtimeThread::set)
     }
     private val hostDispatcher = QuickJsNativeHostDispatcher(
         dispatchTimer = ::dispatchTimerOnRuntimeThread,
         forwardCall = ::dispatchNativeCall
     )
-    private val runtime = runOnRuntimeThread {
-        QuickJsNativeRuntime.create(hostDispatcher).also { quickJs ->
-            runtimeRef.set(quickJs)
-            quickJs.installCompatLayerOrThrow()
+    private val runtime = try {
+        runOnRuntimeThread(waitUntilDone = true) {
+            val created = QuickJsNativeRuntime.create(hostDispatcher)
+            try {
+                created.installCompatLayerOrThrow()
+                created
+            } catch (error: Throwable) {
+                runCatching { created.close() }.exceptionOrNull()?.let(error::addSuppressed)
+                throw error
+            }
         }
+    } catch (error: Throwable) {
+        runCatching { hostDispatcher.close() }.exceptionOrNull()?.let(error::addSuppressed)
+        runCatching { runtimeExecutor.shutdown() }.exceptionOrNull()?.let(error::addSuppressed)
+        throw error
     }
 
     fun bindNativeInterface(instance: Any) {
-        check(!closed.get()) { "QuickJS engine already closed" }
-        nativeInterfaceRef.set(instance)
-        methodCache.clear()
+        synchronized(admission) {
+            check(!closed.get()) { "QuickJS engine already closed" }
+            nativeInterfaceRef.set(instance)
+            methodCache.clear()
+        }
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -43,10 +58,10 @@ class KiyoriQuickJsEngine : Closeable {
         check(!closed.get()) { "QuickJS engine already closed" }
         return runOnRuntimeThread {
             val result = runtime.eval(script, fileName)
-            runtime.executePendingJobs()
             if (!result.success) {
                 error(result.describeFailure("QuickJS evaluation failed"))
             }
+            if (!closed.get()) runtime.executePendingJobs()
             decodeJsonValue(result.valueJson) as T?
         }
     }
@@ -60,32 +75,64 @@ class KiyoriQuickJsEngine : Closeable {
         check(!closed.get()) { "QuickJS engine already closed" }
         return runOnRuntimeThread {
             val result = runtime.callFunction(functionName, argsJson, callSite)
-            runtime.executePendingJobs()
             if (!result.success) {
                 error(result.describeFailure("QuickJS function call failed"))
             }
+            if (!closed.get()) runtime.executePendingJobs()
             decodeJsonValue(result.valueJson) as T?
         }
     }
 
     fun interrupt() {
-        runtimeRef.get()?.interrupt()
+        runtime.interrupt()
     }
 
     override fun close() {
-        if (!closed.compareAndSet(false, true)) {
-            return
+        val onRuntimeThread = Thread.currentThread() === runtimeThread.get()
+        val task = synchronized(admission) {
+            closeTask ?: run {
+                closed.set(true)
+                val interruptFailure = runCatching { runtime.beginClose() }.exceptionOrNull()
+                // 不取消队列中的 Future，等待方必须得到拒绝或结果。当前任务退出后才可析构 VM。
+                runtimeExecutor.submit<Unit> {
+                    try {
+                        releaseRuntime(interruptFailure)
+                    } catch (failure: Throwable) {
+                        if (onRuntimeThread) {
+                            System.err.println("QuickJS deferred close failed: ${failure.javaClass.simpleName}")
+                        }
+                        throw failure
+                    }
+                }.also {
+                    closeTask = it
+                    runtimeExecutor.shutdown()
+                }
+            }
         }
-        // Runtime cleanup is dispatched to the runtime executor. Interrupt first so close does
-        // not queue behind JavaScript that never yields.
-        interrupt()
-        runCatching { runOnRuntimeThread { runtime.clearAllTimers() } }
-        hostDispatcher.close()
-        runtime.close()
-        runtimeExecutor.shutdownNow()
-        runtimeRef.set(null)
-        nativeInterfaceRef.set(null)
-        methodCache.clear()
+        // 宿主回调仍在 QuickJS 栈上；它不能等待排在自己之后的清理。
+        if (!onRuntimeThread) await(task, waitUntilDone = true)
+    }
+
+    private fun releaseRuntime(interruptFailure: Throwable?) {
+        var first = interruptFailure
+        fun release(action: () -> Unit) {
+            try {
+                action()
+            } catch (error: Throwable) {
+                val previous = first
+                if (previous == null) first = error else if (previous !== error) previous.addSuppressed(error)
+            }
+        }
+        try {
+            // 取消真正持有任务的宿主调度器；脚本的定时器表随 VM 回收。
+            // 关闭时不能再调用可能已被用户脚本改写的 __operitClearAllTimers。
+            release { hostDispatcher.close() }
+        } finally {
+            release { runtime.close() }
+            nativeInterfaceRef.set(null)
+            methodCache.clear()
+        }
+        first?.let { throw it }
     }
 
     private fun dispatchTimerOnRuntimeThread(timerId: Int) {
@@ -99,13 +146,12 @@ class KiyoriQuickJsEngine : Closeable {
                 }
                 runCatching {
                     val result = runtime.dispatchTimer(timerId)
-                    runtime.executePendingJobs()
                     if (!result.success) {
                         error(result.describeFailure("QuickJS timer callback failed"))
                     }
+                    if (!closed.get()) runtime.executePendingJobs()
                 }.getOrElse { error ->
-                    System.err.println("QuickJS timer dispatch failed: ${error.message}")
-                    error.printStackTrace()
+                    System.err.println("QuickJS timer dispatch failed: ${error.javaClass.simpleName}")
                 }
             }
         } catch (error: RejectedExecutionException) {
@@ -115,12 +161,34 @@ class KiyoriQuickJsEngine : Closeable {
         }
     }
 
-    private fun <T> runOnRuntimeThread(block: () -> T): T {
-        val future = runtimeExecutor.submit<T> { block() }
+    private fun <T> runOnRuntimeThread(waitUntilDone: Boolean = false, block: () -> T): T {
+        check(Thread.currentThread() !== runtimeThread.get()) { "Cannot re-enter the QuickJS executor" }
+        val future = synchronized(admission) {
+            check(!closed.get()) { "QuickJS engine already closed" }
+            runtimeExecutor.submit<T> {
+                check(!closed.get()) { "QuickJS engine already closed" }
+                block()
+            }
+        }
+        return await(future, waitUntilDone)
+    }
+
+    private fun <T> await(future: Future<T>, waitUntilDone: Boolean): T {
+        var interrupted = false
         try {
-            return future.get()
-        } catch (error: ExecutionException) {
-            throw (error.cause ?: error)
+            while (true) {
+                try {
+                    return future.get()
+                } catch (error: InterruptedException) {
+                    if (!waitUntilDone) throw error
+                    // 构造和关闭必须接住 VM 的所有权变更，再恢复调用方的中断状态。
+                    interrupted = true
+                } catch (error: ExecutionException) {
+                    throw (error.cause ?: error)
+                }
+            }
+        } finally {
+            if (interrupted) Thread.currentThread().interrupt()
         }
     }
 
