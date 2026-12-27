@@ -85,6 +85,7 @@ import com.kiyori.runtime.api.chat.ChatRuntimeHolder
 import com.kiyori.runtime.api.chat.ChatRuntimeSlot
 import com.kiyori.runtime.api.voice.BoundedSpeechPrefetch
 import com.kiyori.runtime.api.voice.QueuedSpeechService
+import com.kiyori.runtime.api.voice.TtsAudioFiles
 import com.kiyori.runtime.api.voice.VoiceService
 import com.kiyori.runtime.api.voice.VoiceServiceFactory
 import com.kiyori.runtime.tools.AIToolHandler
@@ -92,6 +93,8 @@ import com.kiyori.runtime.tools.system.Terminal
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -107,7 +110,6 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -131,6 +133,168 @@ sealed interface WorkspaceRewindState {
     data class Succeeded(val chatId: String, val timestamp: Long, val resend: Boolean) : WorkspaceRewindState
     data class Failed(val chatId: String, val timestamp: Long, val resend: Boolean, val historyChanged: Boolean) : WorkspaceRewindState
     data class Unknown(val chatId: String, val timestamp: Long) : WorkspaceRewindState
+}
+
+/** 流回调可从 IO 同步投递。只在短临界区登记文本，清洗、朗读和控制均在聊天页作用域执行。 */
+internal class ChatSpeechSubmissions(
+    private val scope: CoroutineScope,
+    private val paused: MutableStateFlow<Boolean>,
+    private val play: suspend (Block, suspend () -> Unit) -> Int?,
+    private val onFailure: (Int, Exception?) -> Unit,
+    private val stopEngine: suspend () -> Unit,
+) {
+    data class Block(val text: String, val interrupt: Boolean, val automatic: Boolean)
+
+    private class Session(val automatic: Boolean) {
+        val blocks = ArrayDeque<Block>()
+        var chars = 0
+        var worker: Job? = null
+        var controlsStarted = false
+        var interruptPending = true
+
+        // 仅在 inbox 内调用。即使引擎短时不响应取消，也不继续持有整轮余文。
+        fun detach(): Job? {
+            blocks.clear()
+            chars = 0
+            return worker.also { worker = null }
+        }
+    }
+
+    internal companion object {
+        const val MAX_CHARS = TtsAudioFiles.MAX_TEXT_CHARS
+        const val MAX_BLOCKS = MAX_CHARS / TtsSegmenter.MAX_SEGMENT_LENGTH
+    }
+
+    private val inbox = Any()
+    private val controls = Mutex()
+    @Volatile private var current: Session? = null
+
+    fun submit(block: Block) {
+        var previous: Job? = null
+        val next = synchronized(inbox) {
+            val session = if (block.interrupt) {
+                previous = current?.detach()
+                Session(block.automatic).also { current = it }
+            } else {
+                // 停止、出错或手动接管后，旧流的后续块不能重新开启朗读。
+                current?.takeIf { it.automatic && block.automatic } ?: return
+            }
+            // 队首播完才退还预算，连暂停中的在播块一起计费。
+            if (block.automatic && (session.blocks.size >= MAX_BLOCKS || block.text.length > MAX_CHARS - session.chars)) {
+                previous = session.detach() ?: previous
+                val rejected = Session(automatic = false)
+                current = rejected
+                scope.launch(start = CoroutineStart.LAZY) {
+                    fail(rejected, R.string.chat_speak_failed)
+                }.also { rejected.worker = it }
+            } else {
+                session.blocks.addLast(block)
+                session.chars += block.text.length
+                if (session.worker != null) return
+                scope.launch(start = CoroutineStart.LAZY) {
+                    drain(session)
+                }.also { session.worker = it }
+            }
+        }
+        previous?.cancel()
+        next.start()
+    }
+
+    private suspend fun drain(session: Session) {
+        while (true) {
+            val block = synchronized(inbox) {
+                if (session !== current) return
+                session.blocks.first()
+            }
+            val error = try {
+                beforeSubmit(session)
+                // 原始首块可能被用户清洗规则删空，打断标记留给第一句实际提交的语音。
+                val request = if (session.interruptPending && !block.interrupt) block.copy(interrupt = true) else block
+                play(request) {
+                    beforeSubmit(session)
+                    session.interruptPending = false
+                }
+            } catch (cancelled: CancellationException) {
+                val detached = synchronized(inbox) {
+                    (session === current).also { if (it) current = null }
+                }
+                if (detached) paused.value = false
+                throw cancelled
+            } catch (failure: Exception) {
+                currentCoroutineContext().ensureActive()
+                fail(session, R.string.chat_speak_failed, failure)
+                return
+            }
+            if (error != null) {
+                fail(session, error)
+                return
+            }
+            synchronized(inbox) {
+                if (session !== current) return
+                session.chars -= session.blocks.removeFirst().text.length
+                if (session.blocks.isEmpty()) {
+                    session.worker = null
+                    return
+                }
+            }
+        }
+    }
+
+    private suspend fun fail(session: Session, message: Int, cause: Exception? = null) {
+        synchronized(inbox) {
+            if (session !== current) return
+            current = null
+            session.detach()
+        }
+        paused.value = false
+        onFailure(message, cause)
+        controls.withLock { if (current == null) stopEngine() }
+    }
+
+    fun cancel() {
+        val previous = synchronized(inbox) { current?.detach().also { current = null } }
+        previous?.cancel()
+        paused.value = false
+    }
+
+    suspend fun stop(request: suspend () -> Unit) {
+        cancel()
+        controls.withLock { request() }
+    }
+
+    // 只在 controls 内首次进入该轮时清理旧暂停。首句启动前已确认的新暂停必须保留。
+    private fun startControls(session: Session) {
+        if (session.controlsStarted) return
+        session.controlsStarted = true
+        paused.value = false
+    }
+
+    private suspend fun beforeSubmit(session: Session) {
+        while (true) {
+            // 新一轮也等旧引擎控制动作退出，绝不持锁等整句播放或等待用户恢复。
+            controls.withLock {
+                currentCoroutineContext().ensureActive()
+                if (session !== current) throw CancellationException("朗读已切换")
+                startControls(session)
+                if (!paused.value) return
+            }
+            paused.first { !it }
+        }
+    }
+
+    suspend fun setPaused(target: Boolean, request: suspend () -> Boolean): Boolean {
+        val owner = current ?: return false
+        return controls.withLock {
+            if (owner !== current) return@withLock false
+            startControls(owner)
+            if (paused.value == target) return@withLock false
+            val accepted = request()
+            currentCoroutineContext().ensureActive()
+            if (owner !== current || !accepted) return@withLock false
+            paused.value = target
+            true
+        }
+    }
 }
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
@@ -173,7 +337,6 @@ class ChatViewModel internal constructor(
     // 添加语音服务
     private var voiceService: VoiceService? = null
     private var voiceStateCollectionJob: Job? = null
-    private var speechPlaybackJob: Job? = null
     private var speechControlsHideJob: Job? = null
     private val speechServicesPreferences = SpeechServicesPreferences(context)
     private val activePromptManager = ActivePromptManager.getInstance(context)
@@ -185,6 +348,13 @@ class ChatViewModel internal constructor(
     private val _isSpeechSessionActive = MutableStateFlow(false)
     val isSpeechSessionActive: StateFlow<Boolean> = _isSpeechSessionActive.asStateFlow()
     private val _isSpeechPaused = MutableStateFlow(false)
+    private val speechSubmissions = ChatSpeechSubmissions(
+        scope = viewModelScope,
+        paused = _isSpeechPaused,
+        play = ::playSpeechBlock,
+        onFailure = ::reportSpeechFailure,
+        stopEngine = ::stopFailedSpeech,
+    )
     val isSpeechPaused: StateFlow<Boolean> = _isSpeechPaused.asStateFlow()
 
     private val pendingMessageQueueStore = PendingMessageQueueStore()
@@ -3192,6 +3362,7 @@ class ChatViewModel internal constructor(
 
     override fun onCleared() {
         inputProcessingStateListenerJob?.cancel()
+        speechSubmissions.cancel()
         voiceStateCollectionJob?.cancel()
         // 清理悬浮窗资源
         floatingWindowDelegate.cleanup()
@@ -4011,7 +4182,7 @@ class ChatViewModel internal constructor(
     }
 
     private suspend fun recreateVoiceService(): Boolean {
-        voiceService?.stop()
+        voiceService?.let { service -> speechSubmissions.stop { service.stop() } }
         voiceStateCollectionJob?.cancel()
         VoiceServiceFactory.resetInstance()
         val currentVoiceService = VoiceServiceFactory.getInstance(context)
@@ -4094,126 +4265,120 @@ class ChatViewModel internal constructor(
 
     /** 朗读消息内容 */
     fun speakMessage(message: String) {
-        speakMessage(message, interrupt = true)
+        speechSubmissions.submit(ChatSpeechSubmissions.Block(message, interrupt = true, automatic = false))
     }
 
     fun speakMessage(message: String, interrupt: Boolean) {
-        if (interrupt) {
-            speechPlaybackJob?.cancel()
-            logSpeechState("cancelPlaybackJob", "reason=newInterruptingSpeak")
+        speechSubmissions.submit(ChatSpeechSubmissions.Block(message, interrupt, automatic = true))
+    }
+
+    /** 返回待提示的失败资源，成功时返回 null。 */
+    private suspend fun playSpeechBlock(
+        block: ChatSpeechSubmissions.Block,
+        beforeSubmit: suspend () -> Unit,
+    ): Int? {
+        val (message, interrupt, automatic) = block
+        cancelSpeechControlsHide("newSpeak")
+        val currentVoiceService = ensureActiveVoiceService()
+        currentCoroutineContext().ensureActive()
+        _isSpeechSessionActive.value = true
+        logSpeechState(
+            "speakMessage.start",
+            "interrupt=$interrupt provider=${currentVoiceService?.javaClass?.simpleName} rawLen=${message.length}"
+        )
+        if (currentVoiceService == null) {
+            _isSpeechSessionActive.value = false
+            logSpeechState("speakMessage.abort", "reason=noVoiceService")
+            AppLogger.e(TAG, "语音服务不可用")
+            return R.string.chat_voice_service_init_failed
         }
-        speechPlaybackJob = viewModelScope.launch {
-            try {
-                cancelSpeechControlsHide("newSpeak")
-                val currentVoiceService = ensureActiveVoiceService()
-                _isSpeechSessionActive.value = true
-                _isSpeechPaused.value = false
-                logSpeechState(
-                    "speakMessage.start",
-                    "interrupt=$interrupt provider=${currentVoiceService?.javaClass?.simpleName} rawLen=${message.length}"
-                )
-                if (currentVoiceService == null) {
-                    _isSpeechSessionActive.value = false
-                    logSpeechState("speakMessage.abort", "reason=noVoiceService")
-                    uiStateDelegate.showToast(context.getString(R.string.chat_voice_service_init_failed))
-                    AppLogger.e(TAG, "语音服务不可用")
-                    return@launch
-                }
 
-                val cleanerRegexs = speechServicesPreferences.ttsCleanerRegexsFlow.first()
-                // 先按专用语音管道剥离思考/工具/协议元数据与可视化原始 JSON，再应用用户自定义清洗正则（修复 B06）。
-                val cleanedText = TtsCleaner.cleanForSpeech(message, cleanerRegexs)
-                val cleanMessage = WaifuMessageProcessor.cleanContentForWaifu(cleanedText)
-                AppLogger.d(
-                    TAG,
-                    "speech[cleaned] rawLen=${message.length} cleanedLen=${cleanedText.length} finalLen=${cleanMessage.length}"
-                )
+        val cleanerRegexs = speechServicesPreferences.ttsCleanerRegexsFlow.first()
+        // 先按专用语音管道剥离思考/工具/协议元数据与可视化原始 JSON，再应用用户自定义清洗正则（修复 B06）。
+        val cleanedText = TtsCleaner.cleanForSpeech(message, cleanerRegexs)
+        val cleanMessage = WaifuMessageProcessor.cleanContentForWaifu(cleanedText)
+        AppLogger.d(
+            TAG,
+            "speech[cleaned] rawLen=${message.length} cleanedLen=${cleanedText.length} finalLen=${cleanMessage.length}"
+        )
 
-                if (cleanMessage.isBlank()) {
-                    AppLogger.d(TAG, "朗读内容为空，跳过请求")
-                    _isSpeechSessionActive.value = false
-                    logSpeechState("speakMessage.abort", "reason=blankAfterClean")
-                    uiStateDelegate.showToast(context.getString(R.string.chat_speak_empty_content))
-                    return@launch
-                }
+        if (cleanMessage.isBlank()) {
+            AppLogger.d(TAG, "朗读内容为空，跳过请求")
+            _isSpeechSessionActive.value = false
+            logSpeechState("speakMessage.abort", "reason=blankAfterClean")
+            uiStateDelegate.showToast(context.getString(R.string.chat_speak_empty_content))
+            return null
+        }
 
-                val segments = TtsSegmenter.splitAdaptive(cleanMessage)
-                AppLogger.d(TAG, "speech[segments] count=${segments.size} lengths=${segments.joinToString(prefix = "[", postfix = "]") { it.length.toString() }}")
-                // 暂停先于提交检查；暂停由引擎停在当前播放位置，窗口内已提交的句子不会越过暂停出声。
-                suspend fun awaitResume(index: Int) {
-                    if (!_isSpeechPaused.value) return
-                    logSpeechState("waitResume", "segmentIndex=$index")
-                    isSpeechPaused.filter { !it }.first()
-                    logSpeechState("resumeObserved", "segmentIndex=$index")
-                }
+        val segments = TtsSegmenter.splitAdaptive(cleanMessage)
+        AppLogger.d(TAG, "speech[segments] count=${segments.size} lengths=${segments.joinToString(prefix = "[", postfix = "]") { it.length.toString() }}")
+        suspend fun awaitResume() {
+            beforeSubmit()
+            if (voiceService !== currentVoiceService) throw CancellationException("语音服务已切换")
+        }
 
-                val queued = currentVoiceService as? QueuedSpeechService
-                val played =
-                    if (queued != null) {
-                        // 统一启用有界并发预取（整条朗读与流式自动朗读均走 FIFO 预取队列），
-                        // 播放当前句的同时并行合成后续句，彻底消除句间数秒等待。
-                        BoundedSpeechPrefetch().run(count = segments.size, beforeSubmit = ::awaitResume) { index ->
-                            queued.enqueueSentence(
-                                text = segments[index],
-                                rate = null,
-                                interrupt = index == 0 && interrupt,
-                            ).also {
-                                AppLogger.d(
-                                    TAG,
-                                    "speech[enqueue] index=$index/${segments.lastIndex} interrupt=${index == 0 && interrupt} len=${segments[index].length}"
-                                )
-                            }
-                        }
-                    } else {
-                        // 不支持提交/等待分离的引擎、以及并发流式分段，保持既有逐句语义；
-                        // 系统 TTS 的 speak() 提交即返回，自身按 QUEUE_ADD 排队，句间无同步合成等待。
-                        var isFirstSegment = true
-                        var allPlayed = true
-                        for ((index, segment) in segments.withIndex()) {
-                            awaitResume(index)
-                            AppLogger.d(
-                                TAG,
-                                "speech[segmentSpeak] index=$index/${segments.lastIndex} interrupt=${if (isFirstSegment) interrupt else false} len=${segment.length}"
-                            )
-                            val success = currentVoiceService.speak(
-                                text = segment,
-                                interrupt = if (isFirstSegment) interrupt else false,
-                                rate = null,
-                                pitch = null
-                            )
-                            AppLogger.d(TAG, "speech[segmentResult] index=$index success=$success provider=${currentVoiceService.javaClass.simpleName}")
-                            if (!success) {
-                                logSpeechState("segmentFailed", "index=$index")
-                                allPlayed = false
-                                break
-                            }
-                            isFirstSegment = false
-                        }
-                        allPlayed
+        val queued = if (automatic) null else currentVoiceService as? QueuedSpeechService
+        val played =
+            if (queued != null) {
+                // 仅独占整条消息的手动朗读预取后续句。
+                BoundedSpeechPrefetch().run(count = segments.size, beforeSubmit = { awaitResume() }) { index ->
+                    queued.enqueueSentence(
+                        text = segments[index],
+                        rate = null,
+                        interrupt = index == 0 && interrupt,
+                    ).also {
+                        AppLogger.d(
+                            TAG,
+                            "speech[enqueue] index=$index/${segments.lastIndex} interrupt=${index == 0 && interrupt} len=${segments[index].length}"
+                        )
                     }
-
-                if (!played) {
-                    logSpeechState("segmentFailed", "prefetch=${queued != null}")
-                    // 预取已经把窗口内的后续句提交给引擎；失败后必须真正停掉队列，
-                    // 否则那些句子会在报错提示之后继续出声。这里不能调用 stopSpeaking()——
-                    // 它会取消当前这个 Job，导致提示与状态收尾被一并取消。
-                    try {
-                        currentVoiceService.stop()
-                    } catch (e: Exception) {
-                        logSpeechState("segmentStopFailed", "type=${e::class.java.simpleName}")
-                    }
-                    uiStateDelegate.showToast(context.getString(R.string.chat_speak_failed))
                 }
-            } catch (e: CancellationException) {
-                logSpeechState(
-                    "speakMessage.cancelled",
-                    "paused=${_isSpeechPaused.value} session=${_isSpeechSessionActive.value} message=${e.message}"
-                )
-            } catch (e: Exception) {
-                logSpeechState("speakMessage.exception", "type=${e::class.java.simpleName} message=${e.message}")
-                AppLogger.e(TAG, "朗读消息失败", e)
-                uiStateDelegate.showToast(context.getString(R.string.chat_speak_message_failed, e.message ?: "Unknown error"))
+            } else {
+                // 自动朗读和没有提交句柄的引擎均逐句提交。
+                // 系统 TTS 的 speak() 提交即返回，自身按 QUEUE_ADD 排队，句间无同步合成等待。
+                var isFirstSegment = true
+                var allPlayed = true
+                for ((index, segment) in segments.withIndex()) {
+                    awaitResume()
+                    AppLogger.d(
+                        TAG,
+                        "speech[segmentSpeak] index=$index/${segments.lastIndex} interrupt=${if (isFirstSegment) interrupt else false} len=${segment.length}"
+                    )
+                    val success = currentVoiceService.speak(
+                        text = segment,
+                        interrupt = if (isFirstSegment) interrupt else false,
+                        rate = null,
+                        pitch = null
+                    )
+                    AppLogger.d(TAG, "speech[segmentResult] index=$index success=$success provider=${currentVoiceService.javaClass.simpleName}")
+                    if (!success) {
+                        logSpeechState("segmentFailed", "index=$index")
+                        allPlayed = false
+                        break
+                    }
+                    isFirstSegment = false
+                }
+                allPlayed
             }
+
+        currentCoroutineContext().ensureActive()
+        if (voiceService !== currentVoiceService) throw CancellationException("语音服务已切换")
+        return if (played) null else R.string.chat_speak_failed
+    }
+
+    private fun reportSpeechFailure(message: Int, cause: Exception?) {
+        _isSpeechSessionActive.value = false
+        logSpeechState("speakMessage.failed", "type=${cause?.javaClass?.simpleName} resource=$message")
+        uiStateDelegate.showToast(context.getString(message))
+    }
+
+    private suspend fun stopFailedSpeech() {
+        try {
+            voiceService?.stop()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (e: Exception) {
+            logSpeechState("segmentStopFailed", "type=${e::class.java.simpleName}")
         }
     }
 
@@ -4223,12 +4388,12 @@ class ChatViewModel internal constructor(
             try {
                 logSpeechState("stopSpeaking.request")
                 cancelSpeechControlsHide("stopSpeaking")
-                speechPlaybackJob?.cancel()
-                speechPlaybackJob = null
-                ensureActiveVoiceService()?.stop()
-                _isSpeechPaused.value = false
+                val service = voiceService
                 _isSpeechSessionActive.value = false
+                speechSubmissions.stop { service?.stop() }
                 logSpeechState("stopSpeaking.done")
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
                 logSpeechState("stopSpeaking.exception", "type=${e::class.java.simpleName} message=${e.message}")
                 AppLogger.e(TAG, "停止朗读失败", e)
@@ -4241,18 +4406,19 @@ class ChatViewModel internal constructor(
             try {
                 logSpeechState("pauseSpeaking.request")
                 cancelSpeechControlsHide("pauseSpeaking")
-                speechPlaybackJob?.cancel()
-                speechPlaybackJob = null
-                logSpeechState("pauseSpeaking.cancelPlaybackJob")
-                val success = ensureActiveVoiceService()?.pause() == true
+                val service = voiceService ?: return@launch
+                val success = speechSubmissions.setPaused(true) {
+                    service === voiceService && service.pause() && service === voiceService
+                }
                 if (success) {
-                    _isSpeechPaused.value = true
                     _isSpeechSessionActive.value = true
                     cancelSpeechControlsHide("pauseSpeaking.done")
                     logSpeechState("pauseSpeaking.done", "success=true")
                 } else {
                     logSpeechState("pauseSpeaking.done", "success=false")
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
                 logSpeechState("pauseSpeaking.exception", "type=${e::class.java.simpleName} message=${e.message}")
                 AppLogger.e(TAG, "暂停朗读失败", e)
@@ -4265,14 +4431,18 @@ class ChatViewModel internal constructor(
             try {
                 logSpeechState("resumeSpeaking.request")
                 cancelSpeechControlsHide("resumeSpeaking")
-                val success = ensureActiveVoiceService()?.resume() == true
+                val service = voiceService ?: return@launch
+                val success = speechSubmissions.setPaused(false) {
+                    service === voiceService && service.resume() && service === voiceService
+                }
                 if (success) {
-                    _isSpeechPaused.value = false
                     _isSpeechSessionActive.value = true
                     logSpeechState("resumeSpeaking.done", "success=true")
                 } else {
                     logSpeechState("resumeSpeaking.done", "success=false")
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
                 logSpeechState("resumeSpeaking.exception", "type=${e::class.java.simpleName} message=${e.message}")
                 AppLogger.e(TAG, "继续朗读失败", e)
