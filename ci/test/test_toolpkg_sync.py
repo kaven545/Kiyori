@@ -23,9 +23,180 @@ from sync_example_packages import (  # noqa: E402
     _prebuild_examples,
     _prebuild_planned_child_names,
     _collect_all_example_items,
+    _compute_file_sha256,
     _delete_unplanned_outputs,
+    _hot_reload_packages,
+    _sync_outputs,
+    plan_outputs,
     SyncPlanItem,
 )
+
+
+class PackageOutputIsolationTest(unittest.TestCase):
+    def setUp(self) -> None:
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name).resolve()
+        self.examples = self.root / "extensions"
+        self.examples.mkdir()
+        self.assets = self.root / "apps/android/src/main/assets/packages"
+        self.assets.mkdir(parents=True)
+        self.whitelist = self.root / "tools/example_packages/packages_whitelist.txt"
+        self.whitelist.parent.mkdir(parents=True)
+        self.whitelist.write_text("release.js\n", encoding="utf-8")
+        (self.examples / "tsconfig.json").write_text("{}", encoding="utf-8")
+        (self.examples / "release.js").write_bytes(b"release")
+        (self.examples / "demo.js").write_bytes(b"demo")
+        (self.assets / "release.js").write_bytes(b"before")
+
+    def test_alternating_modes_only_publish_default_js_and_keep_separate_state(self) -> None:
+        custom = self.root / "custom.json"
+        custom.write_text('["demo.js"]', encoding="utf-8")
+        normal = plan_outputs(self.root, "normal")
+        testing = plan_outputs(self.root, "test")
+        extra = plan_outputs(self.root, "normal", include=("demo.js",))
+        selected = plan_outputs(self.root, "normal", whitelist=custom)
+        self.assertEqual(len({p.state_dir for p in (normal, testing, extra, selected)}), 4)
+        for generation in (b"release", b"edited"):
+            (self.examples / "release.js").write_bytes(generation)
+            original = (self.assets / "release.js").read_bytes()
+            for layout in (testing, extra, selected):
+                _sync_outputs(self.root, layout, dry_run=False)
+                self.assertEqual(b"demo", (layout.packages_dir / "demo.js").read_bytes())
+                self.assertEqual(original, (self.assets / "release.js").read_bytes())
+                self.assertEqual({"release.js"}, {path.name for path in self.assets.iterdir()})
+            _sync_outputs(self.root, normal, dry_run=False)
+            self.assertEqual(generation, (self.assets / "release.js").read_bytes())
+            self.assertEqual({"release.js"}, {path.name for path in normal.packages_dir.iterdir()})
+
+    def test_preflight_rejects_missing_input_and_conflicting_names(self) -> None:
+        nested = self.examples / "another"
+        nested.mkdir()
+        (nested / "release.js").write_bytes(b"conflict")
+        for selection in ("missing.js", "another/release.js", "../release.js"):
+            with self.subTest(selection=selection), self.assertRaises((FileNotFoundError, ValueError)):
+                plan_outputs(self.root, "normal", include=(selection,))
+        self.whitelist.unlink()
+        with self.assertRaises(FileNotFoundError):
+            plan_outputs(self.root, "normal")
+        self.assertFalse((self.root / "build").exists())
+        self.assertEqual(b"before", (self.assets / "release.js").read_bytes())
+
+    def test_staging_path_cannot_redirect_into_assets(self) -> None:
+        try:
+            (self.root / "build").symlink_to(self.assets, target_is_directory=True)
+        except OSError as error:
+            self.skipTest(f"directory symlinks unavailable: {error}")
+        with self.assertRaisesRegex(ValueError, "Unsafe package output"):
+            plan_outputs(self.root, "test")
+        self.assertEqual([self.assets / "release.js"], list(self.assets.iterdir()))
+
+    def test_only_selected_managed_output_is_rebuilt_after_lock_change(self) -> None:
+        (self.examples / "release.ts").write_bytes(b"source")
+        lock = self.root / "package-lock.json"
+        lock.write_bytes(b"first")
+        normal = plan_outputs(self.root, "normal")
+        with patch("sync_example_packages._run_checked_command") as run:
+            _sync_outputs(self.root, normal, dry_run=False)
+            _sync_outputs(self.root, normal, dry_run=False)
+            self.assertEqual(1, run.call_count)
+            lock.write_bytes(b"second")
+            _sync_outputs(self.root, normal, dry_run=False)
+            self.assertEqual(2, run.call_count)
+            (self.assets / "release.js").write_bytes(b"manual edit")
+            with self.assertRaisesRegex(ValueError, "changed independently"):
+                _sync_outputs(self.root, normal, dry_run=False)
+            self.assertEqual(b"manual edit", (self.assets / "release.js").read_bytes())
+
+    def test_switching_back_rebuilds_shared_js_when_only_ts_was_restored(self) -> None:
+        source = self.examples / "release.ts"
+        shared = self.examples / "release.js"
+        source.write_bytes(b"A")
+        normal = plan_outputs(self.root, "normal")
+        testing = plan_outputs(self.root, "test")
+
+        def emit(*args, **kwargs):
+            shared.write_bytes(b"compiled-" + source.read_bytes())
+
+        with patch("sync_example_packages._run_checked_command", side_effect=emit) as run:
+            _sync_outputs(self.root, normal, dry_run=False)
+            source.write_bytes(b"B")
+            _sync_outputs(self.root, testing, dry_run=False)
+            self.assertEqual(b"compiled-B", shared.read_bytes())
+            self.assertEqual(b"compiled-A", (self.assets / "release.js").read_bytes())
+            source.write_bytes(b"A")
+            _sync_outputs(self.root, normal, dry_run=False)
+            _sync_outputs(self.root, normal, dry_run=False)
+            self.assertEqual(3, run.call_count)
+        self.assertEqual(b"compiled-A", (self.assets / "release.js").read_bytes())
+        self.assertEqual(b"compiled-B", (testing.packages_dir / "release.js").read_bytes())
+
+    def test_mixed_source_assets_and_modified_cache_fail_closed(self) -> None:
+        normal = plan_outputs(self.root, "normal")
+        unexpected = self.assets / "extra.toolpkg"
+        unexpected.write_bytes(b"unowned")
+        with self.assertRaisesRegex(ValueError, "Unexpected production asset"):
+            _sync_outputs(self.root, normal, dry_run=False)
+        self.assertEqual(b"unowned", unexpected.read_bytes())
+        self.assertEqual(b"before", (self.assets / "release.js").read_bytes())
+
+        testing = plan_outputs(self.root, "test")
+        _sync_outputs(self.root, testing, dry_run=False)
+        modified = testing.packages_dir / "demo.js"
+        modified.write_bytes(b"external edit")
+        with self.assertRaisesRegex(ValueError, "modified staging"):
+            _sync_outputs(self.root, testing, dry_run=False)
+        self.assertEqual(b"external edit", modified.read_bytes())
+
+    def test_late_archive_failure_never_publishes_earlier_js_and_dry_run_is_read_only(self) -> None:
+        package = self.examples / "bundle"
+        package.mkdir()
+        (package / "manifest.json").write_text('{"main":"main.js"}', encoding="utf-8")
+        (package / "tsconfig.json").write_text("{}", encoding="utf-8")
+        (package / "main.js").write_bytes(b"bundle")
+        self.whitelist.write_text("release.js\nbundle\n", encoding="utf-8")
+        normal = plan_outputs(self.root, "normal")
+        with patch("sync_example_packages._run_checked_command"), patch(
+            "sync_example_packages._iter_files_for_pack", return_value=[package / "manifest.json", package / "main.js"]
+        ):
+            _sync_outputs(self.root, normal, dry_run=True)
+            self.assertFalse(normal.state_dir.exists())
+            with patch("sync_example_packages._pack_toolpkg_folder", side_effect=OSError("full")):
+                with self.assertRaises(OSError):
+                    _sync_outputs(self.root, normal, dry_run=False)
+            self.assertEqual(b"before", (self.assets / "release.js").read_bytes())
+            self.assertFalse(normal.packages_dir.exists())
+            _sync_outputs(self.root, normal, dry_run=False)
+        self.assertTrue(zipfile.is_zipfile(normal.packages_dir / "bundle.toolpkg"))
+        self.assertFalse((self.assets / "bundle.toolpkg").exists())
+
+    def test_unchanged_selection_cannot_delete_modified_or_unknown_files(self) -> None:
+        testing = plan_outputs(self.root, "test")
+        _sync_outputs(self.root, testing, dry_run=False)
+        (self.examples / "demo.js").unlink()
+        reduced = plan_outputs(self.root, "test")
+        _sync_outputs(self.root, reduced, dry_run=False)
+        self.assertFalse((reduced.packages_dir / "demo.js").exists())
+        other = reduced.packages_dir / "private.js"
+        other.write_bytes(b"retain")
+        with self.assertRaises(ValueError):
+            _sync_outputs(self.root, reduced, dry_run=False)
+        self.assertEqual(b"retain", other.read_bytes())
+
+    def test_hot_reload_always_reads_selected_outputs_and_never_deletes_across_scopes(self) -> None:
+        normal = plan_outputs(self.root, "normal")
+        testing = plan_outputs(self.root, "test")
+        with patch("sync_example_packages._adb_command") as adb:
+            for layout in (normal, testing, normal):
+                _sync_outputs(self.root, layout, dry_run=False)
+                adb.reset_mock()
+                _hot_reload_packages(
+                    state_dir=layout.state_dir, packages_dir=layout.packages_dir,
+                    plans=list(layout.plans), device_serial="fixture",
+                )
+                pushed = {Path(call.args[2]) for call in adb.call_args_list if call.args[1] == "push"}
+                self.assertEqual({layout.packages_dir / plan.destination_name for plan in layout.plans}, pushed)
+                self.assertFalse(any("rm" in call.args for call in adb.call_args_list))
 
 
 class ToolPkgRuntimeFilesTest(unittest.TestCase):
@@ -46,7 +217,8 @@ class ToolPkgRuntimeFilesTest(unittest.TestCase):
                 for name in names:
                     (packages / name).write_bytes((examples / name).read_bytes())
                 (packages / "retired.js").write_text("retired", encoding="utf-8")
-                self.assertEqual(1, _delete_unplanned_outputs(packages, destinations, dry_run=False))
+                owned = {"retired.js": "old:" + _compute_file_sha256(packages / "retired.js")}
+                self.assertEqual(1, _delete_unplanned_outputs(packages, destinations, owned=owned, dry_run=False))
                 for name in names:
                     self.assertEqual((examples / name).read_bytes(), (packages / name).read_bytes())
 
@@ -62,6 +234,7 @@ class ToolPkgRuntimeFilesTest(unittest.TestCase):
             source = child / "index.ts"
             source.write_text("export const value = 1;", encoding="utf-8")
             plan = SyncPlanItem("copy", examples / "bundle.js", "bundle.js")
+            plan.source.write_bytes(b"compiled bundle")
             state = {}
             self.assertEqual(_prebuild_planned_child_names(examples, [plan]), {"bundle"})
             with patch("sync_example_packages._run_checked_command") as run:
@@ -72,6 +245,10 @@ class ToolPkgRuntimeFilesTest(unittest.TestCase):
                 run.reset_mock()
                 _prebuild_examples(root, examples, [plan], dry_run=False, local_state=state)
                 run.assert_not_called()
+                plan.source.write_bytes(b"other selection")
+                _prebuild_examples(root, examples, [plan], dry_run=False, local_state=state)
+                self.assertEqual(run.call_count, 2)
+                run.reset_mock()
                 source.write_text("export const value = 2;", encoding="utf-8")
                 _prebuild_examples(root, examples, [plan], dry_run=False, local_state=state)
                 self.assertEqual(run.call_count, 2)

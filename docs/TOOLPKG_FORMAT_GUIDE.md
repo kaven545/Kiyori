@@ -990,8 +990,8 @@ python tools/example_packages/sync_example_packages.py --include template_try
 # 查看打包结果（不实际写入）
 python tools/example_packages/sync_example_packages.py --dry-run
 
-# 删除不在白名单中的包
-python tools/example_packages/sync_example_packages.py --delete-extra
+# 测试全部示例，保持正式资产不变且不连接设备
+python tools/example_packages/sync_example_packages.py --mode test --no-hot-reload
 ```
 
 **工作原理**：
@@ -999,7 +999,9 @@ python tools/example_packages/sync_example_packages.py --delete-extra
 1. 扫描 `extensions/` 目录
 2. 查找包含 `manifest.json` 或 `manifest.hjson` 的文件夹
 3. 生成示例 `.toolpkg` ZIP 文件
-4. 输出到 `apps/android/src/main/assets/packages/` 目录
+4. 默认同步暂存到 `build/example_packages/normal/packages/`，仅将清单内的普通 JS 同步至 `apps/android/src/main/assets/packages/`。
+   测试模式写入 `build/example_packages/test/packages/`，额外选择与自定义清单使用独立目录。
+   各模式复用预编译结果时核对共享生成物。只清理本次暂存目录内可核实归属的旧包，兼容选项 `--delete-extra` 不扩大范围。
 
 该脚本用于维护历史示例资产，不替代当前 Android 构建中的
 `generateBundledToolPkgAssets` scanner/builder 门禁。正式预置包以 Gradle 生成结果为准。
@@ -1400,7 +1402,7 @@ const iconPath = await ToolPkg.readResource('icon');
 
 ### 8.1 内置包
 
-将 `.toolpkg` 文件放入 `apps/android/src/main/assets/packages/` 目录，会被打包到 APK 中。
+正式内置归档由 Gradle 的 `generateBundledToolPkgAssets` 生成。请勿把本地测试归档复制到源码资产目录。
 
 ### 8.2 外部包
 
@@ -1727,11 +1729,11 @@ windows_control/
 ### 11.2 打包命令
 
 ```bash
-# 打包 windows_control
-python tools/example_packages/sync_example_packages.py --include windows_control
+# windows_control 已在默认清单中
+python tools/example_packages/sync_example_packages.py --no-hot-reload
 
 # 查看打包结果
-ls -lh apps/android/src/main/assets/packages/windows_control.toolpkg
+ls -lh build/example_packages/normal/packages/windows_control.toolpkg
 ```
 
 ## 12. 参考资料
