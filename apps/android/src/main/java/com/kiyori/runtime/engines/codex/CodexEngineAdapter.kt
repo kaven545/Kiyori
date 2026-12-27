@@ -24,6 +24,7 @@ import com.kiyori.capability.engines.ProbeMode
 import com.kiyori.capability.engines.ReconcileResult
 import com.kiyori.capability.engines.ResumeRef
 import com.kiyori.capability.engines.RunId
+import com.kiyori.capability.engines.RunSettlement
 import com.kiyori.capability.engines.RuntimeId
 import com.kiyori.capability.engines.RuntimeInstallState
 import com.kiyori.capability.engines.SecurityLevel
@@ -239,6 +240,8 @@ class CodexEngineAdapter(
                 resumeRef = resume,
                 clientVersion = clientVersion,
                 toolHandler = toolHandler,
+                // 现有装配传入双角色宿主。仅在边界提取能力，关闭时不再从实际执行器推断。
+                settlement = toolHandler as? RunSettlement,
                 onSparseQuotaPush = onSparseQuotaPush,
                 onSessionLeaseClosed = onSessionLeaseClosed,
                 clockMillis = clockMillis,
@@ -985,6 +988,7 @@ internal class LiveCodexSession(
     private val resumeRef: ResumeRef?,
     private val clientVersion: String,
     private val toolHandler: CodexToolHandler?,
+    private val settlement: RunSettlement?,
     private val onSparseQuotaPush: ((com.kiyori.data.engines.QuotaSessionLease, com.kiyori.capability.engines.CodexSource, SparseQuotaUpdate) -> Unit)? = null,
     private val onSessionLeaseClosed: ((String) -> Unit)? = null,
     private val clockMillis: () -> Long = System::currentTimeMillis,
@@ -1870,10 +1874,13 @@ internal class LiveCodexSession(
         runCatching { peer?.close() }
         scope.cancel()
         val settledRun = activeRunId
-        val convTools = toolHandler as? com.kiyori.integration.ai.engines.ConversationTools
-        if (settledRun != null && convTools != null) {
-            runCatching { convTools.stagedWrites.cleanupRun(settledRun) }
-            runCatching { convTools.onRunSettled(settledRun) }
+        if (settledRun != null && settlement != null) {
+            runCatching { settlement.settleRun(settledRun) }.onFailure {
+                // 结算端与诊断均不能阻止旧会话释放租约、通道与串行门。
+                runCatching {
+                    com.kiyori.platform.logging.KiyoriLogger.w("CodexSession", "Run settlement failed")
+                }
+            }
         }
         runCatching {
             if (reason == CloseReason.USER_STOP || reason == CloseReason.AUTH_REVOKED) {

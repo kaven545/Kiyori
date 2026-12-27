@@ -13,6 +13,7 @@ import com.kiyori.capability.engines.CodexWorkspaceRoot
 import com.kiyori.capability.engines.FileRead
 import com.kiyori.capability.engines.FundingRef
 import com.kiyori.capability.engines.RunId
+import com.kiyori.capability.engines.RunSettlement
 import com.kiyori.capability.engines.WorkspaceArtifactAction
 import com.kiyori.capability.engines.WorkspaceArtifactReceipt
 import com.kiyori.capability.engines.WorkspaceMutationOutcome
@@ -79,6 +80,21 @@ data class ToolConfirmation(
     val allowSessionApprove: Boolean = true,
 )
 
+/** 清理草稿和回收工具去重记录相互独立。关闭路径只记录失败阶段，不带调用参数。 */
+internal suspend fun settleConversationRun(
+    runId: RunId,
+    cleanup: suspend (RunId) -> Unit,
+    settle: (RunId) -> Unit,
+    warn: (String) -> Unit = { com.kiyori.platform.logging.KiyoriLogger.w("ConversationTools", it) },
+) {
+    runCatching { cleanup(runId) }.onFailure {
+        runCatching { warn("Staged write cleanup failed") }
+    }
+    runCatching { settle(runId) }.onFailure {
+        runCatching { warn("Tool call settlement failed") }
+    }
+}
+
 /**
  * Unified Kiyori capability bridge for Codex dynamic tools.
  *
@@ -103,7 +119,7 @@ class ConversationTools internal constructor(
     private val artifactIndex: com.kiyori.data.engines.ArtifactIndex? = null,
     private val artifactTransferService: ArtifactTransferService? = null,
     private val terminalSessionBroker: TerminalSessionBroker? = null,
-) : CodexToolHandler {
+) : CodexToolHandler, RunSettlement {
     internal data class HostAuthContext(
         val funding: FundingRef,
         val grantEpoch: Long,
@@ -148,6 +164,10 @@ class ConversationTools internal constructor(
 
     fun artifactReceiptsForRun(runId: RunId): List<WorkspaceArtifactReceipt> =
         _artifactReceipts.value.filter { it.runId == runId }
+
+    override suspend fun settleRun(runId: RunId) {
+        settleConversationRun(runId, stagedWrites::cleanupRun, ::onRunSettled)
+    }
 
     fun onRunSettled(runId: RunId) {
         synchronized(callDedupLock) {
