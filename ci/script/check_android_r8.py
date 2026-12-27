@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from collections.abc import Callable, Iterable
 import hashlib
 import json
 from pathlib import Path
@@ -62,6 +63,31 @@ JNI_METHODS = {
     },
 }
 CALLBACKS = {OBSERVER: {"onProgress": "(III)V", "onPerformance": "(IJJJ)V"}}
+
+# GetObjectClass 允许实现类改名，GetMethodID 仍需在原始 DEX 中找到精确的名字和描述符。
+JS = "com.ai.assistance.operit.core.tools.javascript."
+HOST = JS + "QuickJsNativeRuntime$HostBridge"
+DISPATCHER = JS + "QuickJsNativeHostDispatcher"
+LLAMA = "com.ai.assistance.llama."
+MNN = "com.ai.assistance.mnn."
+LLAMA_TOKEN = LLAMA + "LlamaNative$GenerationCallback"
+MNN_TOKEN = MNN + "MNNLlmNative$GenerationCallback"
+AUDIO = MNN + "MNNLlmNative$AudioDataCallback"
+NODE = "com.webtoapp.core.nodejs.NodeJniOutputBridge"
+WEB_CONFIG = "com.webtoapp.data.model.WebViewConfig"
+PAIR = "kotlin.Pair"
+INTERFACES = {
+    HOST: ("onCall", f"({STRING}{STRING}){STRING}"),
+    LLAMA_TOKEN: ("onToken", f"({STRING})Z"),
+    MNN_TOKEN: ("onToken", f"({STRING})Z"),
+    AUDIO: ("onAudioData", "([FZ)Z"),
+}
+# 同一个接口可能仍有一个实现存活，分别盘点两个 MNN 入口。后缀由 Kotlin 编译器生成。
+TOKEN_SITES = {
+    LLAMA + "LlamaSession$generateStream$": LLAMA_TOKEN,
+    MNN + "MNNLlmSession$generateStream$": MNN_TOKEN,
+    MNN + "MNNLlmSession$generateStreamStructured$": MNN_TOKEN,
+}
 
 
 _L8 = b"# L8 Desugaring Mapping\n"
@@ -124,7 +150,7 @@ def _mapping_hashes(source: BinaryIO) -> tuple[str, str]:
     return digest.hexdigest(), digest.hexdigest()
 
 
-def mapping_id(mapping: Path) -> str:
+def mapping_id(mapping: Path, *, reverse_names: dict[str, str] | None = None) -> str:
     """Verify the complete file body and the original R8 mapping bound to the DEX."""
     with mapping.open("rb") as source:
         headers = {}
@@ -144,11 +170,27 @@ def mapping_id(mapping: Path) -> str:
         identifier = headers.get("pg_map_id", "")
         if not re.fullmatch("[a-f0-9]{7,64}", identifier):
             raise ValueError("Invalid R8 mapping ID")
+        body = source.tell()
         raw, complete = _mapping_hashes(source)
         if (raw == hashlib.sha256(b"").hexdigest()
                 or headers.get("pg_map_hash") != "SHA-256 " + complete
                 or not raw.startswith(identifier)):
             raise ValueError("R8 mapping hash mismatch or empty mapping")
+        if reverse_names is not None:
+            # 不在调用外部工具后重新按路径打开 mapping。二次流读只取类头并核实同一正文。
+            source.seek(body)
+            digest = hashlib.sha256()
+
+            def class_headers() -> Iterable[str]:
+                for entry in source:
+                    digest.update(entry)
+                    if not entry.startswith((b" ", b"#", b"\t")) and entry.rstrip().endswith(b":"):
+                        yield entry.decode("utf-8")
+
+            names = _reverse_names(class_headers())
+            if digest.hexdigest() != complete:
+                raise ValueError("R8 mapping changed during class lookup")
+            reverse_names.update(names)
         return identifier
 
 
@@ -179,11 +221,16 @@ def check_marker(archive: Path, identifier: str) -> None:
     raise ValueError("No R8 DEX marker matches this mapping")
 
 
-def check_class(owner: str, smali: str) -> None:
+def _class_flags(owner: str, smali: str) -> set[str]:
     descriptor = "L" + owner.replace(".", "/") + ";"
-    classes = [line.split()[-1] for line in smali.splitlines() if line.startswith(".class ")]
-    if classes != [descriptor]:
+    classes = [line.split() for line in smali.splitlines() if line.startswith(".class ")]
+    if len(classes) != 1 or classes[0][-1] != descriptor:
         raise ValueError(f"Missing or ambiguous DEX class: {owner}")
+    return set(classes[0][1:-1])
+
+
+def check_class(owner: str, smali: str) -> None:
+    _class_flags(owner, smali)
     methods = JNI_METHODS.get(owner) or CALLBACKS[owner]
     for name, signature in methods.items():
         declarations = [line.split() for line in smali.splitlines()
@@ -198,18 +245,118 @@ def check_class(owner: str, smali: str) -> None:
             raise ValueError(f"Expected public instance callback: {owner}.{name}")
 
 
-def audit(apk: Path, mapping: Path, apkanalyzer: Path) -> dict[str, object]:
+def _reverse_names(lines: Iterable[str]) -> dict[str, str]:
+    """Keep only class headers from the verified mapping. Never translate member names."""
+    wanted = {*INTERFACES, DISPATCHER, NODE, WEB_CONFIG}
+    result = {}
+    for line in lines:
+        if line.startswith((" ", "#", "\t")):
+            continue
+        match = re.fullmatch(r"(\S+) -> (\S+):", line.rstrip())
+        if match and (match[1] in wanted or match[1].startswith(tuple(TOKEN_SITES))):
+            # The Windows apkanalyzer launcher is a batch file. Only forward binary class names.
+            if not re.fullmatch(r"[\w$]+(?:\.[\w$]+)*", match[2]):
+                raise ValueError("Invalid reverse JNI class mapping")
+            if match[1] in result and result[match[1]] != match[2]:
+                raise ValueError("Conflicting R8 class mappings for a reverse JNI contract")
+            result[match[1]] = match[2]
+    return result
+
+
+def check_instance(owner: str, smali: str, name: str, descriptor: str, *,
+                   interface: bool = False, implements: str | None = None) -> None:
+    flags = _class_flags(owner, smali)
+    if interface != ("interface" in flags) or (not interface and "abstract" in flags):
+        raise ValueError(f"Unexpected DEX class kind: {owner}")
+    if implements is not None:
+        expected = "L" + implements.replace(".", "/") + ";"
+        if not any(line.split() == [".implements", expected] for line in smali.splitlines()):
+            raise ValueError(f"Missing DEX interface: {owner}")
+    # GetMethodID lookup includes the signature. Other descriptors, including synthetic
+    # overloads, do not satisfy it. Reject duplicates of the exact signature.
+    matches = [line.split() for line in smali.splitlines()
+               if line.startswith(".method ") and line.split()[-1] == name + descriptor]
+    if len(matches) != 1:
+        raise ValueError(f"Missing or ambiguous DEX instance method: {owner}.{name}")
+    modifiers = set(matches[0][1:-1])
+    if ("public" not in modifiers or {"private", "protected", "native", "static"} & modifiers
+            or interface != ("abstract" in modifiers)
+            or (name == "<init>") != ("constructor" in modifiers)):
+        raise ValueError(f"Invalid DEX instance flags: {owner}.{name}")
+
+
+def _check_web_config(owner: str, smali: str) -> None:
+    # 首批仅核对原版本明确按字段名合并的三个布尔值。旧项目读回仍需独立验证。
+    check_instance(owner, smali, "<init>", "()V")
+    fields = [line.split("=", 1)[0].split() for line in smali.splitlines() if line.startswith(".field ")]
+    for name in ("javaScriptEnabled", "domStorageEnabled", "allowFileAccess"):
+        found = [parts for parts in fields if parts[-1] == name + ":Z"]
+        if len(found) != 1 or {"static", "transient"} & set(found[0][1:-1]):
+            raise ValueError(f"Missing or non-persistent WebViewConfig field: {name}")
+
+
+def reverse_contract_gaps(names: dict[str, str], read: Callable[[str], str]) -> list[str]:
+    """Report source-side identities only, without analyzer output, file paths or mapped names."""
+    gaps = []
+
+    def inspect(label: str, owner: str, check: Callable[[str], None]) -> None:
+        try:
+            check(read(owner))
+        except RuntimeError:
+            gaps.append(label + ": analyzer unavailable")
+        except ValueError:
+            gaps.append(label + ": DEX contract mismatch")
+
+    for original, method in INTERFACES.items():
+        owner = names.get(original, original)
+        inspect(original, owner, lambda code: check_instance(owner, code, *method, interface=True))
+
+    dispatcher = names.get(DISPATCHER, DISPATCHER)
+    inspect(DISPATCHER, dispatcher, lambda code: check_instance(
+        dispatcher, code, *INTERFACES[HOST], implements=names.get(HOST, HOST)))
+    node = names.get(NODE, NODE)
+    inspect(NODE, node, lambda code: check_instance(node, code, "onOutput", f"({STRING}Z)V"))
+    config = names.get(WEB_CONFIG, WEB_CONFIG)
+    inspect(WEB_CONFIG, config, lambda code: _check_web_config(config, code))
+
+    # FindClass("kotlin/Pair") 按原名执行，不能用 mapping 中的替代类名通过检查。
+    def check_pair(code: str) -> None:
+        for getter in ("getFirst", "getSecond"):
+            check_instance(PAIR, code, getter, "()Ljava/lang/Object;")
+
+    inspect(PAIR, PAIR, check_pair)
+    for prefix, interface in TOKEN_SITES.items():
+        candidates = {mapped for source, mapped in names.items() if source.startswith(prefix)}
+        for candidate in sorted(candidates):
+            try:
+                check_instance(candidate, read(candidate), *INTERFACES[interface],
+                               implements=names.get(interface, interface))
+            except (RuntimeError, ValueError):
+                # 同作用域可能含普通 lambda，只有真正实现该接口的具体类才算命中。
+                continue
+            break
+        else:
+            gaps.append(prefix + (": implementation unverified" if candidates else ": missing mapping"))
+    return gaps
+
+
+def audit(apk: Path, mapping: Path, apkanalyzer: Path, *, require_reverse: bool = False) -> dict[str, object]:
     if not apkanalyzer.is_file():
         raise ValueError(f"Missing apkanalyzer: {apkanalyzer}")
-    identifier = mapping_id(mapping)
+    names: dict[str, str] = {}
+    identifier = mapping_id(mapping, reverse_names=names)
     check_marker(apk, identifier)
     for owner in (*JNI_METHODS, *CALLBACKS):
         # 不传入反混淆文件。验证安装后真正存在的类名与方法签名。
         check_class(owner, _run_apkanalyzer(apkanalyzer, ["dex", "code", "--class", owner], apk))
+    gaps = reverse_contract_gaps(names, lambda owner: _run_apkanalyzer(
+        apkanalyzer, ["dex", "code", "--class", owner], apk))
+    if gaps and require_reverse:
+        raise ValueError("Unverified reverse contracts: " + ", ".join(gaps))
     with apk.open("rb") as source:
         return {"archiveSha256": hashlib.file_digest(source, "sha256").hexdigest(),
                 "r8MapId": identifier, "jniMethods": sum(map(len, JNI_METHODS.values())),
-                "callbacks": sum(map(len, CALLBACKS.values()))}
+                "callbacks": sum(map(len, CALLBACKS.values())), "reverseContractGaps": gaps}
 
 
 def main() -> None:
@@ -217,8 +364,11 @@ def main() -> None:
     parser.add_argument("--apk", required=True, type=Path)
     parser.add_argument("--mapping", required=True, type=Path)
     parser.add_argument("--apkanalyzer", required=True, type=Path)
+    parser.add_argument("--require-reverse-contracts", action="store_true",
+                        help="Fail on reverse JNI and persisted-field gaps after baseline review")
     args = parser.parse_args()
-    print(json.dumps(audit(args.apk, args.mapping, args.apkanalyzer), indent=2))
+    print(json.dumps(audit(args.apk, args.mapping, args.apkanalyzer,
+                           require_reverse=args.require_reverse_contracts), indent=2))
 
 
 if __name__ == "__main__":
