@@ -88,7 +88,7 @@ import com.kiyori.data.engines.WorkspaceRootEntity
         RuntimeOperationEntity::class,
     ],
     version = AppDatabase.CURRENT_SCHEMA_VERSION,
-    exportSchema = false
+    exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
 

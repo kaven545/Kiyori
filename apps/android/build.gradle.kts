@@ -37,9 +37,12 @@ plugins {
 // 必须读取版本控制中的原模型，否则已有数据库无法打开，且不能靠清库恢复。
 val objectBoxModelFile = layout.projectDirectory.file("objectbox-models/default.json")
 check(objectBoxModelFile.asFile.isFile) { "Missing versioned ObjectBox model: $objectBoxModelFile" }
+// Never let a new processor run overwrite the reviewed androidTest fixture.
+val appRoomSchemaExport = layout.buildDirectory.dir("generated/roomSchemas")
 kapt {
     arguments {
         arg("objectbox.modelPath", objectBoxModelFile.asFile.absolutePath)
+        arg("room.schemaLocation", appRoomSchemaExport.get().asFile.absolutePath)
     }
 }
 tasks.matching { it.name.startsWith("kapt") && it.name.endsWith("Kotlin") }.configureEach {
@@ -619,6 +622,9 @@ android {
             java.directories += "src/compatibility/java"
             kotlin.directories += "src/compatibility/java"
             aidl.directories += "src/compatibility/aidl"
+        }
+        getByName("androidTest") {
+            assets.directories += "schemas"
         }
     }
     bundle {
