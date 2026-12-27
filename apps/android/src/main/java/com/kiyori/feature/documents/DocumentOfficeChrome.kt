@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -547,6 +548,68 @@ internal fun DocumentOfficeDrawerHeader(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun DocumentOfficeParagraphControls(
+    editable: Boolean,
+    palette: DocumentOfficePalette,
+    onCommand: (String) -> Unit,
+) {
+    val tint = if (editable) palette.ink else palette.disabled
+    fun Modifier.command(name: String) = clickable(enabled = editable, role = Role.Button) {
+        if (editable) onCommand(name)
+    }
+
+    Surface(shape = KiyoriUiShapes.card, color = palette.card) {
+        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+            // 按扣除两层边距后的实际宽度逐个排入完整触区，横滑仍由外层 Pager 处理。
+            FlowRow(
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+            ) {
+                listOf(
+                    Triple("左对齐", Icons.Outlined.FormatAlignLeft, ".uno:LeftPara"),
+                    Triple("居中", Icons.Outlined.FormatAlignCenter, ".uno:CenterPara"),
+                    Triple("右对齐", Icons.Outlined.FormatAlignRight, ".uno:RightPara"),
+                    Triple("两端对齐", Icons.Outlined.FormatAlignJustify, ".uno:JustifyPara"),
+                    Triple("减少缩进", Icons.AutoMirrored.Outlined.FormatIndentDecrease, ".uno:DecrementIndent"),
+                    Triple("增加缩进", Icons.AutoMirrored.Outlined.FormatIndentIncrease, ".uno:IncrementIndent"),
+                ).forEach { (label, icon, name) ->
+                    Box(Modifier.size(48.dp).command(name), contentAlignment = Alignment.Center) {
+                        Icon(icon, label, Modifier.size(21.dp), tint = tint)
+                    }
+                }
+            }
+            HorizontalDivider(Modifier.padding(horizontal = 14.dp, vertical = 6.dp), color = palette.divider)
+            FlowRow(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Row(
+                    Modifier.heightIn(min = 48.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(Icons.Outlined.FormatLineSpacing, null, Modifier.size(20.dp), tint = tint)
+                    Text("行距", color = tint, style = MaterialTheme.typography.bodyMedium)
+                }
+                listOf("单倍" to ".uno:SpacePara1", "1.5 倍" to ".uno:SpacePara15", "双倍" to ".uno:SpacePara2").forEach { (label, name) ->
+                    Box(
+                        Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                            .command(name)
+                            .background(palette.panel, KiyoriUiShapes.control)
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(label, style = MaterialTheme.typography.labelMedium, color = tint)
+                    }
+                }
+            }
+        }
+    }
+}
+
 /**
  * WPS 风格六标签底部工具面板（对齐浏览器历史/下载抽屉同款全高结构：
  * 顶部 surface 固定标题与可滑标签栏 + 下方 HorizontalPager 占满剩余全部视口高度，
@@ -732,58 +795,9 @@ internal fun DocumentOfficeToolsDrawer(
                         onHighlightColorSelected = { lastHighlightColor = it },
                     ) { name, arguments -> workspace.executeOfficeCommand(name, arguments) }
 
-                    // 段落卡片：对齐 + 缩进 + 行距（真实图标！）
                     OfficeSectionLabel("段落", palette)
-                    Surface(shape = KiyoriUiShapes.card, color = palette.card) {
-                        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                            Row(
-                                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
-                                horizontalArrangement = Arrangement.SpaceEvenly,
-                            ) {
-                                listOf(
-                                    Triple("左对齐", Icons.Outlined.FormatAlignLeft, ".uno:LeftPara"),
-                                    Triple("居中", Icons.Outlined.FormatAlignCenter, ".uno:CenterPara"),
-                                    Triple("右对齐", Icons.Outlined.FormatAlignRight, ".uno:RightPara"),
-                                    Triple("两端对齐", Icons.Outlined.FormatAlignJustify, ".uno:JustifyPara"),
-                                    Triple("减少缩进", Icons.AutoMirrored.Outlined.FormatIndentDecrease, ".uno:DecrementIndent"),
-                                    Triple("增加缩进", Icons.AutoMirrored.Outlined.FormatIndentIncrease, ".uno:IncrementIndent"),
-                                ).forEach { (label, icon, command) ->
-                                    Box(
-                                        Modifier
-                                            .size(44.dp)
-                                            .clip(KiyoriUiShapes.control)
-                                            .clickable(enabled = editable) { workspace.executeOfficeCommand(command) },
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(icon, label, Modifier.size(21.dp), tint = if (editable) palette.ink else palette.disabled)
-                                    }
-                                }
-                            }
-                            HorizontalDivider(Modifier.padding(horizontal = 14.dp, vertical = 6.dp), color = palette.divider)
-                            Row(
-                                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Icon(Icons.Outlined.FormatLineSpacing, null, Modifier.size(20.dp), tint = if (editable) palette.ink else palette.disabled)
-                                Text("行距", color = if (editable) palette.ink else palette.disabled, style = MaterialTheme.typography.bodyMedium)
-                                Spacer(Modifier.weight(1f))
-                                listOf("单倍" to ".uno:SpacePara1", "1.5 倍" to ".uno:SpacePara15", "双倍" to ".uno:SpacePara2").forEach { (label, cmd) ->
-                                    Surface(
-                                        shape = KiyoriUiShapes.control,
-                                        color = palette.panel,
-                                        modifier = Modifier.clip(KiyoriUiShapes.control).clickable(enabled = editable) { workspace.executeOfficeCommand(cmd) },
-                                    ) {
-                                        Text(
-                                            label,
-                                            Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = if (editable) palette.ink else palette.disabled,
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                    DocumentOfficeParagraphControls(editable, palette) { command ->
+                        workspace.executeOfficeCommand(command)
                     }
 
                     // 项目编号卡片
