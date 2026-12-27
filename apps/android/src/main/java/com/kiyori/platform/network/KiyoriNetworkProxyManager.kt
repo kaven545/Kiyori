@@ -26,7 +26,6 @@ import java.net.URL
 import java.net.URLConnection
 import java.util.UUID
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -109,6 +108,56 @@ internal fun shouldApplyReadinessCompletion(
     completionGeneration == currentGeneration &&
         currentState == KiyoriNetworkProxyReadiness.RECONCILING
 
+/** One result per generation, shared by navigation, startup and runtime reconciliation. */
+internal class ProxyReadiness {
+    @Volatile
+    var state = KiyoriNetworkProxyReadiness.NOT_STARTED
+        private set
+
+    @Volatile
+    var generation = 0L
+        private set
+
+    private var attempt: CompletableDeferred<Result<Unit>>? = null
+
+    @Synchronized
+    fun begin(supersededBy: Throwable? = null): Long {
+        if (supersededBy == null && state == KiyoriNetworkProxyReadiness.RECONCILING) {
+            return generation
+        }
+        val previous = attempt.takeIf { state == KiyoriNetworkProxyReadiness.RECONCILING }
+        generation += 1L
+        state = KiyoriNetworkProxyReadiness.RECONCILING
+        attempt = CompletableDeferred()
+        if (supersededBy != null) previous?.complete(Result.failure(supersededBy))
+        return generation
+    }
+
+    suspend fun await() {
+        val current = synchronized(this) { checkNotNull(attempt) }
+        current.await().getOrThrow()
+    }
+
+    fun readConfig(
+        generation: Long,
+        load: () -> KiyoriNetworkProxyConfig,
+    ): KiyoriNetworkProxyConfig = try {
+        load()
+    } catch (error: Exception) {
+        // Startup runs only once. A failed read must also wake already waiting WebViews.
+        complete(generation, Result.failure(error))
+        throw error
+    }
+
+    @Synchronized
+    fun complete(completionGeneration: Long, result: Result<Unit>) {
+        if (!shouldApplyReadinessCompletion(completionGeneration, generation, state)) return
+        // Publish the result before a runtime failure can invalidate this generation.
+        state = if (result.isSuccess) KiyoriNetworkProxyReadiness.READY else KiyoriNetworkProxyReadiness.FAILED
+        checkNotNull(attempt).complete(result)
+    }
+}
+
 class KiyoriNetworkProxyManager private constructor(context: Context) {
     companion object {
         private const val AUTOMATIC_RECOVERY_WINDOW_MILLIS = 5 * 60 * 1000L
@@ -137,14 +186,10 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
     private val mutationMutex = Mutex()
     private val nodeTestMutex = Mutex()
     private val runtimeRecoveryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val readinessLock = Any()
-    @Volatile private var readinessState = KiyoriNetworkProxyReadiness.NOT_STARTED
-    @Volatile private var readinessGeneration = 0L
-    @Volatile private var readinessFailure: Throwable? = null
-    @Volatile private var readinessAttempt: CompletableDeferred<Result<Unit>>? = null
+    private val readiness = ProxyReadiness()
     @Volatile private var appliedWebViewProxyFingerprint: String? = null
-    private val startupReconciliationScheduled = AtomicBoolean(false)
-    private val startupReconciliationLaunched = AtomicBoolean(false)
+    private var startupReconciliationScheduled = false
+    private var startupReconciliationLaunched = false
     @Volatile private var browserWebViewRuntimeReady = false
     private val mutableExternalNetworkRouteState = MutableStateFlow(KiyoriExternalNetworkRouteState())
     @Volatile private var externalNetworkRouteRevision = 0L
@@ -228,10 +273,12 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
 
     fun clearLog() = proxyLog.clear()
 
-    fun scheduleStartupReconciliation() {
-        if (!startupReconciliationScheduled.compareAndSet(false, true)) return
+    fun scheduleStartupReconciliation() = synchronized(readiness) {
+        if (startupReconciliationScheduled) return@synchronized
+        startupReconciliationScheduled = true
+        // Publish the shared attempt before a concurrent waiter or provider can proceed.
+        readiness.begin()
         runtime.scheduleStaleRuntimeCleanup()
-        beginReadinessAttempt()
         startStartupReconciliationIfReady()
     }
 
@@ -241,10 +288,10 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
      * the provider still rejects the override call. Browser creation is the single readiness
      * signal, so startup reconciliation begins only after that WebView exists.
      */
-    internal fun notifyBrowserWebViewRuntimeReady() {
-        if (browserWebViewRuntimeReady) return
+    internal fun notifyBrowserWebViewRuntimeReady() = synchronized(readiness) {
+        if (browserWebViewRuntimeReady) return@synchronized
+        readiness.begin()
         browserWebViewRuntimeReady = true
-        beginReadinessAttempt()
         startStartupReconciliationIfReady()
     }
 
@@ -450,14 +497,14 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
     private fun startStartupReconciliationIfReady() {
         if (
             !shouldStartStartupProxyReconciliation(
-                startupScheduled = startupReconciliationScheduled.get(),
+                startupScheduled = startupReconciliationScheduled,
                 browserWebViewRuntimeReady = browserWebViewRuntimeReady,
-                startupAlreadyLaunched = startupReconciliationLaunched.get(),
+                startupAlreadyLaunched = startupReconciliationLaunched,
             )
         ) {
             return
         }
-        if (!startupReconciliationLaunched.compareAndSet(false, true)) return
+        startupReconciliationLaunched = true
         runtimeRecoveryScope.launch {
             try {
                 reconcileEnabledState()
@@ -473,9 +520,9 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
         }
     }
 
-    internal fun startupProxyReadiness(): KiyoriNetworkProxyReadiness = readinessState
+    internal fun startupProxyReadiness(): KiyoriNetworkProxyReadiness = readiness.state
 
-    internal fun startupProxyReadinessGeneration(): Long = readinessGeneration
+    internal fun startupProxyReadinessGeneration(): Long = readiness.generation
 
     internal fun setBrowserSiteProxyPolicy(
         disabledHostProvider: (String) -> Boolean,
@@ -490,68 +537,23 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
 
     internal suspend fun awaitStartupReconciliation() {
         scheduleStartupReconciliation()
-        requireNotNull(readinessAttempt).await().getOrThrow()
+        readiness.await()
     }
 
-    private fun beginReadinessAttempt(): Long = synchronized(readinessLock) {
-        if (readinessState == KiyoriNetworkProxyReadiness.RECONCILING) {
-            return@synchronized readinessGeneration
-        }
-        readinessGeneration += 1L
-        readinessState = KiyoriNetworkProxyReadiness.RECONCILING
-        readinessFailure = null
-        CompletableDeferred<Result<Unit>>().also { readinessAttempt = it }
-        readinessGeneration
-    }
-
-    private fun invalidateReadinessForRuntimeFailure(): Long = synchronized(readinessLock) {
-        readinessAttempt?.complete(
-            Result.failure(
-                KiyoriNetworkException(
-                    KiyoriNetworkErrorCode.CORE_START_FAILED,
-                    "The embedded Mihomo runtime became unavailable while proxy readiness was being reconciled.",
-                ),
+    private fun invalidateReadinessForRuntimeFailure(): Long =
+        readiness.begin(
+            supersededBy = KiyoriNetworkException(
+                KiyoriNetworkErrorCode.CORE_START_FAILED,
+                "The embedded Mihomo runtime became unavailable while proxy readiness was being reconciled.",
             ),
         )
-        readinessGeneration += 1L
-        readinessState = KiyoriNetworkProxyReadiness.RECONCILING
-        readinessFailure = null
-        readinessAttempt = CompletableDeferred()
-        readinessGeneration
-    }
 
     private fun completeReadinessSuccess(completionGeneration: Long) {
-        synchronized(readinessLock) {
-            if (
-                !shouldApplyReadinessCompletion(
-                    completionGeneration = completionGeneration,
-                    currentGeneration = readinessGeneration,
-                    currentState = readinessState,
-                )
-            ) {
-                return
-            }
-            readinessState = KiyoriNetworkProxyReadiness.READY
-            readinessFailure = null
-            readinessAttempt?.complete(Result.success(Unit))
-        }
+        readiness.complete(completionGeneration, Result.success(Unit))
     }
 
     private fun completeReadinessFailure(completionGeneration: Long, error: Throwable) {
-        synchronized(readinessLock) {
-            if (
-                !shouldApplyReadinessCompletion(
-                    completionGeneration = completionGeneration,
-                    currentGeneration = readinessGeneration,
-                    currentState = readinessState,
-                )
-            ) {
-                return
-            }
-            readinessState = KiyoriNetworkProxyReadiness.FAILED
-            readinessFailure = error
-            readinessAttempt?.complete(Result.failure(error))
-        }
+        readiness.complete(completionGeneration, Result.failure(error))
     }
 
     private fun observeUnexpectedRuntimeExit() {
@@ -594,7 +596,7 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
             automaticRecoveryAttemptsInWindow = 0
         }
         val proxyRequired = shouldRunEmbeddedProxy(currentConfig())
-        val recoveryReadinessGeneration = beginReadinessAttempt()
+        val recoveryReadinessGeneration = readiness.begin()
         if (!proxyRequired) {
             proxyLog.info(
                 "运行恢复",
@@ -824,13 +826,13 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
 
     internal suspend fun refreshBrowserProxyOverride() =
         mutationMutex.withLock {
-            reconcileEnabledStateLocked(currentConfig())
+            reconcileEnabledStateLocked()
         }
 
     suspend fun reconcileEnabledState(
         config: KiyoriNetworkProxyConfig? = null,
     ) = mutationMutex.withLock {
-        reconcileEnabledStateLocked(config ?: currentConfig())
+        reconcileEnabledStateLocked(config)
     }
 
     internal fun systemVpnPermissionRequired() {
@@ -986,9 +988,10 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
     )
 
     private suspend fun reconcileEnabledStateLocked(
-        config: KiyoriNetworkProxyConfig,
+        requestedConfig: KiyoriNetworkProxyConfig? = null,
     ) {
-        val readinessGeneration = beginReadinessAttempt()
+        val readinessGeneration = readiness.begin()
+        val config = requestedConfig ?: readiness.readConfig(readinessGeneration, ::currentConfig)
         val externalRoute = try {
             refreshExternalNetworkRouteState()
         } catch (error: Exception) {
@@ -1130,8 +1133,8 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
         val prepared =
             mutationMutex.withLock {
                 refreshExternalNetworkRouteState()
-                val readinessGeneration = beginReadinessAttempt()
-                val config = currentConfig()
+                val readinessGeneration = readiness.begin()
+                val config = readiness.readConfig(readinessGeneration, ::currentConfig)
                 if (!KiyoriNetworkProxyPolicy.requiresEmbeddedProxy(config)) {
                     val error = KiyoriNetworkException(
                         KiyoriNetworkErrorCode.CONFIG_MISSING,
