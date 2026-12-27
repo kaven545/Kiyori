@@ -152,7 +152,7 @@ object KiyoriHttpTtsRelayServer {
                         context = context,
                         output = output,
                         text = queryParams["text"].orEmpty(),
-                        profileHint = queryParams["profile"] ?: queryParams["voice"],
+                        profileHint = queryParams["profile"]?.takeIf { it.isNotBlank() } ?: queryParams["voice"],
                         rate = queryParams["rate"]?.toFloatOrNull() ?: queryParams["speed"]?.toFloatOrNull(),
                         pitch = queryParams["pitch"]?.toFloatOrNull(),
                         format = queryParams["format"] ?: queryParams["response_format"],

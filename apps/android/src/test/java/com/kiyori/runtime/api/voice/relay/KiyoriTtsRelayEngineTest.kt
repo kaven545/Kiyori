@@ -1,15 +1,90 @@
 package com.kiyori.runtime.api.voice.relay
 
+import com.ai.assistance.operit.data.preferences.SpeechServiceProfilesPreferences.TtsProfile
+import com.ai.assistance.operit.data.preferences.SpeechServiceProfilesPreferences.TtsProfilesSnapshot
+import com.ai.assistance.operit.data.preferences.SpeechServicesPreferences.TtsHttpConfig
+import com.ai.assistance.operit.data.preferences.SpeechServicesPreferences.VitsTtsPackageConfig
 import com.kiyori.runtime.api.voice.TtsAudioFiles
+import com.kiyori.runtime.api.voice.VoiceServiceFactory.VoiceServiceType
 import java.io.File
 import org.json.JSONArray
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class KiyoriTtsRelayEngineTest {
+    private val cloud = TtsProfile(
+        id = "cloud",
+        name = "Local",
+        serviceType = VoiceServiceType.HTTP_TTS,
+        httpConfig = TtsHttpConfig(urlTemplate = "", apiKey = "", headers = emptyMap(), voiceId = "Narrator"),
+        vitsConfig = VitsTtsPackageConfig(),
+        cleanerRegexs = emptyList(),
+        speechRate = 1f,
+        pitch = 1f,
+        createdAt = 1L,
+        updatedAt = 1L,
+    )
+    private val local = cloud.copy(
+        id = "local",
+        name = "Narrator",
+        serviceType = VoiceServiceType.VITS_TTS,
+        httpConfig = cloud.httpConfig.copy(voiceId = "Voice-A"),
+    )
+    private val snapshot = TtsProfilesSnapshot(listOf(cloud, local), current = cloud)
+
+    @Test
+    fun defaultsFollowRelaySelectionAndOnlyUnpinnedDefaultsFollowCurrent() {
+        for (hint in listOf(null, " ", "kiyori-default-zh-cn")) {
+            assertEquals(cloud, KiyoriTtsRelayEngine.selectProfile(snapshot, "", TtsRelaySource.SYSTEM_TTS, hint))
+            assertEquals(local, KiyoriTtsRelayEngine.selectProfile(snapshot, local.id, TtsRelaySource.SYSTEM_TTS, hint))
+            assertThrows(IllegalStateException::class.java) {
+                KiyoriTtsRelayEngine.selectProfile(snapshot, "deleted", TtsRelaySource.SYSTEM_TTS, hint)
+            }
+        }
+    }
+
+    @Test
+    fun httpMatchesExactIdBeforeNameBeforeVoiceIdAndAllowsOverridingAPin() {
+        fun resolve(hint: String) =
+            KiyoriTtsRelayEngine.selectProfile(snapshot, "deleted", TtsRelaySource.HTTP_RELAY, hint)
+
+        assertEquals(local, resolve(" local "))
+        assertEquals(cloud, resolve("LOCAL"))
+        assertEquals(local, resolve("nArRaToR"))
+        assertEquals(local, resolve("voice-a"))
+        assertEquals(local, resolve("kiyori-profile-local"))
+    }
+
+    @Test
+    fun deletedTargetsCannotReachEngineCreationViaCurrentOrMatchingAlias() {
+        val remaining = cloud.copy(httpConfig = cloud.httpConfig.copy(voiceId = "kiyori-profile-local"))
+        val afterDeletion = TtsProfilesSnapshot(listOf(remaining), current = remaining)
+        val creations = mutableListOf<String>()
+        fun request(source: TtsRelaySource, hint: String?, pin: String = "") {
+            val profile = KiyoriTtsRelayEngine.selectProfile(afterDeletion, pin, source, hint)
+            creations += profile.id
+        }
+
+        for (source in TtsRelaySource.entries) {
+            assertThrows(IllegalStateException::class.java) { request(source, null, local.id) }
+        }
+        for (source in listOf(TtsRelaySource.READER, TtsRelaySource.PREVIEW)) {
+            assertThrows(IllegalArgumentException::class.java) { request(source, local.id) }
+        }
+        for (source in listOf(TtsRelaySource.SYSTEM_TTS, TtsRelaySource.HTTP_RELAY)) {
+            assertThrows(IllegalArgumentException::class.java) { request(source, "kiyori-profile-local") }
+            assertThrows(IllegalArgumentException::class.java) { request(source, "kiyori-profile-") }
+            assertThrows(IllegalArgumentException::class.java) { request(source, "unknown", remaining.id) }
+        }
+        assertTrue(creations.isEmpty())
+        request(TtsRelaySource.SYSTEM_TTS, "kiyori-profile-cloud")
+        assertEquals(listOf(remaining.id), creations)
+    }
+
     @Test
     fun voiceNameRoundTripsProfileId() {
         val voice = KiyoriTtsRelayEngine.voiceNameForProfile("doubao-1")
