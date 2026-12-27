@@ -106,10 +106,21 @@ internal fun parseBiliVideoSearch(data: JSONObject, page: Int): BiliPage {
     return BiliPage(items, if (hasNext && items.isNotEmpty()) BiliCursor(page + 1) else null)
 }
 
-internal fun biliUgcParts(data: JSONObject): List<BiliPart> {
-    val current = data.optJSONArray("pages").objects().map { BiliPart(it.optLong("cid"),
-        "P${it.optInt("page")} · ${it.text("part")}", data.optLong("aid"), data.text("bvid"),
-        duration = it.optLong("duration"), section = "当前视频", page = it.optInt("page", 1)) }
+internal fun biliCurrentUgcPages(data: JSONObject): List<BiliPart> {
+    val aid = data.optLong("aid")
+    val bvid = data.text("bvid")
+    if (aid <= 0 || bvid.isBlank()) return emptyList()
+    return data.optJSONArray("pages").objects().mapNotNull {
+        // 旧单页数据可省略页号，显式空值、非整数或越界页号不能冒充 P1。
+        val page = if (!it.has("page")) 1 else it.opt("page")?.toString()?.toIntOrNull() ?: return@mapNotNull null
+        val cid = it.optLong("cid")
+        if (page <= 0 || cid <= 0) return@mapNotNull null
+        BiliPart(cid, "P$page · ${it.text("part")}", aid, bvid,
+            duration = it.optLong("duration"), section = "当前视频", page = page)
+    }.distinctBy { it.key }
+}
+
+internal fun biliUgcParts(data: JSONObject, current: List<BiliPart> = biliCurrentUgcPages(data)): List<BiliPart> {
     val collection = data.optJSONObject("ugc_season")?.optJSONArray("sections").objects().flatMap { section ->
         section.optJSONArray("episodes").objects().flatMap { episode ->
             val aid = episode.optLong("aid"); val bvid = episode.text("bvid")
@@ -144,10 +155,19 @@ internal fun parseBiliStreams(json: JSONObject): BiliStreams {
 }
 
 internal fun biliSelectedPart(input: String, parts: List<BiliPart>): Int {
-    val episode = parseBangumiReference(input)?.takeIf { it.episode }?.id
-    if (episode != null) return parts.indexOfFirst { it.epId == episode }.coerceAtLeast(0)
-    val page = Regex("[?&]p=([1-9][0-9]*)(?:[&#]|$)").find(input)?.groupValues?.get(1)?.toIntOrNull() ?: 1
-    return parts.indexOfFirst { it.page == page }.coerceAtLeast(0)
+    val pgc = parseBangumiReference(input)
+    if (pgc != null) {
+        if (!pgc.episode) return 0
+        return parts.indexOfFirst { it.epId == pgc.id }.takeIf { it >= 0 }
+            ?: throw BangumiException("未找到指定的番剧分集")
+    }
+    val reference = biliVideoReference(input) ?: throw BangumiException("无法识别当前视频")
+    val page = Regex("[?&]p=([1-9][0-9]*)(?:[&#]|$)").find(input)?.groupValues?.get(1)?.toIntOrNull()
+    val current = parts.withIndex().filter { (_, part) ->
+        if (reference.first == "aid") part.aid.toString() == reference.second else part.bvid == reference.second
+    }
+    return (current.firstOrNull { it.value.page == page } ?: current.firstOrNull())?.index
+        ?: throw BangumiException("当前视频没有可用分集")
 }
 
 internal fun biliSize(bytes: Long): String = when {

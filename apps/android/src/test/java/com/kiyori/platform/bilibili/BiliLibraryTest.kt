@@ -148,6 +148,71 @@ class BiliLibraryTest {
         assertTrue(detail.parts[detail.selectedPart].referer.endsWith("?p=2"))
         assertEquals(0, biliSelectedPart("BV1xx411c7mD?p=999", detail.parts))
     }
+
+    private fun collectionApi(currentPages: String) = api { request ->
+        assertEquals("GET", request.method)
+        assertEquals("/x/web-interface/wbi/view", request.url.encodedPath)
+        """{"code":0,"data":{
+            "aid":1,"bvid":"BV1xx411c7mD","pages":[$currentPages],
+            "ugc_season":{"sections":[{"episodes":[
+                {"aid":1,"bvid":"BV1xx411c7mD","cid":11},
+                {"aid":2,"bvid":"BV2xx411c7mD","pages":[{"cid":22,"page":1},{"cid":23,"page":2}]}
+            ]}]}
+        }}"""
+    }
+
+    @Test fun missingPageStaysInOriginalSubmissionAndPreservesQueueOrder() = runBlocking {
+        val api = collectionApi("""{"cid":11,"page":1}""")
+        for (target in listOf("BV1xx411c7mD?p=2", "BV1xx411c7mD?p=999", "av1?p=2")) {
+            val detail = api.detail(target)
+            val part = detail.parts[detail.selectedPart]
+            assertEquals(listOf(11L, 22L, 23L), detail.parts.map { it.cid })
+            assertEquals("1:11:0", part.key)
+            assertEquals("https://www.bilibili.com/video/BV1xx411c7mD?p=1", part.referer)
+            assertEquals(2, biliSelectedPart("av2?p=2", detail.parts))
+            assertEquals(1, biliSelectedPart("BV2xx411c7mD?p=999", detail.parts))
+        }
+    }
+
+    @Test fun explicitPageUsesCurrentCidEvenWhenTheCollectionHasTheSamePage() = runBlocking {
+        val api = collectionApi("""{"cid":11,"page":1},{"cid":12,"page":2}""")
+        val detail = api.detail("https://www.bilibili.com/video/BV1xx411c7mD?p=2&from=fixture")
+        assertEquals(listOf(11L, 12L, 22L, 23L), detail.parts.map { it.cid })
+        val part = detail.parts[detail.selectedPart]
+        assertEquals("1:12:0", part.key)
+        assertEquals("https://www.bilibili.com/video/BV1xx411c7mD?p=2", part.referer)
+    }
+
+    @Test fun invalidCurrentPagesCannotBeReplacedByCollectionEntries() {
+        for (pages in listOf("", """{"cid":0,"page":1}""", """{"cid":11,"page":0}""",
+            """{"cid":11,"page":null}""", """{"cid":11,"page":"bad"}""", """{"cid":11,"page":1.5}""")) {
+            val api = collectionApi(pages)
+            assertThrows(BangumiException::class.java) { runBlocking { api.detail("av1?p=2") } }
+        }
+        val mismatched = collectionApi("""{"cid":11,"page":1}""")
+        assertThrows(BangumiException::class.java) { runBlocking { mismatched.detail("av2?p=2") } }
+        val legacy = runBlocking { collectionApi("""{"cid":11}""").detail("av1") }
+        assertEquals(1, legacy.parts[legacy.selectedPart].page)
+    }
+
+    @Test fun explicitEpisodeMustExistAfterFilteringMainAndAdditionalSections() {
+        val api = api { request ->
+            assertEquals("/pgc/view/web/season", request.url.encodedPath)
+            """{"code":0,"result":{"episodes":[{"id":1,"cid":11},{"id":3,"cid":0}],
+                "section":[{"episodes":[{"id":2,"cid":22}]}]}}"""
+        }
+        runBlocking {
+            val season = api.detail("ss8")
+            assertEquals(1L, season.parts[season.selectedPart].epId)
+            val episode = api.detail("ep2")
+            assertEquals(22L, episode.parts[episode.selectedPart].cid)
+            assertEquals("https://www.bilibili.com/bangumi/play/ep2", episode.parts[episode.selectedPart].referer)
+        }
+        for (target in listOf("ep3", "ep999")) {
+            assertThrows(BangumiException::class.java) { runBlocking { api.detail(target) } }
+        }
+    }
+
     @Test fun mixedCdnStreamsKeepAllQualityAndCodecChoices() {
         val parsed = parseBiliStreams(JSONObject("""{"quality":112,"dash":{"video":[{"id":112,"codecs":"avc1.640033","baseUrl":"https://a.bilivideo.com/a"},{"id":112,"codecs":"av01.0","baseUrl":"https://xy1.mcdn.bilivideo.cn:8082/v1/resource/upgcxcode/a"}],"audio":[{"id":30280,"codecs":"mp4a.40.2","bandwidth":192000,"baseUrl":"https://xy2.mcdn.bilivideo.cn:8082/v1/resource/upgcxcode/b"}]}}"""))
         assertEquals(2, parsed.video.size)

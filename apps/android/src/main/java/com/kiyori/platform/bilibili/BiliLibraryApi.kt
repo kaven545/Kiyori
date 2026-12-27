@@ -108,12 +108,17 @@ internal class BiliLibraryApi(private val api: BangumiApi) {
         }
         val reference = biliVideoReference(target) ?: throw BangumiException("请输入 BV / av / ss / ep 号或哔哩哔哩、b23.tv 链接")
         val data = api.signed("/x/web-interface/wbi/view", mapOf(reference)).getJSONObject("data")
-        val parts = biliUgcParts(data)
+        // 合集里每个投稿都从 P1 开始。先在原视频的实际页中选定，再按键定位到完整队列。
+        val current = biliCurrentUgcPages(data)
+        val selectedKey = current[biliSelectedPart(target, current)].key
+        val parts = biliUgcParts(data, current)
+        val selectedPart = parts.indexOfFirst { it.key == selectedKey }.takeIf { it >= 0 }
+            ?: throw BangumiException("当前视频没有可用分集")
         val stat = data.optJSONObject("stat") ?: JSONObject()
         return BiliDetail(data.text("title"), bangumiCover(data.text("pic")), data.text("desc"), parts,
             author = data.optJSONObject("owner")?.text("name").orEmpty(),
             statistics = listOf("播放" to "view", "点赞" to "like", "投币" to "coin", "收藏" to "favorite")
-                .joinToString(" · ") { (label, key) -> "$label ${stat.optLong(key)}" }, selectedPart = biliSelectedPart(target, parts))
+                .joinToString(" · ") { (label, key) -> "$label ${stat.optLong(key)}" }, selectedPart = selectedPart)
     }
     suspend fun streams(part: BiliPart, quality: Int = 127): BiliStreams {
         val params = mapOf("cid" to "${part.cid}", "qn" to "$quality", "fnval" to "4048", "fnver" to "0", "fourk" to "1")
