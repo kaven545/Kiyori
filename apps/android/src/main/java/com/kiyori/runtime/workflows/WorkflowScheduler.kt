@@ -6,11 +6,31 @@ import com.ai.assistance.operit.core.workflow.WorkflowWorker
 import com.ai.assistance.operit.data.model.TriggerNode
 import com.ai.assistance.operit.data.model.Workflow
 import com.kiyori.platform.util.AppLogger
-import java.text.SimpleDateFormat
-import java.util.*
+import java.time.Clock
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
+import java.time.format.DecimalStyle
+import java.time.format.ResolverStyle
+import java.util.Calendar
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
+internal sealed interface WorkflowSchedule {
+    data object Disabled : WorkflowSchedule
+    data object Invalid : WorkflowSchedule
+    data class Request(
+        val workflowId: String,
+        val triggerNodeId: String,
+        val config: Map<String, String>,
+        val targetMillis: Long?
+    ) : WorkflowSchedule
+}
 
 /**
  * WorkflowScheduler manages scheduling workflows using WorkManager
@@ -42,6 +62,77 @@ class WorkflowScheduler(private val context: Context) {
         
         // WorkManager data keys
         const val KEY_TRIGGER_NODE_ID = "trigger_node_id"
+
+        private fun strictFormat(pattern: String) =
+            DateTimeFormatter.ofPattern(pattern, Locale.ROOT).withResolverStyle(ResolverStyle.STRICT)
+
+        private val dateOnly = strictFormat("uuuu-MM-dd")
+        private val withMinutes = strictFormat("uuuu-MM-dd HH:mm")
+        private val withSeconds = strictFormat("uuuu-MM-dd HH:mm:ss")
+        private val withT = strictFormat("uuuu-MM-dd'T'HH:mm:ss")
+
+        internal fun parseSpecificTime(raw: String, zone: ZoneId): ZonedDateTime? {
+            val format = when (raw.length) {
+                10 -> dateOnly
+                16 -> withMinutes
+                19 -> if (raw[10] == 'T') withT else withSeconds
+                else -> return null
+            }
+            // 旧表单按本地数字写入。整串只能使用同一套数字，不能按读取设备的历法猜测年份。
+            val first = raw.first()
+            if (!first.isDigit()) return null
+            val digits = DecimalStyle.STANDARD.withZeroDigit(first - first.digitToInt())
+            val parser = format.withDecimalStyle(digits)
+            val local = try {
+                if (format === dateOnly) LocalDate.parse(raw, parser).atStartOfDay()
+                else LocalDateTime.parse(raw, parser)
+            } catch (_: DateTimeParseException) {
+                return null
+            }
+            // 旧 yyyy 没有公元 0 年，也没有纪元或非公历的识别字段。
+            if (local.year == 0) return null
+            // atZone 会纠正缺口或选取重叠中的一个偏移，这里必须只对应一个瞬间。
+            val offset = zone.rules.getValidOffsets(local).singleOrNull() ?: return null
+            return ZonedDateTime.ofStrict(local, offset, zone)
+        }
+
+        internal fun formatSpecificTime(local: LocalDateTime, zone: ZoneId, original: String?): String {
+            if (original != null && parseSpecificTime(original, zone)?.toLocalDateTime() == local) {
+                return original
+            }
+            return withSeconds.format(local)
+        }
+
+        internal fun prepareSchedule(
+            workflow: Workflow,
+            clock: Clock = Clock.systemDefaultZone()
+        ): WorkflowSchedule {
+            if (!workflow.enabled) return WorkflowSchedule.Disabled
+            val triggers = workflow.nodes.filterIsInstance<TriggerNode>().filter { it.triggerType == "schedule" }
+            var schedule: WorkflowSchedule = WorkflowSchedule.Disabled
+            for ((index, node) in triggers.withIndex()) {
+                val config = node.triggerConfig
+                when (config[CONFIG_ENABLED]?.lowercase(Locale.ROOT)) {
+                    "false" -> continue
+                    null, "true" -> Unit
+                    else -> return WorkflowSchedule.Invalid
+                }
+                val target = when (config[CONFIG_SCHEDULE_TYPE]) {
+                    SCHEDULE_TYPE_SPECIFIC_TIME -> {
+                        val raw = config[CONFIG_SPECIFIC_TIME] ?: return WorkflowSchedule.Invalid
+                        parseSpecificTime(raw, clock.zone)?.toInstant()?.toEpochMilli()
+                            ?.takeIf { it > clock.millis() } ?: return WorkflowSchedule.Invalid
+                    }
+                    SCHEDULE_TYPE_CRON, SCHEDULE_TYPE_INTERVAL -> null
+                    else -> return WorkflowSchedule.Invalid
+                }
+                // 所有启用的单次时间都要通过校验。沿用首个定时触发器独占工作名的语义。
+                if (index == 0) {
+                    schedule = WorkflowSchedule.Request(workflow.id, node.id, config.toMap(), target)
+                }
+            }
+            return schedule
+        }
     }
 
     private val workManager: WorkManager by lazy { 
@@ -52,32 +143,22 @@ class WorkflowScheduler(private val context: Context) {
      * Schedule a workflow based on its trigger configuration
      */
     fun scheduleWorkflow(workflow: Workflow): Boolean {
-        // Find the trigger node
-        val triggerNode = workflow.nodes.filterIsInstance<TriggerNode>()
-            .firstOrNull { it.triggerType == "schedule" }
+        val request = prepareSchedule(workflow) as? WorkflowSchedule.Request ?: return false
+        return requestSchedule(request)
+    }
 
-        if (triggerNode == null) {
-            AppLogger.d(TAG, "No schedule trigger found for workflow: ${workflow.id}")
-            return false
-        }
-
-        val config = triggerNode.triggerConfig
-        val scheduleType = config[CONFIG_SCHEDULE_TYPE] ?: return false
-        val enabled = config[CONFIG_ENABLED]?.toBoolean() ?: true
-
-        if (!enabled) {
-            AppLogger.d(TAG, "Schedule is disabled for workflow: ${workflow.id}")
-            return false
-        }
-
-        return when (scheduleType) {
-            SCHEDULE_TYPE_INTERVAL -> scheduleIntervalWorkflow(workflow.id, triggerNode.id, config)
-            SCHEDULE_TYPE_SPECIFIC_TIME -> scheduleOneTimeWorkflow(workflow.id, triggerNode.id, config)
-            SCHEDULE_TYPE_CRON -> scheduleCronWorkflow(workflow.id, triggerNode.id, config)
-            else -> {
-                AppLogger.e(TAG, "Unknown schedule type: $scheduleType")
-                false
+    internal fun requestSchedule(request: WorkflowSchedule.Request): Boolean {
+        val (workflowId, triggerNodeId, config, targetMillis) = request
+        return when (config[CONFIG_SCHEDULE_TYPE]) {
+            SCHEDULE_TYPE_INTERVAL -> scheduleIntervalWorkflow(workflowId, triggerNodeId, config)
+            SCHEDULE_TYPE_SPECIFIC_TIME -> {
+                val delay = (targetMillis ?: return false) - System.currentTimeMillis()
+                if (delay <= 0) return false
+                scheduleOneTimeWorkflowWithDelay(workflowId, triggerNodeId, delay)
+                true
             }
+            SCHEDULE_TYPE_CRON -> scheduleCronWorkflow(workflowId, triggerNodeId, config)
+            else -> false
         }
     }
 
@@ -120,54 +201,6 @@ class WorkflowScheduler(private val context: Context) {
         )
 
         AppLogger.d(TAG, "Scheduled interval workflow: $workflowId, trigger: $triggerNodeId, interval: $intervalMinutes minutes")
-        return true
-    }
-
-    /**
-     * Schedule workflow for specific time
-     */
-    private fun scheduleOneTimeWorkflow(workflowId: String, triggerNodeId: String, config: Map<String, String>): Boolean {
-        val specificTimeStr = config[CONFIG_SPECIFIC_TIME] ?: return false
-        val repeat = config[CONFIG_REPEAT]?.toBoolean() ?: false
-
-        val targetTime = try {
-            parseDateTime(specificTimeStr)
-        } catch (e: Exception) {
-            AppLogger.e(TAG, "Failed to parse specific_time: $specificTimeStr", e)
-            return false
-        }
-
-        val currentTime = System.currentTimeMillis()
-        val delay = targetTime - currentTime
-
-        if (delay < 0) {
-            AppLogger.w(TAG, "Specific time is in the past: $specificTimeStr")
-            return false
-        }
-
-        val constraints = Constraints.Builder()
-            .setRequiresBatteryNotLow(false)
-            .build()
-
-        val workRequest = OneTimeWorkRequestBuilder<WorkflowWorker>()
-            .setConstraints(constraints)
-            .setInputData(
-                workDataOf(
-                    WorkflowWorker.KEY_WORKFLOW_ID to workflowId,
-                    KEY_TRIGGER_NODE_ID to triggerNodeId
-                )
-            )
-            .setInitialDelay(delay, TimeUnit.MILLISECONDS)
-            .addTag(workflowId)
-            .build()
-
-        workManager.enqueueUniqueWork(
-            getWorkName(workflowId),
-            ExistingWorkPolicy.REPLACE,
-            workRequest
-        )
-
-        AppLogger.d(TAG, "Scheduled one-time workflow: $workflowId, trigger: $triggerNodeId, time: $specificTimeStr, delay: ${delay}ms")
         return true
     }
 
@@ -295,32 +328,6 @@ class WorkflowScheduler(private val context: Context) {
     }
 
     /**
-     * Parse datetime string (ISO 8601 or common formats)
-     */
-    private fun parseDateTime(dateTimeStr: String): Long {
-        val formats = listOf(
-            "yyyy-MM-dd'T'HH:mm:ss",
-            "yyyy-MM-dd HH:mm:ss",
-            "yyyy-MM-dd HH:mm",
-            "yyyy-MM-dd"
-        )
-
-        for (format in formats) {
-            try {
-                val sdf = SimpleDateFormat(format, Locale.getDefault())
-                val date = sdf.parse(dateTimeStr)
-                if (date != null) {
-                    return date.time
-                }
-            } catch (e: Exception) {
-                // Try next format
-            }
-        }
-
-        throw IllegalArgumentException("Unsupported datetime format: $dateTimeStr")
-    }
-
-    /**
      * Calculate next execution time for cron expression
      * 
      * Simplified cron parser supporting basic patterns:
@@ -429,17 +436,12 @@ class WorkflowScheduler(private val context: Context) {
      * Get next execution time for a workflow
      */
     fun getNextExecutionTime(workflow: Workflow): Long? {
-        val triggerNode = workflow.nodes.filterIsInstance<TriggerNode>()
-            .firstOrNull { it.triggerType == "schedule" }
-            ?: return null
-
-        val config = triggerNode.triggerConfig
+        val request = prepareSchedule(workflow) as? WorkflowSchedule.Request ?: return null
+        val config = request.config
         val scheduleType = config[CONFIG_SCHEDULE_TYPE] ?: return null
 
         return when (scheduleType) {
-            SCHEDULE_TYPE_SPECIFIC_TIME -> {
-                config[CONFIG_SPECIFIC_TIME]?.let { parseDateTime(it) }
-            }
+            SCHEDULE_TYPE_SPECIFIC_TIME -> request.targetMillis
             SCHEDULE_TYPE_CRON -> {
                 config[CONFIG_CRON_EXPRESSION]?.let { calculateNextCronTime(it) }
             }

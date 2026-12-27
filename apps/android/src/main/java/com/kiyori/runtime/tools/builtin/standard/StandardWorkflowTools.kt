@@ -21,6 +21,7 @@ import com.ai.assistance.operit.data.model.TriggerNode
 import com.ai.assistance.operit.data.model.Workflow
 import com.ai.assistance.operit.data.model.WorkflowNode
 import com.ai.assistance.operit.data.model.WorkflowNodeConnection
+import com.kiyori.data.repository.SavedWorkflowScheduleRejected
 import com.kiyori.data.repository.WorkflowRepository
 import com.kiyori.platform.util.AppLogger
 import java.util.UUID
@@ -33,6 +34,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -47,6 +49,23 @@ class StandardWorkflowTools(private val context: Context) {
 
     companion object {
         private const val TAG = "StandardWorkflowTools"
+
+        internal fun scheduleRejection(toolName: String, result: Result<Workflow>): ToolResult? {
+            val failure = result.exceptionOrNull() as? SavedWorkflowScheduleRejected ?: return null
+            val saved = failure.savedWorkflow
+            // 错误通道也要带回原 ID。只回传保存回执，避免让失败日志携带节点参数。
+            return ToolResult(
+                toolName = toolName,
+                success = false,
+                result = WorkflowDetailResultData.empty().copy(
+                    id = saved.id,
+                    enabled = saved.enabled,
+                    createdAt = saved.createdAt,
+                    updatedAt = saved.updatedAt
+                ),
+                error = "${failure.message} (workflow_id=${JsonPrimitive(saved.id)}). Do not recreate the workflow."
+            )
+        }
     }
 
     private val workflowRepository = WorkflowRepository(context)
@@ -170,6 +189,7 @@ class StandardWorkflowTools(private val context: Context) {
             )
 
             val result = workflowRepository.createWorkflow(workflow).onFailure { if (it is CancellationException) throw it }
+            scheduleRejection(tool.name, result)?.let { return it }
             
             if (result.isSuccess) {
                 val createdWorkflow = result.getOrNull()!!
@@ -350,6 +370,7 @@ class StandardWorkflowTools(private val context: Context) {
             } else {
                 Result.success(existingWorkflow)
             }
+            scheduleRejection(tool.name, result)?.let { return it }
             
             if (result.isSuccess) {
                 val savedWorkflow = result.getOrNull()!!
@@ -426,6 +447,7 @@ class StandardWorkflowTools(private val context: Context) {
             }
 
             val saveResult = workflowRepository.setWorkflowEnabled(workflowId, enabled).onFailure { if (it is CancellationException) throw it }
+            scheduleRejection(tool.name, saveResult)?.let { return it }
             if (saveResult.isSuccess) {
                 val savedWorkflow = saveResult.getOrNull()!!
                 ToolResult(
@@ -825,6 +847,7 @@ class StandardWorkflowTools(private val context: Context) {
             } else {
                 Result.success(existingWorkflow)
             }
+            scheduleRejection(tool.name, result)?.let { return it }
             if (result.isSuccess) {
                 buildNodeDetailResult(result.getOrNull()!!)
             } else {
