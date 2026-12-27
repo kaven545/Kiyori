@@ -10,11 +10,15 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -41,6 +45,10 @@ internal class MediaStudioWorkspace internal constructor(
     private val appContext: Context?,
     private val persistence: MediaStudioPersistence,
     private val probeOverride: (suspend (String) -> ProbedMediaInfo)? = null,
+    private val exportDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val exportRunner: suspend (
+        Context, MediaProject, ExportSettings, String?, String, (ExportProgressState) -> Unit
+    ) -> ExportResult = MediaExportEngine::exportProject,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val persistDispatcher = Executors.newSingleThreadExecutor { r ->
@@ -61,7 +69,7 @@ internal class MediaStudioWorkspace internal constructor(
     private val mutableState = MutableStateFlow(initialState())
     val state: StateFlow<MediaStudioState> = mutableState.asStateFlow()
 
-    private var exportJob: Job? = null
+    private var currentExport: ExportTicket? = null
     private var exportGeneration: Long = 0L
 
     private var smartJob: Job? = null
@@ -2303,46 +2311,7 @@ internal class MediaStudioWorkspace internal constructor(
         actor: CollabActor = CollabActor.HUMAN,
     ): Boolean {
         val ctx = appContext ?: return false
-        val projectSnapshot: MediaProject
-        val settingsSnapshot: ExportSettings
-        val gen: Long
-        val jobId: String
-
-        synchronized(exportLock) {
-            if (mutableState.value.exportState.active || exportJob?.isActive == true) {
-                return false
-            }
-            projectSnapshot = mutableState.value.activeProject
-            settingsSnapshot = overrideSettings ?: mutableState.value.exportSettings
-            gen = ++exportGeneration
-            jobId = newStudioId("exp")
-            mutableState.update {
-                it.copy(
-                    isPlaying = false,
-                    exportSettings = settingsSnapshot,
-                    exportState = ExportProgressState(
-                        phase = ExportPhase.PREPARING,
-                        progress = 0.02f,
-                        statusText = "准备导出 (rev #${projectSnapshot.revision})...",
-                        jobId = jobId,
-                        projectId = projectSnapshot.id,
-                        projectRevision = projectSnapshot.revision,
-                    ),
-                )
-            }
-            exportJob = scope.launch {
-                runExportLifecycle(
-                    ctx = ctx,
-                    gen = gen,
-                    jobId = jobId,
-                    projectSnapshot = projectSnapshot,
-                    settingsSnapshot = settingsSnapshot,
-                    explicitOutputPath = explicitOutputPath,
-                    actor = actor,
-                )
-            }
-        }
-        return true
+        return beginExport(ctx, overrideSettings, explicitOutputPath, actor, fromTool = false) != null
     }
 
     suspend fun exportBlockingForTool(
@@ -2350,18 +2319,62 @@ internal class MediaStudioWorkspace internal constructor(
         explicitOutputPath: String? = null,
     ): ExportResult {
         val ctx = requireNotNull(appContext) { "缺少 Android Context，无法导出" }
-        val projectSnapshot: MediaProject
-        val gen: Long
-        val jobId: String
-        val deferred = kotlinx.coroutines.CompletableDeferred<ExportResult>()
+        val ticket = checkNotNull(beginExport(ctx, settings, explicitOutputPath, CollabActor.AI, fromTool = true)) {
+            "当前已有导出任务正在运行，请等待完成或先取消后再启动"
+        }
+        // 等待者可以先离开，导出仍归工作台持有。只有 cancelExport 请求停止渲染。
+        return ticket.receipt.await()
+    }
 
-        synchronized(exportLock) {
-            check(!mutableState.value.exportState.active && exportJob?.isActive != true) {
-                "当前已有导出任务正在运行，请等待完成或先取消后再启动"
+    private class ExportTicket(
+        val jobId: String,
+        val generation: Long,
+        val project: MediaProject,
+        val settings: ExportSettings,
+        val actor: CollabActor,
+    ) {
+        val receipt = CompletableDeferred<ExportResult>()
+        lateinit var job: Job
+        var published: ExportProgressState? = null
+        var result: ExportResult? = null
+    }
+
+    private fun beginExport(
+        ctx: Context,
+        overrideSettings: ExportSettings?,
+        explicitOutputPath: String?,
+        actor: CollabActor,
+        fromTool: Boolean,
+    ): ExportTicket? {
+        val ticket = synchronized(exportLock) {
+            if (currentExport != null) return null
+            val snapshot = mutableState.value
+            val project = snapshot.activeProject
+            val settings = overrideSettings ?: snapshot.exportSettings
+            val next = ExportTicket(newStudioId("exp"), ++exportGeneration, project, settings, actor)
+            // 先登记作业和完成回调，再交给调度器。即使未进入协程体也能结算。
+            next.job = scope.async(exportDispatcher, start = CoroutineStart.LAZY) {
+                synchronized(exportLock) {
+                    if (currentExport !== next || mutableState.value.exportState.phase == ExportPhase.CANCELLING) {
+                        throw CancellationException("导出在启动前取消")
+                    }
+                }
+                val result = exportRunner(ctx, project, settings, explicitOutputPath, next.jobId) { progress ->
+                    synchronized(exportLock) {
+                        if (currentExport === next && next.published == null) {
+                            if (progress.phase == ExportPhase.COMPLETED && !progress.outputPath.isNullOrBlank()) {
+                                // 引擎在最终移动后通知。返回调度器时的取消不能抹掉该回执。
+                                next.published = progress
+                            } else if (progress.active && mutableState.value.exportState.phase != ExportPhase.CANCELLING) {
+                                mutableState.update { it.copy(exportState = progress) }
+                            }
+                        }
+                    }
+                }
+                synchronized(exportLock) { next.result = result }
             }
-            projectSnapshot = mutableState.value.activeProject
-            gen = ++exportGeneration
-            jobId = newStudioId("exp")
+            currentExport = next
+            val label = if (fromTool) "AI 触发渲染导出" else "准备导出"
             mutableState.update {
                 it.copy(
                     isPlaying = false,
@@ -2369,134 +2382,91 @@ internal class MediaStudioWorkspace internal constructor(
                     exportState = ExportProgressState(
                         phase = ExportPhase.PREPARING,
                         progress = 0.02f,
-                        statusText = "AI 触发渲染导出 (rev #${projectSnapshot.revision})...",
-                        jobId = jobId,
-                        projectId = projectSnapshot.id,
-                        projectRevision = projectSnapshot.revision,
+                        statusText = "$label (rev #${project.revision})...",
+                        jobId = next.jobId,
+                        projectId = project.id,
+                        projectRevision = project.revision,
                     ),
                 )
             }
-            exportJob = scope.launch {
-                try {
-                    val res = runExportLifecycle(
-                        ctx = ctx,
-                        gen = gen,
-                        jobId = jobId,
-                        projectSnapshot = projectSnapshot,
-                        settingsSnapshot = settings,
-                        explicitOutputPath = explicitOutputPath,
-                        actor = CollabActor.AI,
+            next.job.invokeOnCompletion { cause -> finishExport(next, cause) }
+            next
+        }
+        ticket.job.start()
+        return ticket
+    }
+
+    private fun finishExport(ticket: ExportTicket, cause: Throwable?) {
+        val failure = cause ?: IllegalStateException("导出引擎未返回结果")
+        val result = synchronized(exportLock) {
+            val published = ticket.published
+            val completed = ticket.result ?: published?.let {
+                ExportResult(requireNotNull(it.outputPath), it.outputSizeBytes, it.elapsedMs, it.logTail, it.probeSummary.orEmpty())
+            }
+            if (currentExport === ticket && exportGeneration == ticket.generation) {
+                val terminal = when {
+                    completed != null -> published ?: ExportProgressState(
+                        phase = ExportPhase.COMPLETED,
+                        progress = 1f,
+                        statusText = "导出完成",
+                        outputPath = completed.outputPath,
+                        outputSizeBytes = completed.sizeBytes,
+                        elapsedMs = completed.elapsedMs,
+                        logTail = completed.logTail,
+                        probeSummary = completed.probeSummary,
                     )
-                    deferred.complete(res)
-                } catch (err: Throwable) {
-                    deferred.completeExceptionally(err)
+                    failure is CancellationException -> ExportProgressState(
+                        phase = ExportPhase.CANCELLED,
+                        statusText = "导出已取消",
+                    )
+                    else -> ExportProgressState(
+                        phase = ExportPhase.FAILED,
+                        statusText = "导出失败",
+                        errorMessage = failure.message ?: failure.javaClass.simpleName,
+                    )
                 }
-            }
-        }
-        return deferred.await()
-    }
-
-    private suspend fun runExportLifecycle(
-        ctx: Context,
-        gen: Long,
-        jobId: String,
-        projectSnapshot: MediaProject,
-        settingsSnapshot: ExportSettings,
-        explicitOutputPath: String?,
-        actor: CollabActor,
-    ): ExportResult {
-        return try {
-            val result = MediaExportEngine.exportProject(
-                context = ctx,
-                project = projectSnapshot,
-                settings = settingsSnapshot,
-                explicitOutputPath = explicitOutputPath,
-                jobId = jobId,
-            ) { progress ->
-                synchronized(exportLock) {
-                    if (exportGeneration == gen && mutableState.value.exportState.phase != ExportPhase.CANCELLING) {
-                        mutableState.update { it.copy(exportState = progress) }
-                    }
-                }
-            }
-            synchronized(exportLock) {
-                if (exportGeneration == gen) {
-                    exportJob = null
-                    mutableState.update { current ->
-                        current.copy(
-                            collabEvents = appendEvent(
-                                current.collabEvents,
-                                actor,
-                                "导出 ${settingsSnapshot.format.label} 成功 (${result.sizeBytes / 1024} KB)",
-                            ),
-                        )
-                    }
-                }
-            }
-            result
-        } catch (cancelled: CancellationException) {
-            synchronized(exportLock) {
-                if (exportGeneration == gen) {
-                    exportJob = null
-                    mutableState.update {
-                        it.copy(
-                            exportState = ExportProgressState(
-                                phase = ExportPhase.CANCELLED,
-                                statusText = "导出已取消",
-                                jobId = jobId,
-                                projectId = projectSnapshot.id,
-                                projectRevision = projectSnapshot.revision,
-                            ),
-                        )
-                    }
-                }
-            }
-            throw cancelled
-        } catch (error: Exception) {
-            synchronized(exportLock) {
-                if (exportGeneration == gen) {
-                    exportJob = null
-                    mutableState.update {
-                        it.copy(
-                            exportState = ExportProgressState(
-                                phase = ExportPhase.FAILED,
-                                statusText = "导出失败",
-                                errorMessage = error.message ?: error.javaClass.simpleName,
-                                jobId = jobId,
-                                projectId = projectSnapshot.id,
-                                projectRevision = projectSnapshot.revision,
-                            ),
-                        )
-                    }
-                }
-            }
-            throw error
-        }
-    }
-
-    fun cancelExport() {
-        val jobToCancel = synchronized(exportLock) {
-            val active = exportJob
-            if (active != null && active.isActive) {
-                mutableState.update { st ->
-                    st.copy(
-                        exportState = st.exportState.copy(
-                            phase = ExportPhase.CANCELLING,
-                            statusText = "正在安全停止 FFmpeg 渲染并清理临时文件...",
+                currentExport = null
+                mutableState.update { state ->
+                    state.copy(
+                        exportState = terminal.copy(
+                            jobId = ticket.jobId,
+                            projectId = ticket.project.id,
+                            projectRevision = ticket.project.revision,
+                        ),
+                        collabEvents = if (completed == null) state.collabEvents else appendEvent(
+                            state.collabEvents,
+                            ticket.actor,
+                            "导出 ${ticket.settings.format.label} 成功 (${completed.sizeBytes / 1024} KB)",
                         ),
                     )
                 }
-                active
-            } else {
-                null
             }
+            completed
         }
-        jobToCancel?.cancel()
+        // 完成等待者可能立即重入工作台。释放锁后再发回执，不让旧任务触碰下一代。
+        if (result != null) ticket.receipt.complete(result) else ticket.receipt.completeExceptionally(failure)
+    }
+
+    fun cancelExport() {
+        val ticket = synchronized(exportLock) {
+            val current = currentExport ?: return
+            if (current.published != null || current.result != null ||
+                mutableState.value.exportState.phase == ExportPhase.CANCELLING
+            ) return
+            mutableState.update {
+                it.copy(exportState = it.exportState.copy(
+                    phase = ExportPhase.CANCELLING,
+                    statusText = "正在安全停止 FFmpeg 渲染并清理临时文件...",
+                ))
+            }
+            current
+        }
+        ticket.job.cancel()
     }
 
     fun resetExportState() {
         synchronized(exportLock) {
-            if (!mutableState.value.exportState.active) {
+            if (currentExport == null) {
                 mutableState.update { it.copy(exportState = ExportProgressState()) }
             }
         }

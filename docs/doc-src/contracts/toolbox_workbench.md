@@ -101,8 +101,13 @@ status: active
 - 编码与导出合同：所有渲染与探测委托 `:ffmpeg` 独立进程的 `FFmpegRuntimeClient` 执行，H.264 使用
   `libopenh264`、`constrained_baseline`、`yuv420p`，音频使用 `aac` / `libmp3lame` / `pcm_s16le`，
   GIF 导出严格无音频流，主轨拼接与转场统一归一化时间基与像素格式，纯音频导出复用主轨 `acrossfade`，尾部音频/叠层自动补黑与静音；
-  导出引擎统一持有并发/取消状态（`CANCELLING` 等待子进程退出后清理临时目录），增量读取 `-progress`，通过目标预留、
-  同目录 `.part` `fsync` 原子提交并调用 `probeMedia` 复核产物；默认写入 `Download/Kiyori/MediaStudio/`（可切应用私有导出目录）。
+  默认写入 `Download/Kiyori/MediaStudio/`，可切到应用私有导出目录。导出引擎持有目标预留和同目录
+  `.part` 文件，读取渲染进度并尝试探测产物。字幕文本单独导出。
+- 界面和工具都由 `MediaStudioWorkspace` 先登记导出任务及完成回调，再启动渲染。取消早于首次调度时也会
+  结束等待并归还名额。工具只取消等待不会停止渲染，停止要调用工作台的取消入口。引擎已报告完成并给出
+  成品路径后，返回时的取消不覆盖该回执。旧任务的进度不能改写新任务。
+  `CANCELLING` 表示已请求停止。工作台的收尾不证明子进程已退出，也不判定最终移动与取消的先后。
+  移动前的取消仲裁、子进程退出确认及格式验证仍需联合验收。
 - 人机 AI 协同与智能分析：`media_studio` 内置工具（`schema_version = 2`）与 `assets/packages/media_studio.js` 直接读写同一
   `MediaStudioWorkspace` 并返回修订号与 `changed_ids`；工作台内「AI 协同」采用全计划前置校验与单步撤销事务执行，
   任意动作失败或无法执行时整体回滚，不返回虚假成功；智能去气口、自动分镜、流式 PCM 波形/节拍卡点与按实际混音时间轴分段识别的自动字幕

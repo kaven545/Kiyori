@@ -5,10 +5,14 @@ import com.ai.assistance.operit.data.model.ToolParameter
 import com.kiyori.runtime.tools.builtin.standard.StandardMediaStudioTools
 import java.io.File
 import java.nio.file.Files
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -18,8 +22,97 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.mockito.kotlin.mock
 
 class MediaStudioWorkspaceAndToolsTest {
+
+    private fun TestScope.withExportWorkspace(
+        runner: suspend (String, (ExportProgressState) -> Unit) -> ExportResult,
+    ): MediaStudioWorkspace {
+        val dir = Files.createTempDirectory("studio-export-test").toFile()
+        dir.deleteOnExit()
+        return MediaStudioWorkspace(
+            appContext = mock<android.content.Context>(),
+            persistence = MediaStudioPersistence(dir),
+            exportDispatcher = StandardTestDispatcher(testScheduler),
+            exportRunner = { _, _, _, _, id, progress -> runner(id, progress) },
+        )
+    }
+
+    @Test
+    fun `UI and tool cancellation before the first dispatch settle and permit another export`() = runTest {
+        var starts = 0
+        val result = ExportResult("ready.mp4", 10L, 20L, "")
+        val ws = withExportWorkspace { _, _ -> starts++; result }
+        assertTrue(ws.startExport())
+        val first = ws.state.value.exportState.jobId
+        assertFalse(ws.startExport())
+        ws.cancelExport()
+        ws.cancelExport()
+        testScheduler.runCurrent()
+        assertEquals(ExportPhase.CANCELLED, ws.state.value.exportState.phase)
+        assertEquals(first, ws.state.value.exportState.jobId)
+        ws.resetExportState()
+        assertEquals(ExportPhase.IDLE, ws.state.value.exportState.phase)
+
+        val waiting = async(start = CoroutineStart.UNDISPATCHED) { ws.exportBlockingForTool(ExportSettings()) }
+        val second = ws.state.value.exportState.jobId
+        assertTrue(second != null && second != first)
+        ws.cancelExport()
+        testScheduler.runCurrent()
+        assertTrue(waiting.isCompleted)
+        assertTrue(waiting.isCancelled)
+        assertEquals(ExportPhase.CANCELLED, ws.state.value.exportState.phase)
+        assertEquals(second, ws.state.value.exportState.jobId)
+        assertEquals(0, starts)
+        assertEquals(result, ws.exportBlockingForTool(ExportSettings()))
+        assertEquals(1, starts)
+        assertEquals(ExportPhase.COMPLETED, ws.state.value.exportState.phase)
+    }
+
+    @Test
+    fun `a confirmed output survives cancellation on return and late progress cannot affect its successor`() = runTest {
+        var late: ((ExportProgressState) -> Unit)? = null
+        val confirmed = ExportResult("ready.srt", 7L, 18L, "", "SRT")
+        val ws = withExportWorkspace { id, progress ->
+            if (late == null) {
+                late = progress
+                progress(ExportProgressState(
+                    phase = ExportPhase.COMPLETED, progress = 1f, jobId = id,
+                    outputPath = confirmed.outputPath, outputSizeBytes = confirmed.sizeBytes,
+                    elapsedMs = confirmed.elapsedMs, probeSummary = confirmed.probeSummary,
+                ))
+                throw CancellationException("cancelled returning to the caller")
+            }
+            throw IllegalStateException("render interrupted")
+        }
+        assertEquals(confirmed, ws.exportBlockingForTool(ExportSettings(format = ExportFormat.SRT)))
+        assertEquals(confirmed.outputPath, ws.state.value.exportState.outputPath)
+        assertEquals(ExportPhase.COMPLETED, ws.state.value.exportState.phase)
+        val events = ws.state.value.collabEvents
+        assertEquals(1, events.size)
+        assertTrue(ws.startExport())
+        val next = ws.state.value.exportState
+        requireNotNull(late).invoke(ExportProgressState(phase = ExportPhase.RENDERING))
+        assertEquals(next, ws.state.value.exportState)
+        testScheduler.runCurrent()
+        assertEquals(next.jobId, ws.state.value.exportState.jobId)
+        assertEquals(ExportPhase.FAILED, ws.state.value.exportState.phase)
+        assertEquals("render interrupted", ws.state.value.exportState.errorMessage)
+        assertEquals(events, ws.state.value.collabEvents)
+    }
+
+    @Test
+    fun `cancelling a tool waiter alone leaves the workspace in charge of the export`() = runTest {
+        val ws = withExportWorkspace { _, _ -> ExportResult("ready.mp4", 1L, 1L, "") }
+        val waiting = async(start = CoroutineStart.UNDISPATCHED) { ws.exportBlockingForTool(ExportSettings()) }
+        waiting.cancel()
+        assertFalse(ws.startExport())
+        testScheduler.runCurrent()
+        assertTrue(waiting.isCancelled)
+        assertEquals(ExportPhase.COMPLETED, ws.state.value.exportState.phase)
+        assertEquals("ready.mp4", ws.state.value.exportState.outputPath)
+    }
 
     private fun newWorkspace(dirOverride: File? = null): Pair<MediaStudioWorkspace, File> {
         val dir = dirOverride ?: Files.createTempDirectory("kiyori-media-studio-test").toFile()
