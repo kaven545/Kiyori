@@ -507,6 +507,19 @@ ObjectBox 的持久化身份只来自 `apps/android/objectbox-models/default.jso
 模型或吞异常修复；`ObjectBoxModelIdentityTest` 用迁移前固定模型验证所有身份，并经 native
 库写入、重开和更新记忆、关联正文及候选记录。参数依据 [ObjectBox 官方处理器选项](https://docs.objectbox.io/advanced/advanced-setup)。
 
+主库仍用原 kapt 处理器。首次冻结结构时，在干净的独立工作树串行运行
+`./gradlew :app:kaptDebugKotlin --rerun-tasks --no-build-cache`，
+核对 `build/android/app/generated/roomSchemas/com.ai.assistance.operit.data.db.AppDatabase/37.json`
+的实体、索引、外键、默认值和 `identityHash`，确认 ObjectBox 模型及 UID 无差异。
+各变体共享导出目录，采集期间不要并行启动其他变体。经独立审阅后将处理器生成的原文件
+逐字节归档到 `apps/android/schemas/com.ai.assistance.operit.data.db.AppDatabase/37.json` 并核对摘要。
+已有同版归档时只比较，出现差异即停止。不要手写、从当前版本推导历史快照或用候选输出覆盖已核准的原件。
+
+`apps/android/schemas` 仅作为 androidTest 资产，构建不会将新导出自动写回。先完成快照归档，再单独运行
+`./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.kiyori.data.db.AppRoomChainTest`。
+复核运行前后的快照差异。该用例核对新建和同版重开时的身份、实体表存在性、聊天读写与外键检查结果。
+历史逐边升级、默认值兼容和完整结构对照仍需可信旧库及独立验证，冻结前保持迁移 SQL 与处理器不变。
+
 Windows：
 
 ```powershell
