@@ -2,6 +2,7 @@ package com.kiyori.runtime.browser.browser;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -58,7 +59,12 @@ final class BrowserDownloadFiles {
 
     /** 同目录单分片直接提交。多分片和跨目录的转码输出先合并到独占临时文件。 */
     static void publish(List<File> parts, File destination, Commit commit) throws IOException {
+        publish(parts, destination, () -> {}, commit);
+    }
+
+    static void publish(List<File> parts, File destination, Runnable checkActive, Commit commit) throws IOException {
         if (parts.isEmpty()) throw new IOException("下载缺少分片");
+        checkActive.run();
         Path target = destination.toPath();
         Path directory = target.getParent();
         if (directory != null) {
@@ -80,14 +86,24 @@ final class BrowserDownloadFiles {
         Path staged = Files.createTempFile(directory, ".kiyori-merge-", ".partial");
         try {
             try (OutputStream output = Files.newOutputStream(staged)) {
-                for (File part : parts) Files.copy(part.toPath(), output);
+                byte[] buffer = new byte[64 * 1024];
+                for (File part : parts) {
+                    checkActive.run();
+                    try (InputStream input = Files.newInputStream(part.toPath())) {
+                        int count;
+                        while ((count = input.read(buffer)) != -1) {
+                            checkActive.run();
+                            output.write(buffer, 0, count);
+                        }
+                    }
+                }
             }
             if (Files.size(staged) != expected) throw new IOException("合并时下载分片长度发生变化");
             commit.move(staged, target);
         } catch (Throwable failure) {
             try {
                 Files.deleteIfExists(staged);
-            } catch (IOException cleanup) {
+            } catch (IOException | SecurityException cleanup) {
                 failure.addSuppressed(cleanup);
             }
             throw failure;

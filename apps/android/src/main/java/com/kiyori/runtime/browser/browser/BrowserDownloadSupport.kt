@@ -10,6 +10,7 @@ import android.os.Environment
 import android.provider.DocumentsContract
 import android.util.AtomicFile
 import android.webkit.MimeTypeMap
+import android.widget.Toast
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
@@ -46,6 +47,7 @@ import java.io.IOException
 import java.net.URI
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
+import java.nio.file.Path
 import java.util.ArrayDeque
 import java.util.LinkedHashMap
 import java.util.Locale
@@ -68,6 +70,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -276,7 +279,9 @@ internal data class BrowserDownloadTaskRecord(
     var errorMessage: String?,
     var completedAt: Long?,
     val cookieProfile: String? = null,
-    val segments: MutableList<BrowserDownloadSegmentRecord> = mutableListOf()
+    val segments: MutableList<BrowserDownloadSegmentRecord> = mutableListOf(),
+    // 仅供内存快照投影。进程重建时不能继承上一次 worker 的发布权。
+    val publishing: Boolean = false,
 ) {
     fun snapshot(): BrowserDownloadTaskRecord =
         copy(
@@ -291,8 +296,26 @@ internal data class BrowserDownloadTaskRecord(
 
     fun supportsRetry(): Boolean = status == BrowserDownloadStatus.FAILED
 
+    // 持有调度锁和任务锁时调用。失败不得覆盖已受理的停止，也不能重复发布终态。
+    fun failIfRunning(control: BrowserDownloadActiveControl?, pendingDeletion: Boolean, message: String): Boolean {
+        if (!activeOrPending() || control?.stopAction != null) return false
+        // 发布已开始时，删除仅等待 worker。文档写入或移动失败仍须结算并通知。
+        if (pendingDeletion && control?.publishing != true) return false
+        status = BrowserDownloadStatus.FAILED
+        speedBytesPerSecond = 0L
+        musicProcessing = false
+        errorMessage = message
+        return true
+    }
+
     fun supportsResumeAction(): Boolean =
         status == BrowserDownloadStatus.PAUSED || status == BrowserDownloadStatus.CANCELED
+
+    // 批量暂停后，worker 可能仍在退出。落盘保留已受理的停止意图，结束事件仍只由完成回调发送。
+    fun forPersistence(stop: BrowserDownloadWorkerStopAction?): BrowserDownloadTaskRecord {
+        val stopped = browserDownloadStoppedStatus(status, stop) ?: return this
+        return copy(status = stopped, speedBytesPerSecond = 0L, musicProcessing = false, errorMessage = null)
+    }
 
     fun toJson(): JSONObject =
         JSONObject()
@@ -467,19 +490,73 @@ internal fun browserDownloadStoppedStatus(
 internal class BrowserDownloadActiveControl(val job: Job) {
     @Volatile var stopAction: BrowserDownloadWorkerStopAction? = null
         private set
+    @Volatile var publishing: Boolean = false
+        private set
     @Volatile var transport: BrowserDownloadTransport? = null
 
     @Synchronized
-    fun markStop(action: BrowserDownloadWorkerStopAction) {
-        // 系统网络回调不能覆盖用户意图。相同优先级保留第一次选择，禁止扩大删除范围。
-        if (action.priority > (stopAction?.priority ?: -1)) stopAction = action
+    fun tryBeginCommit(worker: Job, pendingDeletion: Boolean): Boolean {
+        if (job !== worker || !worker.isActive || publishing || pendingDeletion || stopAction != null) return false
+        publishing = true
+        return true
     }
 
-    fun requestStop(action: BrowserDownloadWorkerStopAction, reason: String) {
-        markStop(action)
+    @Synchronized
+    fun markStop(action: BrowserDownloadWorkerStopAction): Boolean {
+        if (publishing) return false
+        // 系统网络回调不能覆盖用户意图。相同优先级保留第一次选择，禁止扩大删除范围。
+        if (action.priority > (stopAction?.priority ?: -1)) stopAction = action
+        return true
+    }
+
+    fun cancelStoppedWorker(reason: String) {
+        if (stopAction == null) return
         // R2-24: 立即取消该任务独享 transport 的所有在途 OkHttp Call 与退避等待，真正唤醒阻塞读取。
         transport?.cancelActiveRequests()
         job.cancel(CancellationException(reason))
+    }
+}
+
+/** 仅在原 worker 内顺序使用。HLS 资源目录与清单共用首次可见写入取得的发布权。 */
+internal class BrowserDownloadPublication(
+    private val worker: Job,
+    private val acquire: (Job) -> Boolean,
+) {
+    private var acquired = false
+
+    fun begin() {
+        if (acquired) return
+        if (!acquire(worker)) throw CancellationException("下载停止或发布任务已变更")
+        acquired = true
+    }
+
+    fun publishFile(parts: List<File>, destination: File, move: (Path, Path) -> Unit) {
+        BrowserDownloadFiles.publish(parts, destination, { worker.ensureActive() }) { source, target ->
+            begin()
+            move(source, target)
+        }
+    }
+
+    fun <T : Any, R> publishDocument(create: () -> T, remove: (T) -> Unit, write: (T) -> R): R {
+        begin()
+        val document = create()
+        try {
+            return write(document)
+        } catch (error: Throwable) {
+            error.cleanCreatedDownload { remove(document) }
+            throw error
+        }
+    }
+}
+
+internal class BrowserDownloadCleanupFailure(cause: Throwable) :
+    IOException("未能确认本次创建的文件或目录已清理", cause)
+
+private inline fun Throwable.cleanCreatedDownload(remove: () -> Unit) {
+    try {
+        remove()
+    } catch (cleanup: Throwable) {
+        addSuppressed(BrowserDownloadCleanupFailure(cleanup))
     }
 }
 
@@ -581,82 +658,50 @@ internal class BrowserDownloadManager private constructor(
             }
         }
 
-    internal fun suspendRuntimeExecutionForSystemStop(): Boolean {
-        val controls =
-            synchronized(schedulerLock) {
-                runtimeExecutionEnabled = false
-                val runtimeTaskIds =
-                    synchronized(tasks) {
-                        tasks.values
-                            .filter { task -> task.type == BROWSER_DOWNLOAD_TYPE_HTTP }
-                            .map { task -> task.id }
-                            .toSet()
-                    }
-                activeControls
-                    .filterKeys { taskId -> taskId in runtimeTaskIds }
-                    .values
-                    .toList()
-                    .onEach { it.markStop(BrowserDownloadWorkerStopAction.RUNTIME_SUSPEND) }
-            }
-        controls.forEach { control ->
-            control.requestStop(BrowserDownloadWorkerStopAction.RUNTIME_SUSPEND, "download runtime stopped")
-        }
-        val now = System.currentTimeMillis()
-        synchronized(tasks) {
-            tasks.values.forEach { task ->
-                if (
-                    task.type == BROWSER_DOWNLOAD_TYPE_HTTP &&
-                        (
-                            task.status == BrowserDownloadStatus.CONNECTING ||
-                                task.status == BrowserDownloadStatus.DOWNLOADING
-                        )
-                ) {
-                    task.status = BrowserDownloadStatus.QUEUED
-                    task.updatedAt = now
-                    task.speedBytesPerSecond = 0L
-                    task.downloadedBytes = computeDownloadedBytes(task)
-                }
-            }
-        }
-        publishTaskSnapshots()
-        persistState(force = true)
-        dispatchUiRefresh(force = true)
-        return synchronized(tasks) {
-            tasks.values.any { task ->
-                task.type == BROWSER_DOWNLOAD_TYPE_HTTP &&
-                    task.status == BrowserDownloadStatus.QUEUED
-            }
-        }
-    }
+    internal fun suspendRuntimeExecutionForSystemStop(): Boolean =
+        stopAll(BrowserDownloadWorkerStopAction.RUNTIME_SUSPEND)
 
     internal fun pauseAllForUser() {
-        val controls =
-            synchronized(schedulerLock) {
-                runtimeExecutionEnabled = false
-                activeControls.values.toList().also { currentControls ->
-                    currentControls.forEach { control ->
-                        control.markStop(BrowserDownloadWorkerStopAction.PAUSE)
-                    }
-                }
-            }
-        controls.forEach { control ->
-            control.requestStop(BrowserDownloadWorkerStopAction.PAUSE, "pause all requested")
-        }
+        stopAll(BrowserDownloadWorkerStopAction.PAUSE)
+    }
+
+    private fun stopAll(action: BrowserDownloadWorkerStopAction): Boolean {
+        val systemStop = action == BrowserDownloadWorkerStopAction.RUNTIME_SUSPEND
+        val controls = mutableListOf<BrowserDownloadActiveControl>()
+        var reschedule = false
+        var publishing = false
         val now = System.currentTimeMillis()
-        synchronized(tasks) {
-            tasks.values.forEach { task ->
-                if (task.activeOrPending()) {
+        synchronized(schedulerLock) {
+            runtimeExecutionEnabled = false
+            synchronized(tasks) {
+                tasks.values.forEach { task ->
+                    if (!task.activeOrPending() || task.id in pendingDeletionIds) return@forEach
+                    if (systemStop && task.type != BROWSER_DOWNLOAD_TYPE_HTTP) return@forEach
+                    val control = activeControls[task.id]
+                    if (control != null) {
+                        if (!control.markStop(action)) {
+                            publishing = true
+                            return@forEach
+                        }
+                        controls += control
+                        if (control.stopAction != action) return@forEach
+                    }
+                    // 系统要在 onStopJob 返回时知道是否重排。活动任务由原完成回调结算一次。
+                    if (systemStop) reschedule = true
+                    if (control != null || systemStop) return@forEach
                     task.status = BrowserDownloadStatus.PAUSED
                     task.updatedAt = now
                     task.speedBytesPerSecond = 0L
                     task.errorMessage = null
-                    task.downloadedBytes = computeDownloadedBytes(task)
                 }
             }
         }
+        controls.forEach { it.cancelStoppedWorker("download stopped: $action") }
+        if (publishing && !systemStop) reportLateStop()
         publishTaskSnapshots()
         persistState(force = true)
         dispatchUiRefresh(force = true)
+        return reschedule
     }
 
     internal fun hasRunnableTasks(): Boolean =
@@ -688,11 +733,10 @@ internal class BrowserDownloadManager private constructor(
                     activeControls
                         .filterKeys { taskId -> taskId in blockedTaskIds }
                         .values
-                        .toList()
-                        .onEach { it.markStop(BrowserDownloadWorkerStopAction.RUNTIME_SUSPEND) }
+                        .filter { it.markStop(BrowserDownloadWorkerStopAction.RUNTIME_SUSPEND) }
                 }
             controls.forEach { control ->
-                control.requestStop(BrowserDownloadWorkerStopAction.RUNTIME_SUSPEND, "download network policy changed")
+                control.cancelStoppedWorker("download network policy changed")
             }
             // 由原 worker 完成回调交还队列。过期的网络快照不能重新激活已完成或已暂停任务。
         }
@@ -1693,16 +1737,23 @@ internal class BrowserDownloadManager private constructor(
 
     private fun cancelTask(taskId: String) = stopTaskForUser(taskId, BrowserDownloadWorkerStopAction.CANCEL)
 
+    private fun reportLateStop() {
+        scope.launch(Dispatchers.Main) {
+            Toast.makeText(appContext, "文件正在发布或已经下载完成，无法暂停或取消。", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun stopTaskForUser(taskId: String, action: BrowserDownloadWorkerStopAction) {
         // 和派发共用锁顺序。查找控制器和队列状态变更之间不能启动另一个 worker。
-        val decision: Pair<BrowserDownloadActiveControl?, BrowserDownloadTaskRecord?> = synchronized(schedulerLock) {
+        val decision: Pair<BrowserDownloadActiveControl?, BrowserDownloadTaskRecord?>? = synchronized(schedulerLock) {
             if (taskId in pendingDeletionIds) return
             val active = activeControls[taskId]
-            synchronized(tasks) {
+            synchronized(tasks) stop@ {
                 val task = tasks[taskId] ?: return
+                if (task.status == BrowserDownloadStatus.COMPLETED) return@stop null
                 val status = browserDownloadStoppedStatus(task.status, action) ?: return
                 if (active != null) {
-                    active.markStop(action)
+                    if (!active.markStop(action)) return@stop null
                     active to null
                 } else {
                     task.status = status
@@ -1713,8 +1764,8 @@ internal class BrowserDownloadManager private constructor(
                 }
             }
         }
-        val (control, stopped) = decision
-        control?.requestStop(action, "user requested $action")
+        val (control, stopped) = decision ?: return reportLateStop()
+        control?.cancelStoppedWorker("user requested $action")
         if (stopped != null) {
             notifyTaskChanged(stopped, buildTaskEvent(stopped, stopped.status.wireName), forceUi = true)
             scheduleQueuedTasks()
@@ -1775,19 +1826,17 @@ internal class BrowserDownloadManager private constructor(
     }
 
     private fun deleteTask(taskId: String, deleteFile: Boolean) {
-        val control = synchronized(schedulerLock) {
+        val (control, removeFile) = synchronized(schedulerLock) {
             if (!pendingDeletionIds.add(taskId)) return
-            activeControls[taskId]
+            // 冻结收到请求时允许删除的范围。若发布已经开始，只等待，不取消，也不事后扩大授权。
+            val remove = deleteFile && synchronized(tasks) { tasks[taskId]?.status == BrowserDownloadStatus.COMPLETED }
+            val active = activeControls[taskId]
+            active?.markStop(
+                if (remove) BrowserDownloadWorkerStopAction.DELETE_WITH_FILE else BrowserDownloadWorkerStopAction.DELETE_RECORD,
+            )
+            active to remove
         }
-        // join 与移除记录之间仍可能收到调度请求，整个删除期间都必须排除这个 ID。
-        val removeFile = deleteFile && synchronized(tasks) {
-            tasks[taskId]?.status == BrowserDownloadStatus.COMPLETED
-        }
-        if (control != null) {
-            val action = if (removeFile) BrowserDownloadWorkerStopAction.DELETE_WITH_FILE
-                else BrowserDownloadWorkerStopAction.DELETE_RECORD
-            control.requestStop(action, "delete requested")
-        }
+        control?.cancelStoppedWorker("delete requested")
         // 文档提供方的查询和删除可能长时间阻塞，不能占用抽屉点击回调。
         scope.launch {
             try {
@@ -1888,11 +1937,7 @@ internal class BrowserDownloadManager private constructor(
     private suspend fun runInlineTask(taskId: String) {
         val payload = inlinePayloads[taskId]?.bytes
         if (payload == null) {
-            mutateTask(taskId, eventStatus = "failed") { task ->
-                task.status = BrowserDownloadStatus.FAILED
-                task.errorMessage = "Inline download payload is no longer available."
-                task.speedBytesPerSecond = 0L
-            }
+            commitTaskFailure(taskId, "Inline download payload is no longer available.")
             return
         }
         updateTaskStatus(taskId, BrowserDownloadStatus.CONNECTING)
@@ -2182,17 +2227,18 @@ internal class BrowserDownloadManager private constructor(
                 }
             }
             updateTaskSpeed(taskId, 0L)
+            val publication = publicationFor(taskId, coroutineContext.job)
             if (result.isPackage) {
                 // 清单引用最终目录；只有分片校验通过后才发布，绝不接管同名目录。
+                publication.begin()
                 NativeNoReplaceCommit.commit(stagingDirectory.toPath(), packageDirectory.toPath())
                 packagePublished = true
             }
-            mergeCompletedTask(taskId)
+            mergeCompletedTask(taskId, publication)
         } catch (error: Throwable) {
             if (synchronized(tasks) { tasks[taskId]?.status == BrowserDownloadStatus.COMPLETED }) throw error
             if (packagePublished) {
-                runCatching { deleteBrowserM3u8PackageDirectory(packageDirectory) }
-                    .onFailure { error.addSuppressed(it) }
+                error.cleanCreatedDownload { deleteBrowserM3u8PackageDirectory(packageDirectory) }
             }
             clearTemporaryArtifacts(preparedTask)
             mutateTask(taskId, forcePersist = false, forceUi = false) { current ->
@@ -2401,8 +2447,24 @@ internal class BrowserDownloadManager private constructor(
         }
     }
 
-    private suspend fun mergeCompletedTask(taskId: String) {
+    private fun publicationFor(taskId: String, worker: Job) = BrowserDownloadPublication(worker) { expected ->
+        val granted = synchronized(schedulerLock) {
+            synchronized(tasks) {
+                tasks[taskId]?.status == BrowserDownloadStatus.DOWNLOADING &&
+                    activeControls[taskId]?.tryBeginCommit(expected, taskId in pendingDeletionIds) == true
+            }
+        }
+        // UI 回调、文件移动和文档提供方调用都在调度锁之外。
+        if (granted) {
+            publishTaskSnapshots()
+            dispatchUiRefresh(force = true)
+        }
+        granted
+    }
+
+    private suspend fun mergeCompletedTask(taskId: String, hlsPublication: BrowserDownloadPublication? = null) {
         val original = synchronized(tasks) { tasks[taskId]?.snapshot() } ?: return
+        val publication = hlsPublication ?: publicationFor(taskId, currentCoroutineContext().job)
         val processing = original.musicOptions != null || original.companionAudioUrl != null
         require(!processing || original.id.matches(Regex("[0-9a-fA-F-]{36}")))
         val staging = if (processing) File(appContext.cacheDir,
@@ -2488,17 +2550,23 @@ internal class BrowserDownloadManager private constructor(
                     } else {
                         resolveUniqueBrowserDownloadFile(directory, task.fileName)
                     }
-                    mergeTaskSegmentsToFile(task, target)
+                    mergeTaskSegmentsToFile(task, target, publication)
                 }
-                task.targetDirectoryUri.isNullOrBlank() -> mergeTaskSegmentsToFile(task, File(task.destinationPath))
-                else -> mergeTaskSegmentsToDocumentTree(task, requireNotNull(task.targetDirectoryUri))
+                task.targetDirectoryUri.isNullOrBlank() ->
+                    mergeTaskSegmentsToFile(task, File(task.destinationPath), publication)
+                else -> mergeTaskSegmentsToDocumentTree(task, requireNotNull(task.targetDirectoryUri), publication)
             }
             val lyricLocation = try {
                 lyrics?.let { saveMusicLyrics(task, savedLocation, it) }
             } catch (failure: Exception) {
-                // 歌词与音频作为一组提交，保留原分片；不遗留误报成功的半套输出。
-                if (savedLocation.uri != null) appContext.contentResolver.delete(savedLocation.uri, null, null)
-                else File(savedLocation.absolutePath).delete()
+                // 同一次发布的音频与歌词相互依赖，清理异常不得替换原始写入错误。
+                failure.cleanCreatedDownload {
+                    if (savedLocation.uri != null) {
+                        deleteBrowserDownloadContentFile(appContext, savedLocation.uri, allowMissing = true)
+                    } else {
+                        deleteBrowserDownloadLocalFile(File(savedLocation.absolutePath), allowMissing = true)
+                    }
+                }
                 throw failure
             }
             inlinePayloads.remove(taskId)
@@ -2551,21 +2619,28 @@ internal class BrowserDownloadManager private constructor(
                 appContext.contentResolver.openOutputStream(document.uri, "w")?.use { it.write(lyrics.toByteArray(Charsets.UTF_8)) }
                     ?: throw IOException("无法写入歌词文件")
                 return document.uri.toString()
-            } catch (failure: Exception) { document.delete(); throw failure }
+            } catch (failure: Exception) {
+                failure.cleanCreatedDownload { deleteBrowserDownloadContentFile(appContext, document.uri, allowMissing = true) }
+                throw failure
+            }
         }
         val file = File(File(audio.absolutePath).parentFile, name)
         check(file.createNewFile()) { "同名歌词文件已存在，请调整文件名后重试" }
         try { file.writeText(lyrics, Charsets.UTF_8); return Uri.fromFile(file).toString() }
-        catch (failure: Exception) { file.delete(); throw failure }
+        catch (failure: Exception) {
+            failure.cleanCreatedDownload { deleteBrowserDownloadLocalFile(file, allowMissing = true) }
+            throw failure
+        }
     }
 
     private fun mergeTaskSegmentsToFile(
         task: BrowserDownloadTaskRecord,
         destinationFile: File,
+        publication: BrowserDownloadPublication,
     ): BrowserDownloadSavedLocation {
         destinationFile.parentFile?.mkdirs()
         val parts = task.segments.sortedBy { it.index }.map { requireDownloadPartFile(task, it) }
-        BrowserDownloadFiles.publish(parts, destinationFile, NativeNoReplaceCommit::commit)
+        publication.publishFile(parts, destinationFile, NativeNoReplaceCommit::commit)
         return BrowserDownloadSavedLocation(
             uri = null,
             absolutePath = destinationFile.absolutePath,
@@ -2577,6 +2652,7 @@ internal class BrowserDownloadManager private constructor(
     private fun mergeTaskSegmentsToDocumentTree(
         task: BrowserDownloadTaskRecord,
         treeUriString: String,
+        publication: BrowserDownloadPublication,
     ): BrowserDownloadSavedLocation {
         val directory =
             DocumentFile.fromTreeUri(appContext, treeUriString.toUri())
@@ -2587,34 +2663,28 @@ internal class BrowserDownloadManager private constructor(
         val availableName = if (task.musicOptions?.let { JSONObject(it).optBoolean("lyricFile") } == true) {
              musicPairedFileName(task.fileName) { directory.findFile(it) != null }
         } else resolveAvailableDocumentName(directory, task.fileName)
-        val targetDocument =
-            directory.createFile(resolveTaskMimeType(task), availableName)
-                ?: throw IOException("Unable to create a file in the custom download directory")
-        try {
+        val parts = task.segments.sortedBy { it.index }.map { requireDownloadPartFile(task, it) }
+        val mimeType = resolveTaskMimeType(task)
+        return publication.publishDocument(
+            create = {
+                directory.createFile(mimeType, availableName)
+                    ?: throw IOException("Unable to create a file in the custom download directory")
+            },
+            remove = { deleteBrowserDownloadContentFile(appContext, it.uri, allowMissing = true) },
+        ) { targetDocument ->
             appContext.contentResolver.openOutputStream(targetDocument.uri, "w")?.use { output ->
-                task.segments.sortedBy { it.index }.forEach { segment ->
-                    requireDownloadPartFile(task, segment).inputStream().use { input ->
-                        input.copyTo(output)
-                    }
+                parts.forEach { part ->
+                    part.inputStream().use { input -> input.copyTo(output) }
                 }
                 output.flush()
             } ?: throw IOException("Unable to write to the custom download directory")
-        } catch (error: Throwable) {
-            runCatching { appContext.contentResolver.delete(targetDocument.uri, null, null) }
-                .onFailure { cleanupError ->
-                    AppLogger.w(
-                        DOWNLOAD_SUPPORT_TAG,
-                        "Failed to remove incomplete SAF download: ${cleanupError.message}",
-                    )
-                }
-            throw error
+            BrowserDownloadSavedLocation(
+                uri = targetDocument.uri,
+                absolutePath = "",
+                displayName = targetDocument.name ?: availableName,
+                fileSizeBytes = targetDocument.length().takeIf { it > 0L } ?: task.downloadedBytes,
+            )
         }
-        return BrowserDownloadSavedLocation(
-            uri = targetDocument.uri,
-            absolutePath = "",
-            displayName = targetDocument.name ?: availableName,
-            fileSizeBytes = targetDocument.length().takeIf { it > 0L } ?: task.downloadedBytes,
-        )
     }
 
     private fun requireDownloadPartFile(
@@ -2689,18 +2759,15 @@ internal class BrowserDownloadManager private constructor(
                         task?.headers?.values?.let(::addAll)
                     },
             )
-        AppLogger.w(
-            DOWNLOAD_SUPPORT_TAG,
-            "Browser download failed (${error::class.java.simpleName}): $safeMessage",
-        )
-        mutateTask(taskId, eventStatus = "failed") { task ->
-            task.status = BrowserDownloadStatus.FAILED
-            task.errorMessage = safeMessage
-            task.speedBytesPerSecond = 0L
+        if (commitTaskFailure(taskId, safeMessage)) {
+            AppLogger.w(
+                DOWNLOAD_SUPPORT_TAG,
+                "Browser download failed (${error::class.java.simpleName}): $safeMessage",
+            )
         }
     }
 
-    private suspend fun handleTaskError(taskId: String, error: Throwable) {
+    private fun handleTaskError(taskId: String, error: Throwable) {
         if (synchronized(tasks) { tasks[taskId]?.status == BrowserDownloadStatus.COMPLETED }) {
             logBrowserDownloadOperationFailure("Failed to notify completed download", error, taskId = taskId)
             return
@@ -2710,43 +2777,49 @@ internal class BrowserDownloadManager private constructor(
             return
         }
         if (error is BrowserDownloadRepresentationChangedException) {
-            failTaskAfterRepresentationChange(taskId)
-            return
-        }
-
-        if (activeControls[taskId]?.stopAction != null && !currentCoroutineContext().isActive) {
-            val cancellation = CancellationException(error.message ?: "Download cancelled")
-            cancellation.initCause(error)
-            handleTaskCancellation(taskId, cancellation)
+            commitTaskFailure(taskId, "远程文件已更新，请重新下载", representationChanged = true)
             return
         }
 
         failTask(taskId, error)
     }
 
-    private fun failTaskAfterRepresentationChange(taskId: String) {
-        val task = synchronized(tasks) { tasks[taskId]?.snapshot() } ?: return
-        clearTemporaryArtifacts(task)
-        val message = "远程文件已更新，旧分片已清理，请重新下载"
-        AppLogger.w(DOWNLOAD_SUPPORT_TAG, "Browser download representation changed")
-        mutateTask(taskId, eventStatus = "failed") { current ->
-            current.status = BrowserDownloadStatus.FAILED
-            current.totalBytes = -1L
-            current.downloadedBytes = 0L
-            current.speedBytesPerSecond = 0L
-            current.supportsResume = false
-            current.resourceEtag = null
-            current.resourceLastModified = null
-            current.errorMessage = message
-            current.completedAt = null
-            current.segments.clear()
-            resetSegmentsForRestart(current)
+    private fun commitTaskFailure(taskId: String, message: String, representationChanged: Boolean = false): Boolean {
+        var obsolete: BrowserDownloadTaskRecord? = null
+        // 停止登记与失败写入共用锁顺序。先决议再清理，避免迟到的异常删除暂停任务的分片。
+        val failed = synchronized(schedulerLock) {
+            synchronized(tasks) {
+                val current = tasks[taskId] ?: return false
+                if (!current.failIfRunning(activeControls[taskId], taskId in pendingDeletionIds, message)) return false
+                if (representationChanged) {
+                    obsolete = current.snapshot()
+                    current.totalBytes = -1L
+                    current.downloadedBytes = 0L
+                    current.supportsResume = false
+                    current.resourceEtag = null
+                    current.resourceLastModified = null
+                    current.completedAt = null
+                    current.segments.clear()
+                    resetSegmentsForRestart(current)
+                }
+                current.updatedAt = System.currentTimeMillis()
+                current.snapshot()
+            }
         }
+        obsolete?.let { previous ->
+            runCatching { clearTemporaryArtifacts(previous) }
+                .onFailure { logBrowserDownloadOperationFailure("Failed to clear outdated parts", it, task = previous) }
+        }
+        persistState(force = false)
+        notifyTaskChanged(failed, buildTaskEvent(failed, failed.status.wireName), forceUi = true)
+        return true
     }
 
     private fun handleTaskCancellation(taskId: String, error: CancellationException) {
         // 显式停止由 onWorkerCompleted 单次提交，包括尚未进入协程体的取消。
-        if (activeControls[taskId]?.stopAction == null) failTask(taskId, error)
+        if (activeControls[taskId]?.stopAction == null &&
+            synchronized(tasks) { tasks[taskId]?.status != BrowserDownloadStatus.COMPLETED }
+        ) failTask(taskId, error)
     }
 
     private fun deleteTaskArtifacts(taskId: String, deleteFile: Boolean) {
@@ -2903,6 +2976,8 @@ internal class BrowserDownloadManager private constructor(
     @Volatile
     private var lastSnapshotPublishAt: Long = 0L
 
+    // 串行生成并投递快照，避免其他任务的旧进度在发布授权后恢复已经失效的按钮。
+    @Synchronized
     private fun publishTaskSnapshots(force: Boolean = true) {
         val now = System.currentTimeMillis()
         if (!force && now - lastSnapshotPublishAt < 250L) {
@@ -2912,7 +2987,12 @@ internal class BrowserDownloadManager private constructor(
         _taskSnapshots.value =
             synchronized(tasks) {
                 tasks.values
-                    .map { task -> task.snapshot() }
+                    .map { task ->
+                        val snapshot = task.snapshot()
+                        if (task.status == BrowserDownloadStatus.DOWNLOADING && activeControls[task.id]?.publishing == true) {
+                            snapshot.copy(publishing = true)
+                        } else snapshot
+                    }
                     .sortedWith(
                         compareByDescending<BrowserDownloadTaskRecord> { task -> task.updatedAt }
                             .thenByDescending { task -> task.createdAt },
@@ -2950,7 +3030,7 @@ internal class BrowserDownloadManager private constructor(
                 JSONArray().also { array ->
                     synchronized(tasks) {
                         tasks.values.forEach { task ->
-                            array.put(task.toJson())
+                            array.put(task.forPersistence(activeControls[task.id]?.stopAction).toJson())
                         }
                     }
                 }
@@ -3112,7 +3192,10 @@ internal fun browserDownloadSafeErrorMessage(
             message = message.replace(value, "[已隐藏]")
         }
     message = BROWSER_DOWNLOAD_ERROR_URL_PATTERN.replace(message, "[下载地址已隐藏]")
-    return message.take(500)
+    val cleanup = if (error.suppressed.any { it is BrowserDownloadCleanupFailure }) {
+        "。未能确认本次创建的文件或目录已清理，请检查目标目录。"
+    } else ""
+    return message.take(500 - cleanup.length) + cleanup
 }
 
 private val BROWSER_DOWNLOAD_ERROR_URL_PATTERN =
@@ -3620,16 +3703,9 @@ internal fun buildBrowserDownloadUiState(
                 completedAt = task.completedAt,
                 isM3u8Package = task.isM3u8Package,
                 errorMessage = task.errorMessage,
-                canPause =
-                    task.status == BrowserDownloadStatus.QUEUED ||
-                        task.status == BrowserDownloadStatus.CONNECTING ||
-                        task.status == BrowserDownloadStatus.DOWNLOADING,
+                canPause = !task.publishing && task.activeOrPending(),
                 canResume = task.supportsResumeAction(),
-                canCancel =
-                    task.status == BrowserDownloadStatus.QUEUED ||
-                        task.status == BrowserDownloadStatus.CONNECTING ||
-                        task.status == BrowserDownloadStatus.DOWNLOADING ||
-                        task.status == BrowserDownloadStatus.PAUSED,
+                canCancel = !task.publishing && (task.activeOrPending() || task.status == BrowserDownloadStatus.PAUSED),
                 canRetry = task.supportsRetry(),
                 canDelete = true,
                 canDeleteFile = task.status == BrowserDownloadStatus.COMPLETED && browserDownloadSavedLocation(task).isNotBlank(),
