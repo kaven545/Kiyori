@@ -266,7 +266,8 @@ tools\adb\run_sandbox_script.bat temp\probe.js @params.json
 
 - 先把 `extensions/` 里相关 TS 预编译成 JS
 - 把带 `manifest.json` / `manifest.hjson` 的目录打成 `.toolpkg`
-- 把普通 `.js` 或 `.toolpkg` 同步到 `apps/android/src/main/assets/packages`
+- 把普通 `.js` 与本地 `.toolpkg` 分区暂存到 `build/example_packages/` 下的对应目录
+- 只有默认普通同步会把白名单 JS 更新到 `apps/android/src/main/assets/packages`。正式归档由 Gradle 生成
 - 如果连着设备，还会把变化的包热更新到设备
 
 所以它适合：
@@ -287,7 +288,7 @@ d:\Code\prog\assistance\.venv\Scripts\python.exe d:\Code\prog\assistance\tools\e
 d:\Code\prog\assistance\.venv\Scripts\python.exe d:\Code\prog\assistance\tools\example_packages\sync_example_packages.py --mode test
 ```
 
-如果你只想更新本地资产，不想碰设备热更新：
+使用 `--include` 时整组选定包只写独立暂存目录。只做本地打包时加 `--no-hot-reload`：
 
 ```cmd
 d:\Code\prog\assistance\.venv\Scripts\python.exe d:\Code\prog\assistance\tools\example_packages\sync_example_packages.py --include sidebar_bing_action --no-hot-reload
@@ -382,7 +383,7 @@ tools\adb\execute_js.bat path\to\script.js main @params.json
 
 1. 改 `extensions/...`
 2. 运行 `tools/example_packages/sync_example_packages.py`
-3. 看它是否把输出同步到 `apps/android/src/main/assets/packages`
+3. 核对 `build/example_packages/normal/packages`。白名单 JS 还应同步到 `apps/android/src/main/assets/packages`
 4. 如果连着设备，顺便验证热更新是否成功
 5. 再在应用里或用调试工具验证功能
 
@@ -401,7 +402,7 @@ tools\adb\execute_js.bat path\to\script.js main @params.json
 1. 改 `extensions/<toolpkg目录>`
 2. 运行 `tools/example_packages/sync_example_packages.py --include <目录名>`
 3. 让它把目录打成 `.toolpkg`
-4. 让它把生成物同步到 assets 和设备
+4. 核对本次暂存目录中的归档，在已授权调试的设备上验证热更新
 5. 再用 `kiyori_editor` 的 `debug_install_toolpkg` 或相关调试入口验证安装结果
 
 这样测到的是完整链路：

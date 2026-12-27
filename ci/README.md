@@ -128,6 +128,14 @@ ctest --test-dir work/quickjs-host --output-on-failure
 Windows 从 Python 子进程调用 `npm.cmd`，其他平台调用 `npm`；TypeScript 预构建使用
 `npm exec -- tsc`，避免混用包管理器改写 `node_modules` 或生成未受控 lockfile。
 
+示例同步先核对来源、同名冲突和输出目录，再分区暂存。只有不带 `--include`、`--whitelist`
+的 `--mode normal` 会把默认清单中的普通 JS 同步到 `apps/android/src/main/assets/packages/`。
+本地归档留在 `build/example_packages/normal/packages/`，正式归档由 Gradle 生成。
+测试作业使用 `--mode test --no-hot-reload`，结果在 `build/example_packages/test/packages/`；
+额外包含和自定义清单使用独立子目录。缓存与删除范围按选择隔离，遇到来源不明的包、
+已改动的暂存文件或正式目录中的额外包时停下核对，旧的 `--delete-extra` 不扩大清理范围。
+验证入口为 `python -B -m unittest ci.test.test_toolpkg_sync ci.test.test_pr_check`。
+
 PR workflow 只有 `contents: read` 权限，不读取仓库 secret，也不上传 APK/AAB。`Android Build` 是独立的可信 main/手工构建 workflow。
 
 ## 诊断

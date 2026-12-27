@@ -3,12 +3,14 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import zipfile
 from dataclasses import dataclass
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 MANIFEST_FILENAMES = ("manifest.hjson", "manifest.json")
 SYNCABLE_SUFFIXES = {".js", ".toolpkg"}
@@ -32,6 +34,17 @@ class SyncPlanItem:
     mode: str  # copy | pack
     source: Path
     destination_name: str
+
+
+@dataclass(frozen=True)
+class SyncLayout:
+    plans: tuple[SyncPlanItem, ...]
+    state_dir: Path
+    assets_dir: Path | None
+
+    @property
+    def packages_dir(self) -> Path:
+        return self.state_dir / "packages"
 
 
 def _npm_executable(platform: str = sys.platform) -> str:
@@ -77,10 +90,10 @@ def _load_local_sync_state(path: Path) -> dict[str, dict[str, str]]:
 
 
 def _save_local_sync_state(path: Path, state: dict[str, dict[str, str]]) -> None:
-    path.write_text(
-        json.dumps(state, indent=2, ensure_ascii=False) + "\n",
-        encoding="utf-8",
-    )
+    with tempfile.TemporaryDirectory(dir=path.parent, prefix=".state-") as directory:
+        scratch = Path(directory) / path.name
+        scratch.write_text(json.dumps(state, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        scratch.replace(path)
 
 
 def _iter_signature_files(paths: list[Path]) -> list[Path]:
@@ -168,6 +181,26 @@ def _needs_root_prebuild(examples_dir: Path, plans: list[SyncPlanItem]) -> bool:
     return False
 
 
+def _prebuild_signature(
+    root: Path, inputs: str, copies: list[Path], package: Path | None = None,
+) -> str | None:
+    # Each selection has its own cache, but all compilers write into extensions/. A
+    # different selection can replace the JS even if this one's TS is unchanged.
+    outputs = list(copies)
+    if package is not None:
+        try:
+            outputs.extend(_manifest_runtime_files(package))
+        except FileNotFoundError:
+            return None  # The compiler may still need to produce the entry point.
+    if not outputs:
+        return None  # No verifiable output (e.g. an HJSON manifest). Never reuse it.
+    for output in outputs:
+        if not output.is_file() or output.stat().st_size == 0:
+            return None
+        _validate_package_file(root, output, "prebuild output")
+    return f"{inputs}:{_compute_paths_signature(root, outputs)}"
+
+
 def _prebuild_examples(
     repo_root: Path,
     examples_dir: Path,
@@ -181,10 +214,21 @@ def _prebuild_examples(
         raise FileNotFoundError(f"Missing tsconfig.json: {root_tsconfig}")
 
     prebuild_state = local_state.setdefault("prebuild", {})
+    tool_inputs = [
+        repo_root / "package-lock.json",
+        repo_root / "node_modules/typescript/package.json",
+        repo_root / "node_modules/esbuild/package.json",
+    ]
+    planned_child_dirs = [examples_dir / name for name in sorted(_prebuild_planned_child_names(examples_dir, plans))]
+    for child_dir in planned_child_dirs:
+        if not (child_dir / "tsconfig.json").is_file():
+            raise FileNotFoundError(f"Missing tsconfig.json: {child_dir}")
 
     if _needs_root_prebuild(examples_dir, plans):
-        root_signature = _compute_paths_signature(repo_root, _collect_root_prebuild_inputs(examples_dir))
-        if prebuild_state.get("root") == root_signature:
+        root_inputs = _compute_paths_signature(repo_root, _collect_root_prebuild_inputs(examples_dir) + tool_inputs)
+        root_copies = [plan.source for plan in plans if _needs_root_prebuild(examples_dir, [plan])]
+        root_signature = _prebuild_signature(repo_root, root_inputs, root_copies)
+        if root_signature is not None and prebuild_state.get("root") == root_signature:
             print(f"SKIP-PREBUILD(ROOT): {examples_dir}")
         else:
             _run_checked_command(
@@ -193,85 +237,51 @@ def _prebuild_examples(
                 dry_run=dry_run,
             )
             if not dry_run:
-                prebuild_state["root"] = root_signature
+                built = _prebuild_signature(repo_root, root_inputs, root_copies)
+                if built is None:
+                    raise ValueError("Missing root JS after prebuild")
+                prebuild_state["root"] = built
     else:
         print("SKIP-PREBUILD(ROOT): no planned root TS outputs")
 
-    planned_child_dirs = [examples_dir / name for name in sorted(_prebuild_planned_child_names(examples_dir, plans))]
-
     for child_dir in planned_child_dirs:
         tsconfig = child_dir / "tsconfig.json"
-        if not tsconfig.is_file():
-            raise FileNotFoundError(f"Missing tsconfig.json: {tsconfig}")
 
-        child_signature = _compute_paths_signature(
+        child_inputs = _compute_paths_signature(
             repo_root,
-            _collect_child_prebuild_inputs(examples_dir, child_dir),
+            _collect_child_prebuild_inputs(examples_dir, child_dir) + tool_inputs + [child_dir / "package-lock.json"],
         )
         child_key = f"child:{child_dir.name}"
-        missing_runtime_outputs = False
         manifest = _find_manifest_file(child_dir)
-        if manifest is not None and manifest.suffix.lower() == ".json":
-            try:
-                manifest_data = json.loads(manifest.read_text(encoding="utf-8"))
-                main_rel = manifest_data.get("main") if isinstance(manifest_data, dict) else None
-                if isinstance(main_rel, str) and main_rel.strip():
-                    if not (child_dir / main_rel).is_file():
-                        missing_runtime_outputs = True
-                subpkgs = manifest_data.get("subpackages", []) if isinstance(manifest_data, dict) else []
-                if isinstance(subpkgs, list):
-                    for sp in subpkgs:
-                        entry = sp.get("entry") if isinstance(sp, dict) else None
-                        if isinstance(entry, str) and entry.strip() and not (child_dir / entry).is_file():
-                            missing_runtime_outputs = True
-            except Exception:
-                missing_runtime_outputs = True
-
-        should_run_tsc = missing_runtime_outputs or prebuild_state.get(child_key) != child_signature
-
-        if should_run_tsc:
-            _run_checked_command(
-                [_npm_executable(), "exec", "--", "tsc", "-p", str(tsconfig)],
-                cwd=repo_root,
-                dry_run=dry_run,
-            )
-            if not dry_run:
-                prebuild_state[child_key] = child_signature
-        else:
+        copies = [p.source for p in plans if p.mode == "copy" and p.source == examples_dir / f"{child_dir.name}.js"]
+        child_signature = _prebuild_signature(repo_root, child_inputs, copies, child_dir)
+        if child_signature is not None and prebuild_state.get(child_key) == child_signature:
             print(f"SKIP-PREBUILD: {child_dir}")
+            continue
 
+        _run_checked_command(
+            [_npm_executable(), "exec", "--", "tsc", "-p", str(tsconfig)],
+            cwd=repo_root,
+            dry_run=dry_run,
+        )
         build_mjs = child_dir / "build.mjs"
-        build_key = f"child-build:{child_dir.name}"
-        should_run_build = should_run_tsc or missing_runtime_outputs or prebuild_state.get(build_key) != child_signature
         if build_mjs.is_file():
             # Trusted repo-local ToolPkg bundler (e.g. bilibili_toolkit uses tsconfig noEmit + build.mjs).
-            if should_run_build:
-                _run_checked_command(
-                    ["node", str(build_mjs)],
-                    cwd=child_dir,
-                    dry_run=dry_run,
-                )
-                if not dry_run:
-                    prebuild_state[build_key] = child_signature
-            else:
-                print(f"SKIP-BUILD(MJS): {child_dir}")
-            continue
-
-        if manifest is not None:
-            print(f"SKIP-BUILD(MANIFEST): {child_dir}")
-            continue
-
-        package_json = child_dir / "package.json"
-        if package_json.is_file() and should_run_build:
+            _run_checked_command(["node", str(build_mjs)], cwd=child_dir, dry_run=dry_run)
+        elif manifest is None and (child_dir / "package.json").is_file():
             _run_checked_command(
                 [_npm_executable(), "run", "build"],
                 cwd=child_dir,
                 dry_run=dry_run,
             )
-            if not dry_run:
-                prebuild_state[build_key] = child_signature
-        elif package_json.is_file():
-            print(f"SKIP-BUILD: {child_dir}")
+        if not dry_run:
+            built = _prebuild_signature(repo_root, child_inputs, copies, child_dir)
+            if built is not None:
+                prebuild_state[child_key] = built
+            elif copies or (manifest is not None and manifest.suffix.lower() == ".json"):
+                raise ValueError(f"Missing runtime output after prebuild: {child_dir}")
+            else:
+                prebuild_state.pop(child_key, None)
 
 
 def _compute_plan_signature(repo_root: Path, plan: SyncPlanItem) -> str:
@@ -279,15 +289,6 @@ def _compute_plan_signature(repo_root: Path, plan: SyncPlanItem) -> str:
         return _compute_paths_signature(repo_root, [plan.source])
 
     return _compute_paths_signature(repo_root, _iter_files_for_pack(repo_root, plan.source))
-
-
-def _prune_local_sync_state_outputs(
-    output_state: dict[str, str],
-    planned_destination_names: set[str],
-) -> None:
-    for destination_name in list(output_state.keys()):
-        if destination_name not in planned_destination_names:
-            output_state.pop(destination_name, None)
 
 
 def _prune_local_sync_state_prebuild(
@@ -348,20 +349,6 @@ def _normalize_item(item: str) -> str:
     return item.strip().replace("\\", "/").strip().strip("/")
 
 
-def _default_whitelist(packages_dir: Path) -> list[str]:
-    if not packages_dir.exists():
-        return []
-
-    names: list[str] = []
-    for p in packages_dir.iterdir():
-        if not p.is_file():
-            continue
-        if p.suffix.lower() not in SYNCABLE_SUFFIXES:
-            continue
-        names.append(p.name)
-    return sorted(names)
-
-
 def _collect_all_example_items(examples_dir: Path) -> list[str]:
     if not examples_dir.exists():
         return []
@@ -403,6 +390,13 @@ def _manifest_runtime_files(folder: Path) -> list[Path]:
         raise ValueError(f"ToolPkg manifest root must be an object: {manifest}")
 
     required_values: list[tuple[str, object]] = [("main", parsed.get("main"))]
+    subpackages = parsed.get("subpackages", [])
+    if not isinstance(subpackages, list):
+        raise ValueError(f"manifest.subpackages must be an array: {manifest}")
+    for index, package in enumerate(subpackages):
+        if not isinstance(package, dict):
+            raise ValueError(f"manifest.subpackages[{index}] must be an object: {manifest}")
+        required_values.append((f"subpackages[{index}].entry", package.get("entry")))
     wasm_modules = parsed.get("wasm_modules", [])
     if not isinstance(wasm_modules, list):
         raise ValueError(f"manifest.wasm_modules must be an array: {manifest}")
@@ -416,8 +410,8 @@ def _manifest_runtime_files(folder: Path) -> list[Path]:
     for field, value in required_values:
         if not isinstance(value, str) or not value.strip():
             raise ValueError(f"manifest.{field} must be a non-empty path: {manifest}")
-        relative_path = PurePosixPath(value)
-        if relative_path.is_absolute() or ".." in relative_path.parts:
+        relative_path = PurePosixPath(value.replace("\\", "/"))
+        if PureWindowsPath(value).anchor or ".." in relative_path.parts:
             raise ValueError(f"manifest.{field} escapes the package directory: {value}")
         file_path = folder.joinpath(*relative_path.parts)
         if not file_path.is_file():
@@ -461,7 +455,9 @@ def _resolve_plan_item(examples_dir: Path, item: str) -> SyncPlanItem | None:
     stem = normalized
     lower_stem = stem.lower()
     if lower_stem.endswith(".js"):
-        stem = stem[:-3]
+        # An explicit JS allowlist entry must never change type or fall back to a sibling archive.
+        candidate = examples_dir / normalized
+        return _resolve_existing_path(candidate) if candidate.is_file() else None
     elif lower_stem.endswith(".toolpkg"):
         stem = stem[:-8]
 
@@ -482,7 +478,7 @@ def _resolve_plan_item(examples_dir: Path, item: str) -> SyncPlanItem | None:
         return None
 
     js_candidate = examples_dir / f"{stem}.js"
-    if js_candidate.is_file():
+    if not lower_stem.endswith(".toolpkg") and js_candidate.is_file():
         return SyncPlanItem(mode="copy", source=js_candidate, destination_name=js_candidate.name)
 
     toolpkg_candidate = examples_dir / f"{stem}.toolpkg"
@@ -498,6 +494,68 @@ def _resolve_plan_item_from_roots(source_roots: list[Path], item: str) -> SyncPl
         if plan is not None:
             return plan
     return None
+
+
+def _check_output_root(root: Path, folder: Path) -> None:
+    # Never follow an existing symlink or Windows junction into another output scope.
+    current = root
+    for part in folder.relative_to(root).parts:
+        current /= part
+        if current.is_symlink() or current.is_junction() or (current.exists() and not current.is_dir()):
+            raise ValueError(f"Unsafe package output directory: {current}")
+
+
+def plan_outputs(
+    root: Path, mode: str, *, whitelist: Path | None = None, include: tuple[str, ...] = (),
+) -> SyncLayout:
+    if mode not in SYNC_MODES:
+        raise ValueError(f"Unknown sync mode: {mode}")
+    root = root.resolve(strict=True)
+    examples = root / "extensions"
+    if not examples.is_dir():
+        raise FileNotFoundError(f"Missing example sources: {examples}")
+    default = root / "tools/example_packages/packages_whitelist.txt"
+    production = mode == "normal" and whitelist is None and not include
+    items = _collect_all_example_items(examples) if mode == "test" else _read_whitelist_file(whitelist or default)
+    if not items:
+        raise ValueError("Empty package selection")
+
+    plans: dict[str, SyncPlanItem] = {}
+    for item in [*items, *include]:
+        normalized = _normalize_item(item)
+        if not normalized or PureWindowsPath(item.strip()).anchor or ".." in PurePosixPath(normalized).parts:
+            raise ValueError(f"Invalid package source: {item}")
+        # Only explicitly named root JS files from the committed allowlist can enter Android assets.
+        roots = [examples] if production else [examples, root]
+        plan = _resolve_plan_item_from_roots(roots, normalized)
+        if plan is None:
+            raise FileNotFoundError(f"Missing package source: {item}")
+        if plan.source.resolve(strict=True) != plan.source or not plan.source.is_relative_to(root):
+            raise ValueError(f"Package source is not a local repository path: {item}")
+        if production and (plan.source.parent != examples or
+                           (plan.mode == "copy" and (plan.destination_name != normalized or not normalized.endswith(".js")))):
+            raise ValueError(f"Invalid production package selection: {item}")
+        if plan.mode == "copy" and plan.source.stat().st_size == 0:
+            raise ValueError(f"Empty package source: {item}")
+        key = plan.destination_name.casefold()
+        if key in plans and plans[key] != plan:
+            raise ValueError(f"Conflicting package destination: {plan.destination_name}")
+        plans[key] = plan
+
+    # Explicit selections get their own state even when the current list happens to match normal.
+    scope = mode
+    if whitelist is not None or include:
+        selector = [str(whitelist.resolve()) if whitelist is not None else None, sorted(include)]
+        key = hashlib.sha256(json.dumps(selector).encode("utf-8")).hexdigest()[:16]
+        scope += ("-custom-" if whitelist is not None else "-include-") + key
+    layout = SyncLayout(
+        tuple(plans.values()), root / "build/example_packages" / scope,
+        root / "apps/android/src/main/assets/packages" if production else None,
+    )
+    _check_output_root(root, layout.packages_dir)
+    if layout.assets_dir is not None:
+        _check_output_root(root, layout.assets_dir)
+    return layout
 
 
 def _iter_files_for_pack(repo_root: Path, folder: Path) -> list[Path]:
@@ -696,10 +754,7 @@ def _load_hot_reload_state(path: Path) -> dict[str, dict[str, str]]:
 
 
 def _save_hot_reload_state(path: Path, state: dict[str, dict[str, str]]) -> None:
-    path.write_text(
-        json.dumps(state, indent=2, ensure_ascii=False) + "\n",
-        encoding="utf-8",
-    )
+    _save_local_sync_state(path, state)
 
 
 def _broadcast_refresh_packages(device_serial: str) -> None:
@@ -758,13 +813,19 @@ def _hot_reload_packages(
 ) -> None:
     state_file = state_dir / HOT_RELOAD_STATE_FILE
     state = _load_hot_reload_state(state_file)
-    previous_signatures = state.get(device_serial, {})
+    # The device has a single package directory. Switching scopes invalidates any older
+    # skip/delete decisions even if that scope's own content has not changed.
+    active_file = state_dir.parent / ".active_hot_reload.json"
+    active = _load_hot_reload_state(active_file)
+    same_scope = active.get(device_serial, {}).get("scope") == state_dir.name
+    previous_signatures = state.get(device_serial, {}) if same_scope else {}
 
     current_signatures: dict[str, str] = {}
     for plan in plans:
         destination_path = packages_dir / plan.destination_name
-        if destination_path.is_file():
-            current_signatures[plan.destination_name] = _compute_file_sha256(destination_path)
+        if not re.fullmatch(r"[\w.-]+", plan.destination_name) or not destination_path.is_file():
+            raise ValueError(f"Invalid hot reload output: {destination_path}")
+        current_signatures[plan.destination_name] = _compute_file_sha256(destination_path)
 
     changed_names = sorted(
         [
@@ -786,10 +847,18 @@ def _hot_reload_packages(
         return
 
     print(f"HOT-RELOAD: device={device_serial}, changed={len(changed_names)}, deleted={len(deleted_names)}")
+    active.pop(device_serial, None)
+    _save_hot_reload_state(active_file, active)
     _adb_command(device_serial, "shell", "mkdir", "-p", REMOTE_PACKAGES_DIR)
 
     for destination_name in deleted_names:
+        if not re.fullmatch(r"[\w.-]+", destination_name) or Path(destination_name).suffix.lower() not in SYNCABLE_SUFFIXES:
+            raise ValueError("Invalid cached device package name")
         remote_path = f"{REMOTE_PACKAGES_DIR}/{destination_name}"
+        result = _adb_command(device_serial, "shell", "sha256sum", remote_path, capture_output=True, check=False)
+        if result.returncode or result.stdout.split()[:1] != [previous_signatures[destination_name]]:
+            print(f"KEEP-HOT: cannot confirm ownership of {remote_path}")
+            continue
         print(f"HOT-DELETE: {remote_path}")
         _adb_command(device_serial, "shell", "rm", "-f", remote_path)
 
@@ -816,48 +885,147 @@ def _hot_reload_packages(
 
     state[device_serial] = current_signatures
     _save_hot_reload_state(state_file, state)
+    active[device_serial] = {"scope": state_dir.name}
+    _save_hot_reload_state(active_file, active)
+
+
+def _check_existing_outputs(layout: SyncLayout, owned: dict[str, str]) -> None:
+    # State from the old shared assets directory is deliberately never imported. Only a
+    # byte-for-byte match with this scope's own output can authorize a future deletion.
+    if layout.packages_dir.is_dir():
+        for path in layout.packages_dir.iterdir():
+            if path.suffix.lower() not in SYNCABLE_SUFFIXES:
+                continue
+            expected = owned.get(path.name, "").partition(":")[2]
+            if path.is_symlink() or not path.is_file() or not expected or _compute_file_sha256(path) != expected:
+                raise ValueError(f"Unowned or modified staging output: {path}")
+
+    if layout.assets_dir is not None and layout.assets_dir.is_dir():
+        allowed = {plan.destination_name for plan in layout.plans if plan.mode == "copy"}
+        for path in layout.assets_dir.iterdir():
+            if path.suffix.lower() not in SYNCABLE_SUFFIXES:
+                continue
+            if path.is_symlink() or not path.is_file() or path.name not in allowed:
+                raise ValueError(f"Unexpected production asset; inspect it before syncing: {path}")
 
 
 def _delete_unplanned_outputs(
     packages_dir: Path,
     planned_destination_names: set[str],
     *,
+    owned: dict[str, str],
     dry_run: bool,
 ) -> int:
     if not packages_dir.exists():
         return 0
-
     deleted = 0
-    for file_path in sorted(packages_dir.iterdir(), key=lambda p: p.name.lower()):
-        if not file_path.is_file():
+    for path in packages_dir.iterdir():
+        if path.name in planned_destination_names or path.suffix.lower() not in SYNCABLE_SUFFIXES:
             continue
-        if file_path.suffix.lower() not in SYNCABLE_SUFFIXES:
-            continue
-        if file_path.name in planned_destination_names:
-            continue
-
-        action = "DELETE" if not dry_run else "DRY-DELETE"
-        print(f"{action}: {file_path}")
+        expected = owned.get(path.name, "").partition(":")[2]
+        if path.is_symlink() or not path.is_file() or not expected or _compute_file_sha256(path) != expected:
+            raise ValueError(f"Refusing deletion of unverified output: {path}")
+        print(f"{'DRY-DELETE' if dry_run else 'DELETE'}: {path}")
         if not dry_run:
-            file_path.unlink(missing_ok=True)
+            path.unlink()
         deleted += 1
-
     return deleted
+
+
+def _sync_outputs(root: Path, layout: SyncLayout, *, dry_run: bool) -> None:
+    root = root.resolve(strict=True)
+    examples = root / "extensions"
+    plans = list(layout.plans)
+    names = {plan.destination_name for plan in plans}
+    state_file = layout.state_dir / LOCAL_SYNC_STATE_FILE
+    if state_file.is_symlink() or (state_file.exists() and not state_file.is_file()):
+        raise ValueError(f"Unexpected sync state path: {state_file}")
+    state = _load_local_sync_state(state_file)
+    prior = state["outputs"]
+    _check_existing_outputs(layout, prior)
+    _prebuild_examples(root, examples, plans, dry_run=dry_run, local_state=state)
+    _prune_local_sync_state_prebuild(
+        state["prebuild"], _prebuild_planned_child_names(examples, plans),
+        keep_root=_needs_root_prebuild(examples, plans),
+    )
+
+    if dry_run:
+        for plan in plans:
+            print(f"DRY-{plan.mode.upper()}: {plan.source} -> {layout.packages_dir / plan.destination_name}")
+            if layout.assets_dir is not None and plan.mode == "copy":
+                print(f"DRY-ASSET: {layout.assets_dir / plan.destination_name}")
+        _delete_unplanned_outputs(layout.packages_dir, names, owned=prior, dry_run=True)
+        return
+
+    _check_output_root(root, layout.packages_dir)
+    layout.state_dir.mkdir(parents=True, exist_ok=True)
+    next_outputs: dict[str, str] = {}
+    replacements: list[tuple[Path, Path]] = []
+    assets: list[tuple[Path, Path]] = []
+    # Resolve and verify every archive in a fresh, private directory first. A failure in
+    # the last package must leave the prior output set and source assets untouched.
+    with tempfile.TemporaryDirectory(prefix=".sync-", dir=layout.state_dir) as temp:
+        staging = Path(temp)
+        for plan in plans:
+            name = plan.destination_name
+            dest = layout.packages_dir / name
+            signature = _compute_plan_signature(root, plan)
+            previous, _, previous_hash = prior.get(name, "").partition(":")
+            if dest.is_file() and previous == signature and previous_hash == _compute_file_sha256(dest):
+                print(f"SKIP-{plan.mode.upper()}: {dest}")
+                payload = dest
+                digest = previous_hash
+            else:
+                payload = staging / name
+                print(f"{plan.mode.upper()}: {plan.source} -> {dest}")
+                if plan.mode == "copy":
+                    shutil.copy2(plan.source, payload)
+                else:
+                    _pack_toolpkg_folder(root, plan.source, payload)
+                digest = _compute_file_sha256(payload)
+                replacements.append((payload, dest))
+            if plan.mode == "copy" and _compute_file_sha256(plan.source) != digest:
+                raise ValueError(f"Package source changed during sync: {plan.source}")
+            next_outputs[name] = f"{signature}:{digest}"
+            if layout.assets_dir is not None and plan.mode == "copy":
+                asset = layout.assets_dir / name
+                if asset.is_file():
+                    current = _compute_file_sha256(asset)
+                    if current == digest:
+                        continue
+                    if previous_hash and previous_hash != current:
+                        raise ValueError(f"Production asset changed independently: {asset}")
+                mirror = staging / "assets" / name
+                mirror.parent.mkdir(exist_ok=True)
+                shutil.copy2(payload, mirror)
+                assets.append((mirror, asset))
+
+        _check_output_root(root, layout.packages_dir)
+        if layout.assets_dir is not None:
+            _check_output_root(root, layout.assets_dir)
+        _check_existing_outputs(layout, prior)
+        layout.packages_dir.mkdir(exist_ok=True)
+        for payload, destination in replacements:
+            payload.replace(destination)
+        deleted = _delete_unplanned_outputs(layout.packages_dir, names, owned=prior, dry_run=False)
+        for payload, destination in assets:
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            payload.replace(destination)
+            print(f"ASSET: {destination}")
+        state["outputs"] = next_outputs
+        _save_local_sync_state(state_file, state)
+    print(f"Done. scope={layout.state_dir.name}, resolved={len(plans)}, changed={len(replacements)}, "
+          f"assets={len(assets)}, deleted={deleted}")
 
 
 def main() -> int:
     tools_dir = Path(__file__).resolve().parent
     repo_root = tools_dir.parent.parent
-    examples_dir = repo_root / "extensions"
-    packages_dir = repo_root / "apps/android" / "src" / "main" / "assets" / "packages"
-    default_whitelist_file = tools_dir / "packages_whitelist.txt"
-    source_roots = [examples_dir, repo_root]
 
     parser = argparse.ArgumentParser(
         description=(
-            "Sync packages from extensions/ into apps/android/src/main/assets/packages/. "
-            "If an item maps to a folder that has manifest.hjson/manifest.json, it is packed as .toolpkg; "
-            "otherwise .js/.toolpkg files are copied directly."
+            "Stage packages under build/example_packages/. Only an unmodified normal selection "
+            "also updates allowlisted Android JS assets. Gradle owns bundled archives."
         )
     )
     parser.add_argument(
@@ -868,7 +1036,7 @@ def main() -> int:
             "Sync mode. "
             "'normal' syncs by whitelist. "
             "'test' syncs every syncable example from extensions/. "
-            "In both modes, only outputs not planned for this run are deleted."
+            "Only verified stale outputs in the current staging scope may be deleted."
         ),
     )
     parser.add_argument(
@@ -876,8 +1044,8 @@ def main() -> int:
         type=str,
         default=None,
         help=(
-            "Path to whitelist file (.txt or .json). If omitted, will use tools/example_packages/packages_whitelist.txt; "
-            "otherwise uses current files in apps/android/src/main/assets/packages/ as the whitelist."
+            "Custom .txt or .json selection for normal mode (staging only). "
+            "Default: tools/example_packages/packages_whitelist.txt."
         ),
     )
     parser.add_argument(
@@ -886,7 +1054,7 @@ def main() -> int:
         default=[],
         help=(
             "Add an extra item to whitelist (e.g. github.js, github, windows_control, or a manifest folder path). "
-            "Can be provided multiple times."
+            "Can be provided multiple times. The entire selection is staged outside Android assets."
         ),
     )
     parser.add_argument(
@@ -914,148 +1082,40 @@ def main() -> int:
     parser.add_argument(
         "--delete-extra",
         action="store_true",
-        help="Deprecated. Extra outputs not planned for this run are deleted automatically.",
+        help="Deprecated. Does not permit deletion outside the current managed staging scope.",
     )
 
     args = parser.parse_args()
 
-    if not examples_dir.exists():
-        print(f"ERROR: examples dir not found: {examples_dir}", file=sys.stderr)
-        return 2
-
-    sync_mode = args.mode
-
-    whitelist: list[str]
-    if sync_mode == "test":
-        whitelist = _collect_all_example_items(examples_dir)
-    elif args.whitelist:
-        whitelist = _read_whitelist_file(Path(args.whitelist))
-    elif default_whitelist_file.exists():
-        whitelist = _read_whitelist_file(default_whitelist_file)
-    else:
-        whitelist = _default_whitelist(packages_dir)
-
-    whitelist.extend(args.include)
-
-    normalized = [_normalize_item(x) for x in whitelist]
-    normalized = [x for x in normalized if x]
-
-    seen: set[str] = set()
-    final_items: list[str] = []
-    for x in normalized:
-        if x in seen:
-            continue
-        seen.add(x)
-        final_items.append(x)
-
-    if not final_items:
-        print("No whitelist items provided/found. Nothing to do.")
-        print("- Provide --include <name> or create tools/example_packages/packages_whitelist.txt.")
-        return 0
-
-    plans: list[SyncPlanItem] = []
-    seen_dest_names: set[str] = set()
-    missing = 0
-
-    for item in final_items:
-        plan = _resolve_plan_item_from_roots(source_roots, item)
-        if plan is None:
-            print(f"MISSING: {item}")
-            missing += 1
-            continue
-
-        if plan.destination_name in seen_dest_names:
-            print(f"SKIP-DUP: {item} -> {plan.destination_name}")
-            continue
-
-        seen_dest_names.add(plan.destination_name)
-        plans.append(plan)
-
-    local_state_file = tools_dir / LOCAL_SYNC_STATE_FILE
-    local_state = _load_local_sync_state(local_state_file)
-    output_state = local_state.setdefault("outputs", {})
-    prebuild_state = local_state.setdefault("prebuild", {})
+    try:
+        layout = plan_outputs(
+            repo_root, args.mode,
+            whitelist=Path(args.whitelist) if args.whitelist is not None else None,
+            include=tuple(args.include),
+        )
+    except (OSError, ValueError) as exc:
+        print(f"ERROR: package planning failed: {exc}", file=sys.stderr)
+        return 1
 
     try:
-        _prebuild_examples(
-            repo_root,
-            examples_dir,
-            plans,
-            dry_run=args.dry_run,
-            local_state=local_state,
-        )
-    except Exception as exc:  # pragma: no cover - runtime command failure path
-        print(f"ERROR: prebuild step failed: {exc}", file=sys.stderr)
+        _sync_outputs(repo_root, layout, dry_run=args.dry_run)
+    except (OSError, ValueError, RuntimeError, zipfile.BadZipFile) as exc:
+        print(f"ERROR: package sync failed: {exc}", file=sys.stderr)
         return 3
-
-    if not args.dry_run:
-        packages_dir.mkdir(parents=True, exist_ok=True)
-
-    copied = 0
-    packed = 0
-    deleted = 0
-
-    deleted = _delete_unplanned_outputs(
-        packages_dir,
-        planned_destination_names=seen_dest_names,
-        dry_run=args.dry_run,
-    )
-    _prune_local_sync_state_outputs(output_state, seen_dest_names)
-    _prune_local_sync_state_prebuild(
-        prebuild_state,
-        _prebuild_planned_child_names(examples_dir, plans),
-        keep_root=_needs_root_prebuild(examples_dir, plans),
-    )
-
-    for plan in plans:
-        dest = packages_dir / plan.destination_name
-        plan_signature = _compute_plan_signature(repo_root, plan)
-
-        if plan.mode == "copy":
-            if not args.dry_run and dest.is_file() and output_state.get(plan.destination_name) == plan_signature:
-                print(f"SKIP-COPY: {plan.source} -> {dest}")
-                continue
-            action = "COPY" if not args.dry_run else "DRY-COPY"
-            print(f"{action}: {plan.source} -> {dest}")
-            if not args.dry_run:
-                shutil.copy2(plan.source, dest)
-                output_state[plan.destination_name] = plan_signature
-                copied += 1
-            continue
-
-        if not args.dry_run and dest.is_file() and output_state.get(plan.destination_name) == plan_signature:
-            print(f"SKIP-PACK: {plan.source} -> {dest}")
-            continue
-        action = "PACK" if not args.dry_run else "DRY-PACK"
-        print(f"{action}: {plan.source} -> {dest}")
-        if not args.dry_run:
-            _pack_toolpkg_folder(repo_root, plan.source, dest)
-            output_state[plan.destination_name] = plan_signature
-            packed += 1
-
-    print(
-        "Done. "
-        f"mode={sync_mode}, copied={copied}, packed={packed}, deleted={deleted}, missing={missing}, "
-        f"whitelist={len(final_items)}, resolved={len(plans)}, dry_run={bool(args.dry_run)}"
-    )
 
     if not args.dry_run and not args.no_hot_reload:
         device_serial = _resolve_hot_reload_device(args.device)
         if device_serial is not None:
             try:
                 _hot_reload_packages(
-                    state_dir=tools_dir,
-                    packages_dir=packages_dir,
-                    plans=plans,
+                    state_dir=layout.state_dir,
+                    packages_dir=layout.packages_dir,
+                    plans=list(layout.plans),
                     device_serial=device_serial,
                 )
             except Exception as exc:
                 print(f"SKIP-HOT-RELOAD: {exc}", file=sys.stderr)
-
-    if not args.dry_run:
-        _save_local_sync_state(local_state_file, local_state)
-
-    return 0 if missing == 0 else 1
+    return 0
 
 
 if __name__ == "__main__":
