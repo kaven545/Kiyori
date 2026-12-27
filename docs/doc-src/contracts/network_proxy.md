@@ -15,6 +15,16 @@
 - `testActiveProxyConnection` 仅在配置校验与核心就绪阶段持有 `mutationMutex`，真实 20 秒 HTTP 连通性探测在锁外执行，避免测速期间阻塞全应用其他模块的代理路由查询。
 - 下载任务在 HEAD、Range、分段和重试之间冻结一个路由快照；URLConnection 与 OkHttp 使用相同的 loopback/私网旁路规则。
 
+## 计划推理与题库向量
+
+ChatGPT 计划推理与题库嵌入请求使用 `AI_SERVICES`，由 `KiyoriNetworkProxyManager.applyDynamicRoute`
+统一安装动态代理选择和连接复用前的路由复核。显式直连、私网旁路与 Android 系统代理候选顺序仍由原路由策略决定。
+生产进程未安装应用上下文或路由装配失败时终止本次请求，取消向上传递。题库仅缓存成功装配的客户端，
+装配失败不计入嵌入服务的网络重试，后续请求可重新装配。请求期间动态读取配置时返回的
+`CONFIG_MISSING` 或 `CONFIG_INVALID` 也会立即终止本次向量请求，下一次调用重新读取配置。
+
+计划推理保留官方地址、请求头白名单、禁止自动重试及禁止跳转。题库仍独立管理并发上限、连接池与超时。
+
 ## 订阅与进程边界
 
 - 导入边界明确分类单文档 UTF-8 Clash/Mihomo YAML mapping、逐行 URI 节点列表，以及标准或 URL-safe Base64 编码的 URI 列表。URI 当前转换 VLESS、Hysteria2/Hy2、Trojan 和无插件 Shadowsocks；未知协议或字段计入“不支持”，无效凭据、端口与编码计入“拒绝”，零可用节点不保存。摘要保存输入格式、可用、隔离、拒绝和不支持数量。

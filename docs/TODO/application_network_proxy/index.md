@@ -7,6 +7,15 @@ date: 2026-08-23
 
 # Kiyori 应用级网络代理与内嵌 Mihomo
 
+## W011 计划推理与题库向量路由（G192 / F25-01）
+
+- 两个专用客户端按[网络路由契约](../../doc-src/contracts/network_proxy.md#计划推理与题库向量)接入 `AI_SERVICES`。
+  保留计划目标、请求头和跳转限制，以及向量请求的独立限流、连接池和取消语义。原 JVM 回环夹具显式注入测试路由。
+- `ServiceRouteAssemblyTest` 核对装配失败、取消、后续重新装配、动态配置错误不重试、系统候选和目标限制。配合 `NetworkRouteGuardTest`
+  与 `QuestionBankCoreAndToolsTest` 复核连接退役和向量流程。回退时停用未能装配的请求入口，禁止改用裸客户端。
+- W003 为验收前置。V25-01、V25-02、V98-03 均为 `verification_pending`。阅读桥与 Mihomo 的时钟、退核另验，
+  本切片不变更题库索引持久化、账号签名或引擎进程。
+
 ## 2026-12-09 系统 VPN 与工具箱入口
 
 本轮范围为一个核心的 Android 本机系统 VPN 与工具箱入口。旧历史记录中关于无系统 VPN 的内容对应原应用内模式。现行契约见 [网络路由](../../doc-src/contracts/network_proxy.md)。

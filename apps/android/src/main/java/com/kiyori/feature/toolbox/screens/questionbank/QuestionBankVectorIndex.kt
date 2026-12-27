@@ -1,5 +1,10 @@
 package com.kiyori.feature.toolbox.screens.questionbank
 
+import com.kiyori.platform.network.KiyoriNetworkErrorCode
+import com.kiyori.platform.network.KiyoriNetworkException
+import com.kiyori.platform.network.KiyoriNetworkModule
+import com.kiyori.platform.network.RequiredNetworkRoute
+import com.kiyori.platform.network.installedNetworkRoute
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -58,7 +63,8 @@ import org.json.JSONObject
  * - 语义检索采用 1 MB 块级 `FileChannel` 流式扫描 + 4 路展开点积 + 固定容量 Min-Heap Top-K，
  *   仅在内存中缓存轻量的 ID 元数据与 64 条查询向量 LRU，完全兼容既有 `embeddings.bin` / `manifest.json` 格式。
  */
-class QuestionBankVectorIndex(private val rootDir: File) {
+class QuestionBankVectorIndex internal constructor(private val rootDir: File, route: RequiredNetworkRoute) {
+    constructor(rootDir: File) : this(rootDir, installedNetworkRoute)
 
     private val vectorDir: File get() = File(rootDir, "vectors")
     private val pointerFile: File get() = File(vectorDir, "active_generation.json")
@@ -76,13 +82,13 @@ class QuestionBankVectorIndex(private val rootDir: File) {
             maxRequests = 16
             maxRequestsPerHost = 12
         }
-        OkHttpClient.Builder()
+        val builder = OkHttpClient.Builder()
             .dispatcher(dispatcher)
             .connectionPool(ConnectionPool(8, 2, TimeUnit.MINUTES))
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(90, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)
-            .build()
+        route.apply(KiyoriNetworkModule.AI_SERVICES, builder).build()
     }
 
     // 读写锁：允许并发语义检索流式读取激活代际矩阵，同时在构建压缩/切换代际/删除时独占互斥，
@@ -801,10 +807,12 @@ class QuestionBankVectorIndex(private val rootDir: File) {
         model: String,
         texts: List<String>,
     ): List<FloatArray> {
+        // 装配失败不能作为服务端网络故障反复重试。lazy 只记住成功创建的客户端。
+        val client = httpClient
         var attempt = 0
         while (true) {
             try {
-                return requestEmbeddingsCancellable(endpoint, apiKey, model, texts)
+                return requestEmbeddingsCancellable(client, endpoint, apiKey, model, texts)
             } catch (ce: CancellationException) {
                 throw ce
             } catch (httpErr: HttpStatusException) {
@@ -823,6 +831,11 @@ class QuestionBankVectorIndex(private val rootDir: File) {
                 }
                 throw IllegalStateException("嵌入服务请求失败 (HTTP ${httpErr.code})${httpErr.detailSuffix}")
             } catch (ioe: IOException) {
+                // 动态路由在选代理和复用连接时仍会读取配置。配置不可用时等待退避无法修复它。
+                if (ioe is KiyoriNetworkException &&
+                    (ioe.code == KiyoriNetworkErrorCode.CONFIG_INVALID ||
+                        ioe.code == KiyoriNetworkErrorCode.CONFIG_MISSING)
+                ) throw ioe
                 if (attempt < MAX_RETRIES) {
                     val waitMs = (800L shl attempt).coerceAtMost(5000L)
                     attempt++
@@ -841,6 +854,7 @@ class QuestionBankVectorIndex(private val rootDir: File) {
     ) : Exception("HTTP $code")
 
     private suspend fun requestEmbeddingsCancellable(
+        client: OkHttpClient,
         endpoint: String,
         apiKey: String,
         model: String,
@@ -856,7 +870,7 @@ class QuestionBankVectorIndex(private val rootDir: File) {
         if (apiKey.isNotBlank()) {
             reqBuilder.header("Authorization", "Bearer $apiKey")
         }
-        val call = httpClient.newCall(reqBuilder.build())
+        val call = client.newCall(reqBuilder.build())
         return suspendCancellableCoroutine { cont ->
             cont.invokeOnCancellation { runCatching { call.cancel() } }
             call.enqueue(object : Callback {
