@@ -275,7 +275,7 @@ internal fun MusicBottomBar(session: PlayerSession, onOpen: () -> Unit, onQueue:
         }
     }
 
-    Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp)) {
+    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
         com.kiyori.ui.components.KiyoriFloatingGlassChrome(Modifier.fillMaxWidth()) {
         Box {
             CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 48.dp) {

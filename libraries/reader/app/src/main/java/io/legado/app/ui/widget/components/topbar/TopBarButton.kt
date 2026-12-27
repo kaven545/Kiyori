@@ -188,7 +188,10 @@ internal fun TopBarActionsRow(
                 return@SubcomposeLayout layout(0, 0) {}
             }
             val visualHeightPx = ReaderMistDimensions.topBarIconButtonVisualSize.roundToPx()
-            val capsuleWidthPx = actionsPlaceable.width.coerceAtLeast(visualHeightPx)
+            val slotWidth = actionsPlaceable.width
+            val capsuleWidthPx = if (slotWidth == ReaderMistDimensions.touchTargetMin.roundToPx()) {
+                visualHeightPx
+            } else slotWidth
             val totalHeightPx = maxOf(actionsPlaceable.height, ReaderMistDimensions.touchTargetMin.roundToPx())
             val backdropPlaceable = subcompose("reader_mist_capsule") {
                 Box(
@@ -206,10 +209,10 @@ internal fun TopBarActionsRow(
                     },
                 )
             }.single().measure(Constraints.fixed(capsuleWidthPx, visualHeightPx))
-            layout(capsuleWidthPx, totalHeightPx) {
-                backdropPlaceable.placeRelative(0, (totalHeightPx - visualHeightPx) / 2)
+            layout(slotWidth, totalHeightPx) {
+                backdropPlaceable.placeRelative((slotWidth - capsuleWidthPx) / 2, (totalHeightPx - visualHeightPx) / 2)
                 actionsPlaceable.placeRelative(
-                    (capsuleWidthPx - actionsPlaceable.width) / 2,
+                    0,
                     (totalHeightPx - actionsPlaceable.height) / 2,
                 )
             }

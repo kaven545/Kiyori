@@ -1025,7 +1025,6 @@
     <string name="tool_terminal_desc">시스템 명령 실행을 위한 강력한 명령줄 터미널</string>
     <string name="tool_ui_debugger">UI 디버그 도구</string>
     <string name="tool_ui_debugger_desc">요소 검색 및 상호작용 지원을 통해 인터페이스 요소 디버그 및 분석</string>
-    <string name="ui_debugger_description">오른쪽 하단에 있는 버튼을 탭하면 UI 디버깅을 위한 플로팅 창이 열립니다.</string>
     <string name="tool_ffmpeg_toolbox">FFmpeg 도구 상자</string>
     <string name="tool_ffmpeg_toolbox_desc">변환, 자르기, 병합 등을 지원하는 강력한 오디오/비디오 처리 도구</string>
     <string name="tool_shell_executor">명령 실행기</string>

@@ -20,7 +20,6 @@ import androidx.compose.ui.semantics.semantics
 import com.kiyori.design.theme.KiyoriLayoutTokens
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.design.theme.kiyoriMistBackdrop
 import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
 
@@ -33,12 +32,10 @@ internal fun ToolboxForm(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val mistColors = kiyoriMistBackdropColors()
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
         androidx.compose.foundation.layout.Box(
             modifier = modifier
                 .fillMaxSize()
-                .kiyoriMistBackdrop(mistColors)
                 .verticalScroll(androidx.compose.foundation.rememberScrollState()),
             contentAlignment = androidx.compose.ui.Alignment.TopCenter,
         ) {
@@ -63,7 +60,7 @@ internal fun ToolboxSection(
     KiyoriSettingsGroupCard(
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(KiyoriLayoutTokens.sectionGap)) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(KiyoriLayoutTokens.sectionGap)) {
             if (title != null || trailing != null) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -77,7 +74,7 @@ internal fun ToolboxSection(
                             modifier = Modifier.weight(1f).semantics { heading() },
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
                     } else {
                         Spacer(Modifier.weight(1f))

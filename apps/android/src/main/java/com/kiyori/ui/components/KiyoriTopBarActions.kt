@@ -123,8 +123,10 @@ internal fun KiyoriTopBarActionCapsule(
         if (actionsPlaceable.width <= 0) {
             return@SubcomposeLayout layout(0, 0) {}
         }
-        val visualHeightPx = 40.dp.roundToPx()
-        val capsuleWidthPx = actionsPlaceable.width.coerceAtLeast(visualHeightPx)
+        val visualHeightPx = KiyoriTopBarGeometry.visual.dp.roundToPx()
+        val slotWidth = actionsPlaceable.width
+        // 单图标保留完整热区，文字操作保留实测宽度。
+        val capsuleWidthPx = if (slotWidth == KiyoriTopBarGeometry.action.dp.roundToPx()) visualHeightPx else slotWidth
         val totalHeightPx = maxOf(actionsPlaceable.height, 48.dp.roundToPx())
         val backdrop = subcompose("capsule_backdrop") {
             val resolved = com.kiyori.design.theme.LocalKiyoriResolvedAppearance.current
@@ -134,21 +136,21 @@ internal fun KiyoriTopBarActionCapsule(
             if (useLiquidGlass) {
                 Box(
                     modifier = Modifier
-                        .size(width = capsuleWidthPx.toDp(), height = 40.dp)
+                        .size(width = capsuleWidthPx.toDp(), height = KiyoriTopBarGeometry.visual.dp)
                         .kiyoriFloatingLiquidGlass(
                             shape = CircleShape,
                             containerColor = if (isDark) mist.cardFallbackFill else Color.White,
                             glassConfig = glassConfig,
-                            shadowElevation = 6.dp,
-                            borderWidth = 0.75.dp,
+                            shadowElevation = 3.dp,
+                            borderWidth = KiyoriSurfaceTokens.outlineWidth,
                         ),
                 )
             } else {
                 Box(
                     modifier = Modifier
-                        .size(width = capsuleWidthPx.toDp(), height = 40.dp)
+                        .size(width = capsuleWidthPx.toDp(), height = KiyoriTopBarGeometry.visual.dp)
                         .shadow(
-                            elevation = 3.dp,
+                            elevation = 2.dp,
                             shape = CircleShape,
                             ambientColor = mist.chromeShadow,
                             spotColor = mist.chromeShadow,
@@ -159,10 +161,10 @@ internal fun KiyoriTopBarActionCapsule(
                 )
             }
         }.single().measure(androidx.compose.ui.unit.Constraints.fixed(capsuleWidthPx, visualHeightPx))
-        layout(capsuleWidthPx, totalHeightPx) {
-            backdrop.placeRelative(0, (totalHeightPx - visualHeightPx) / 2)
+        layout(slotWidth, totalHeightPx) {
+            backdrop.placeRelative((slotWidth - capsuleWidthPx) / 2, (totalHeightPx - visualHeightPx) / 2)
             actionsPlaceable.placeRelative(
-                (capsuleWidthPx - actionsPlaceable.width) / 2,
+                0,
                 (totalHeightPx - actionsPlaceable.height) / 2,
             )
         }
@@ -191,7 +193,7 @@ internal fun KiyoriChatTopBar(
         titleContent = {
             Box(
                 Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { heading() }
-                    .clickable(onClickLabel = "查看完整标题") { showTitle = true },
+                    .clickable(onClickLabel = stringResource(R.string.kiyori_full_title)) { showTitle = true },
                 contentAlignment = Alignment.CenterStart,
             ) {
                 Text(title, style = style, color = MaterialTheme.colorScheme.onSurface,
@@ -266,8 +268,8 @@ internal fun KiyoriCompactTopBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .windowInsetsPadding(windowInsets)
-                    .heightIn(min = 64.dp)
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                    .heightIn(min = KiyoriTopBarGeometry.height.dp)
+                    .padding(horizontal = KiyoriTopBarGeometry.endPadding.dp, vertical = KiyoriTopBarGeometry.verticalPadding.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
@@ -289,7 +291,7 @@ internal fun KiyoriCompactTopBar(
                                     imageVector = backIcon,
                                     contentDescription = backContentDescription,
                                     tint = if (backEnabled) iconInk else iconInk.copy(alpha = 0.38f),
-                                    modifier = Modifier.size(21.dp),
+                                    modifier = Modifier.size(KiyoriTopBarGeometry.icon.dp),
                                 )
                             }
                         }
@@ -313,16 +315,35 @@ internal fun KiyoriCompactTopBar(
                     if (titleContent != null) {
                         titleContent()
                     } else {
-                        Column {
+                        var truncated by remember(title) { mutableStateOf(false) }
+                        var showFullTitle by remember(title) { mutableStateOf(false) }
+                        val titleModifier = if (truncated) {
+                            Modifier.fillMaxWidth().heightIn(min = KiyoriTopBarGeometry.action.dp)
+                                .clickable(onClickLabel = stringResource(R.string.kiyori_full_title)) { showFullTitle = true }
+                        } else Modifier
+                        Column(modifier = titleModifier, verticalArrangement = Arrangement.Center) {
                             Text(
                                 text = title,
                                 modifier = Modifier.semantics { heading() },
+                                onTextLayout = { truncated = it.hasVisualOverflow },
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                            if (showFullTitle) {
+                                KiyoriModalBottomDrawer(onDismissRequest = { showFullTitle = false }) { dismiss ->
+                                    KiyoriDrawerScaffold(
+                                        title = stringResource(R.string.kiyori_full_title),
+                                        onClose = dismiss,
+                                    ) {
+                                        androidx.compose.foundation.text.selection.SelectionContainer {
+                                            Text(listOfNotNull(title, subtitle).joinToString("\n"))
+                                        }
+                                    }
+                                }
+                            }
                             if (!subtitle.isNullOrBlank()) {
                                 Text(
                                     text = subtitle,

@@ -47,7 +47,7 @@ import org.robolectric.annotation.LooperMode
 @OptIn(ExperimentalMaterial3Api::class)
 class KiyoriTopBarLayoutTest {
     @Test fun ordinaryBarsMatchSettingsPositionsAndKeepTheirHeightAcrossWidthsAndThemes() {
-        for (width in listOf(280, 320, 600)) for (font in listOf(1f, 2f)) for (dark in listOf(false, true)) {
+        for (width in listOf(280, 320, 360, 412, 600, 840)) for (font in listOf(1f, 1.3f, 2f)) for (dark in listOf(false, true)) {
             val icons = mutableListOf<Rect>()
             var actionStrip = Rect.Zero
             render(width, font, dark) {
@@ -61,10 +61,10 @@ class KiyoriTopBarLayoutTest {
                             }
                         } } }, headerActionWidth = 192.dp, statusBarHeight = 0.dp,
                         frame = calculateKiyoriSettingsHeaderFrame(1f), navigationIconVisible = false) }
-                    TopAppBar(title = { Text("AI") }, windowInsets = WindowInsets(0), actions = {
-                        KiyoriTopBarActions { repeat(4) { index ->
+                    KiyoriChatTopBar("AI", "对话", {}, actions = {
+                        repeat(3) { index ->
                             KiyoriToolbarAction(Icons.Outlined.Search, "AI$index", KiyoriActionRole.NAVIGATE, onClick = {})
-                        } }
+                        }
                     })
                     FileManagerTopBar("/", 0, 0, 0, "", false, false, false, 0,
                         {}, {}, {}, {}, {}, {}, false, {}, {})
@@ -78,8 +78,10 @@ class KiyoriTopBarLayoutTest {
                 val files = rendered.actions().filter {
                     it.label() in listOf("搜索当前列", "筛选当前列", "排序当前列", "上一级", "更多视图操作")
                 }
-                val expectedFileActionCount = if (width < 320 || (width == 600 && font >= 2f && files.size == 3)) 3 else 4
-                assertEquals(4, settings.size); assertEquals(4, ai.size); assertEquals(expectedFileActionCount, files.size)
+                val expectedFileActionCount = if (width < 320 || files.any { it.label() == "更多视图操作" }) 3 else 4
+                if (width >= 600 || width == 320) assertEquals(4, expectedFileActionCount)
+                if (expectedFileActionCount == 3) assertTrue(files.any { it.label() == "更多视图操作" })
+                assertEquals(4, settings.size); assertEquals(3, ai.size); assertEquals(expectedFileActionCount, files.size)
                 for (group in listOf(settings, ai, files)) {
                     group.forEachIndexed { index, node ->
                         assertEquals(48f, node.boundsInRoot.width, .1f)
@@ -88,10 +90,10 @@ class KiyoriTopBarLayoutTest {
                         if (index > 0) assertEquals(group[index - 1].boundsInRoot.right, node.boundsInRoot.left, .1f)
                     }
                 }
-                assertEquals(32f, settings.first().boundsInRoot.center.y, .1f)
-                assertEquals(96f, ai.first().boundsInRoot.center.y, .1f)
-                // 窄屏已将次级操作收进溢出菜单，不再拆出第三层顶栏，始终与单行顶栏对齐（160f）。
-                assertEquals(160f, files.first().boundsInRoot.center.y, .1f)
+                assertEquals(28f, settings.first().boundsInRoot.center.y, .1f)
+                assertEquals(84f, ai.first().boundsInRoot.center.y, .1f)
+                // 窄屏已将次级操作收进溢出菜单，不再拆出第三层顶栏，始终与单行顶栏对齐（140f）。
+                assertEquals(140f, files.first().boundsInRoot.center.y, .1f)
                 val upAction = files.first { it.label() == "上一级" }
                 assertNotNull(upAction.config.getOrNull(SemanticsProperties.Disabled))
                 assertTrue(icons.isNotEmpty())
@@ -214,7 +216,7 @@ class KiyoriTopBarLayoutTest {
             val actions = rendered.actions()
             assertEquals(48f, actions[0].boundsInRoot.width, .1f)
             assertEquals(264f, actions[0].boundsInRoot.left, .1f)
-            assertEquals(32f, actions[0].boundsInRoot.center.y, .1f)
+            assertEquals(28f, actions[0].boundsInRoot.center.y, .1f)
             assertEquals(48f, actions[1].boundsInRoot.width, .1f)
         }
     }
@@ -229,6 +231,7 @@ class KiyoriTopBarLayoutTest {
         val resources = object : Resources(baseResources.assets, baseResources.displayMetrics, baseResources.configuration) {
             override fun getText(id: Int): CharSequence = when (id) {
                 R.string.processing -> "处理中"
+                R.string.kiyori_full_title -> "查看完整标题"
                 androidx.compose.foundation.R.string.tooltip_label -> "显示提示"
                 androidx.compose.foundation.R.string.tooltip_description -> "提示"
                 else -> super.getText(id)

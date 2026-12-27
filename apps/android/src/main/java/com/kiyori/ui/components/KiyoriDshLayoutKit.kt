@@ -617,10 +617,19 @@ fun KiyoriListRow(
         modifier = rowModifier.alpha(if (enabled) 1f else 0.45f),
     ) {
         val valueMaxWidth = (maxWidth * 0.45f).coerceAtMost(180.dp)
+        val valueStyle = KiyoriTextStyles.tabular(MaterialTheme.typography.bodyMedium)
+        val metaStyle = KiyoriTextStyles.tabular(MaterialTheme.typography.labelSmall)
+        val stackValues = if (hasValue || hasMeta) {
+            val measure = androidx.compose.ui.text.rememberTextMeasurer()
+            val limit = with(androidx.compose.ui.platform.LocalDensity.current) { valueMaxWidth.roundToPx() }
+            maxWidth < 320.dp ||
+                (hasValue && measure.measure(value!!, valueStyle, softWrap = false, maxLines = 1).size.width > limit) ||
+                (hasMeta && measure.measure(meta!!, metaStyle, softWrap = false, maxLines = 1).size.width > limit)
+        } else false
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = if (hasSubtitle) 64.dp else 52.dp)
+                .heightIn(min = if (hasSubtitle || stackValues) 64.dp else 52.dp)
                 .padding(
                     start = 16.dp,
                     top = 10.dp,
@@ -665,7 +674,7 @@ fun KiyoriListRow(
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.Medium,
                         color = if (danger) scheme.error else scheme.onSurface,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
@@ -680,9 +689,13 @@ fun KiyoriListRow(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                if (stackValues) {
+                    if (hasValue) Text(value!!, style = valueStyle, color = scheme.onSurfaceVariant)
+                    if (hasMeta) Text(meta!!, style = metaStyle, color = scheme.onSurfaceVariant)
+                }
             }
 
-            if (hasValue || hasMeta) {
+            if (!stackValues && (hasValue || hasMeta)) {
                 Spacer(Modifier.width(12.dp))
                 Column(
                     modifier = Modifier.widthIn(max = valueMaxWidth),

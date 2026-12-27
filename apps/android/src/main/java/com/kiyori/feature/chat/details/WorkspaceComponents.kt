@@ -285,37 +285,12 @@ internal fun <T> WorkspaceTabs(
     select: (T) -> Unit,
 ) {
     if (options.isEmpty()) return
-    val segments = options.map { it to label(it) }
-    val density = LocalDensity.current
     val focus = LocalFocusManager.current
-    val measurer = rememberTextMeasurer()
-    fun labelWidth(style: androidx.compose.ui.text.TextStyle) = with(density) {
-        val bold = style.copy(fontWeight = FontWeight.SemiBold)
-        segments.maxOf { measurer.measure(it.second, bold, maxLines = 1).size.width }.toDp()
-    }
-    val motionReduced = com.kiyori.design.theme.rememberKiyoriReducedMotion()
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val available = (maxWidth - 6.dp) / options.size
-        val compact = labelWidth(MaterialTheme.typography.labelLarge) + 12.dp > available
-        val minimum = if (compact) labelWidth(MaterialTheme.typography.labelMedium) + 8.dp else 48.dp
-        val slot = maxOf(available, minimum, 48.dp)
-        val viewport = maxWidth
-        val scroll = rememberScrollState()
-        val overflow = slot > available
-        val index = options.indexOf(selected).coerceAtLeast(0)
-        androidx.compose.runtime.LaunchedEffect(index, slot, viewport, density) {
-            val target = with(density) { (slot * (index + 0.5f) + 3.dp - viewport / 2).roundToPx() }.coerceAtLeast(0)
-            if (motionReduced) scroll.scrollTo(target) else scroll.animateScrollTo(target)
-        }
-        Box(if (overflow) Modifier.horizontalScroll(scroll) else Modifier.fillMaxWidth()) {
-            com.kiyori.ui.components.KiyoriSegmentedPill(
-                segments = segments, selected = selected, enabled = true, badge = badge, dragEnabled = !overflow,
-                glass = true, compactLabels = compact,
-                modifier = Modifier.width(slot * options.size + 6.dp),
-                onSelect = { focus.clearFocus(); select(it) },
-            )
-        }
-    }
+    com.kiyori.ui.components.KiyoriSegmentedPill(
+        segments = options.map { it to label(it) },
+        selected = selected, enabled = true, badge = badge, glass = true,
+        onSelect = { focus.clearFocus(); select(it) },
+    )
 }
 
 /** 单行横向可滚动选择条（避免筛选标签折行挤压下方列表可视高度）。 */

@@ -104,56 +104,6 @@ internal fun MusicQualityBadge(badge: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** 顶部单点直达快捷导航胶囊栏：免展开侧栏即可一键切换核心音乐频道。 */
-@Composable
-internal fun MusicQuickTabStrip(
-    currentTab: String,
-    onSelectTab: (String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val destinations = remember {
-        listOf(
-            "搜索" to "搜索",
-            "发现" to "发现",
-            "排行榜" to "榜单",
-            "我的列表" to "我的",
-            "播放历史" to "历史",
-            "歌单" to "导入",
-            "本地音乐" to "本地",
-            "下载管理" to "下载",
-        )
-    }
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val mistColors = com.kiyori.design.theme.kiyoriMistBackdropColors()
-        destinations.forEach { (tabId, label) ->
-            val selected = currentTab == tabId
-            Surface(
-                shape = KiyoriUiShapes.pill,
-                color = if (selected) MaterialTheme.colorScheme.primary else mistColors.pillFill,
-                border = if (selected) null else BorderStroke(com.kiyori.design.theme.KiyoriSurfaceTokens.outlineWidth, mistColors.pillHairline),
-                modifier = Modifier.heightIn(min = 38.dp).clip(KiyoriUiShapes.pill).clickable { onSelectTab(tabId) },
-            ) {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                }
-            }
-        }
-    }
-}
-
 /** 正在播放曲目的三柱动态音律波形，遵循暂停状态与系统减动效偏好。 */
 @Composable
 internal fun MusicPlayingWave(playing: Boolean, modifier: Modifier = Modifier) {

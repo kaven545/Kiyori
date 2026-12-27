@@ -118,9 +118,9 @@ internal fun calculateKiyoriSettingsHeaderFrame(
     require(collapseProgress in 0f..1f) { "collapseProgress must be within 0..1" }
     return KiyoriCollapsingSettingsHeaderFrame(
         contentHeightDp = lerpFloat(128f, KiyoriSearchGeometry.barHeight.toFloat(), collapseProgress),
-        titleStartDp = lerpFloat(32f, 54f, collapseProgress),
+        titleStartDp = lerpFloat(32f, 64f, collapseProgress),
         titleTopDp = lerpFloat(60f, 20f, collapseProgress),
-        titleFontSizeSp = lerpFloat(26f, 20f, collapseProgress),
+        titleFontSizeSp = lerpFloat(26f, 17f, collapseProgress),
     )
 }
 
@@ -350,7 +350,7 @@ internal fun KiyoriSettingsGroupCard(
 ) {
     val mistColors = kiyoriMistBackdropColors()
     Card(
-        modifier = modifier.kiyoriGlassCardEdge(cornerRadius = 20.dp, colors = mistColors),
+        modifier = modifier,
         shape = KiyoriUiShapes.groupCard,
         colors =
             CardDefaults.cardColors(
@@ -449,7 +449,7 @@ internal fun KiyoriCollapsingSettingsHeader(
                                 },
                             contentDescription = navLabel,
                             tint = iconInk,
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(KiyoriTopBarGeometry.icon.dp),
                         )
                     }
                 }
@@ -457,7 +457,7 @@ internal fun KiyoriCollapsingSettingsHeader(
         }
         Text(
             text = title,
-            fontSize = frame.titleFontSizeSp.sp,
+            fontSize = (if (navigationIconVisible) frame.titleFontSizeSp else frame.titleFontSizeSp.coerceAtLeast(20f)).sp,
             fontWeight = FontWeight.SemiBold,
             color = titleColor,
             maxLines = 1,
@@ -471,7 +471,7 @@ internal fun KiyoriCollapsingSettingsHeader(
                             if (navigationIconVisible) {
                                 frame.titleStartDp.dp
                             } else {
-                                20.dp
+                                16.dp
                             },
                         end =
                             calculateKiyoriSettingsHeaderTitleEndPadding(

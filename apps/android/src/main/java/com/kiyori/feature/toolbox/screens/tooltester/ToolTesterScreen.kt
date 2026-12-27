@@ -46,8 +46,6 @@ import com.ai.assistance.operit.data.model.ToolParameter
 import com.ai.assistance.operit.data.model.ToolResult
 import com.kiyori.design.theme.KiyoriTextStyles
 import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.design.theme.kiyoriMistBackdrop
-import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.platform.util.OperitPaths
 import com.kiyori.runtime.tools.AIToolHandler
@@ -96,9 +94,8 @@ fun ToolTesterScreen(navController: NavController) {
     LaunchedEffect(isCurrentScreen) { if (!isCurrentScreen) state.requestStop() }
     DisposableEffect(state) { onDispose { state.requestStop() } }
 
-    val mist = kiyoriMistBackdropColors()
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-    Box(Modifier.fillMaxSize().kiyoriMistBackdrop(mist)) {
+    Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(
             columns = GridCells.Adaptive((104f * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)).dp),
             state = gridState,

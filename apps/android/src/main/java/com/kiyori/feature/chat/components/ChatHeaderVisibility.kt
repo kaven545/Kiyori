@@ -1,5 +1,9 @@
 package com.kiyori.feature.chat.components
 
+/** 只有当前对话执行时不重复提醒，有后台活动时展示全部执行中的对话数。 */
+internal fun runningConversationBadge(activeIds: Set<String>, currentId: String?): Int =
+    if (activeIds.any { it != currentId }) activeIds.size else 0
+
 /** 分页窗口边缘不代表整段对话的首尾。两段阈值之间保持上一次状态。 */
 internal fun shouldCollapseChatHeader(
     offset: Int,

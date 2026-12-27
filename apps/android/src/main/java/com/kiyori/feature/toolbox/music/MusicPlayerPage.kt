@@ -66,7 +66,6 @@ import coil.compose.AsyncImage
 import com.ai.assistance.operit.core.player.*
 import com.kiyori.capability.files.FileManagerCategory
 import com.kiyori.design.theme.KiyoriSemanticTone
-import com.kiyori.design.theme.calculateKiyoriDrawerWidthDp
 import com.kiyori.feature.files.components.FileManagerScrollIndicator
 import com.kiyori.feature.files.models.fileManagerCategoryAccessKey
 import com.kiyori.feature.files.viewmodel.FileManagerViewModel
@@ -91,7 +90,6 @@ import com.kiyori.runtime.player.next
 import com.kiyori.runtime.player.projectMusicTracks
 import com.kiyori.runtime.player.resolveLocalMusicArtworkUri
 import com.kiyori.ui.components.KiyoriInlineNotice
-import com.kiyori.ui.components.KiyoriModalNavigationDrawer
 import com.kiyori.ui.components.KiyoriSearchField
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.*
@@ -120,7 +118,9 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
     val feedback = rememberKiyoriSnackbarFeedback()
     val reducedMotion = rememberKiyoriReducedMotion()
     val sheetController = remember { MusicOverlaySheetController() }
-    var drawerOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(workspace.notice) {
+        workspace.takeNotice()?.let(feedback::show)
+    }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     var detail by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(music.queue.getOrNull(music.index)?.requestId) {
@@ -248,13 +248,21 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
             session.playMusic(workspace.requests(shuffled), 0, MusicRepeatMode.SHUFFLE, music.volume)
         }
     }
+    fun switchTab(tab: String) {
+        focus.clearFocus()
+        keyboard?.hide()
+        error = null
+        feedback.hostState.currentSnackbarData?.dismiss()
+        finishSelection()
+        workspace.selectTab(tab)
+    }
     fun back() {
         // 同窗口底部抽屉优先消费返回键，平滑收起零闪烁。
         if (sheetController.handleBack()) return
-        when (musicBackTarget(queue, settingsOpen, drawerOpen, selecting, detail, listening, workspace.catalogEntry != null)) {
+        when (musicBackTarget(queue, settingsOpen, musicLibraryChild(workspace.tab), selecting, detail, listening, workspace.catalogEntry != null)) {
             MusicBackTarget.QUEUE -> queue = false
             MusicBackTarget.SETTINGS -> settingsOpen = false
-            MusicBackTarget.DRAWER -> drawerOpen = false
+            MusicBackTarget.LIBRARY -> switchTab("我的列表")
             MusicBackTarget.SELECTION -> finishSelection()
             MusicBackTarget.LIST -> detail = false
             MusicBackTarget.CATALOG -> workspace.closeCatalog()
@@ -278,21 +286,8 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
                     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).kiyoriMistBackdrop(mist))
                 },
                 overlay = {
-            BoxWithConstraints(Modifier.fillMaxSize()) {
-            BackHandler(onBack = ::back)
-            KiyoriModalNavigationDrawer(isOpen = drawerOpen,
-                width = calculateKiyoriDrawerWidthDp(maxWidth.value).dp,
-                onDismiss = { drawerOpen = false }, dismissLabel = "关闭音乐导航", drawerContent = {
-                MusicNavigationDrawer(workspace, isOpen = drawerOpen,
-                    onSelect = { tab ->
-                        keyboard?.hide(); drawerOpen = false; error = null
-                        finishSelection(); workspace.selectTab(tab)
-                    },
-                    onSettings = { keyboard?.hide(); drawerOpen = false; settingsOpen = true },
-                    onCollapse = { drawerOpen = false },
-                    onClose = { keyboard?.hide(); drawerOpen = false; onClose() },
-                )
-            }) {
+            Box(Modifier.fillMaxSize()) {
+                BackHandler(onBack = ::back)
                 // 仅背景延伸至系统栏边缘，迷你播放器浮在导航栏安全区上方。
                 Column(Modifier.fillMaxSize()
                     .then(if (settingsOpen) Modifier.clearAndSetSemantics {} else Modifier)
@@ -309,10 +304,10 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
                         if (showDetail) {
                             // 极光流光底景需完整延伸至状态栏与导航栏背后，安全区由 MusicSongPage 内部前景控件单次消费。
                             Column(Modifier.fillMaxSize()) {
-                                (error ?: workspace.error ?: workspace.notice)?.let { message ->
+                                (error ?: workspace.error)?.let { message ->
                                     Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                                         Text(message, Modifier.weight(1f), maxLines = 3, overflow = TextOverflow.Ellipsis,
-                                            color = if (error != null || workspace.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                                            color = MaterialTheme.colorScheme.error)
                                         IconButton(onClick = { error = null; workspace.dismissMessage() }) { Icon(Icons.Filled.Close, "关闭提示") }
                                     }
                                 }
@@ -328,24 +323,16 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
                                     },
                                     onDownload = { downloadTrack = it },
                                     onComments = { commentsTrack = it },
-                                    visible = !settingsOpen && !drawerOpen && !sheetController.hasActiveSheet,
+                                    visible = !settingsOpen && !sheetController.hasActiveSheet,
                                     onFeedback = feedback::show,
                                 )
                             }
                         } else {
                             Column(Modifier.fillMaxSize()
                                 .consumeWindowInsets(PaddingValues(bottom = with(density) { bottomBarHeight.toDp() })).imePadding()) {
-                            MusicBrowseTopBar(workspace, onMenu = { focus.clearFocus(); keyboard?.hide(); drawerOpen = true })
-                            if (workspace.catalogEntry == null) {
-                                MusicQuickTabStrip(
-                                    currentTab = workspace.tab,
-                                    onSelectTab = { tab ->
-                                        focus.clearFocus(); keyboard?.hide(); error = null
-                                        finishSelection(); workspace.selectTab(tab)
-                                    },
-                                )
-                            }
-                            if (workspace.tab == "搜索" || workspace.tab == "本地音乐") {
+                            MusicBrowseTopBar(workspace, onBack = ::back, onDownload = { switchTab("下载管理") },
+                                onSettings = { focus.clearFocus(); keyboard?.hide(); settingsOpen = true }, onClose = onClose)
+                            if ((workspace.tab == "搜索" && workspace.catalogEntry == null) || workspace.tab == "本地音乐") {
                                 val online = workspace.tab == "搜索"
                                 val hasSearchQuery = (online && workspace.query.isNotEmpty()) || (!online && localQuery.isNotEmpty())
                                 KiyoriSearchField(if (online) workspace.query else localQuery,
@@ -363,7 +350,12 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
                                     }, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { if (online) submitSearch() else { focus.clearFocus(); keyboard?.hide() } }),
                                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
                                 if (online && workspace.catalogEntry == null) {
-                                    MusicSearchPlatformBar(workspace)
+                                    com.kiyori.ui.components.KiyoriSegmentedPill(
+                                        segments = MusicSearchType.entries.map { it to it.label },
+                                        selected = workspace.searchType, enabled = true,
+                                        onSelect = { workspace.selectSearchType(it) },
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                                    )
                                     if (!workspace.searched && workspace.searchSuggestions.isNotEmpty()) {
                                         MusicSearchSuggestions(workspace.searchSuggestions) { term ->
                                             workspace.updateQuery(term)
@@ -388,34 +380,6 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
                                         else if (tracks.isNotEmpty()) perform { session.playMusic(workspace.requests(tracks), repeat = music.repeat, volume = music.volume) }
                                     },
                                     onShufflePlay = { playShuffle(tracks) },
-                                )
-                            }
-                            if (workspace.tab == "我的列表") {
-                                val libraryDuplicates = remember(sourceTracks) { findMusicPlaylistDuplicates(sourceTracks) }
-                                val removableDupCount = remember(libraryDuplicates) { musicDuplicateRemovableKeys(libraryDuplicates).size }
-                                val libraryDuration = remember(sourceTracks) { musicTotalDurationSummary(sourceTracks) }
-                                Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    KiyoriCapsuleChip("我的收藏", selected = selectedList == null, onClick = { workspace.selectedList = "" }, compact = true)
-                                    workspace.playlists.forEach { list ->
-                                        KiyoriCapsuleChip(list.name, selected = selectedList?.id == list.id, onClick = { workspace.selectedList = list.id }, compact = true)
-                                    }
-                                    TextButton(onClick = { renamingList = false; listName = "" }) { Text("+ 新建列表") }
-                                }
-                                MusicMyLibraryHeaderCard(
-                                    title = selectedList?.name ?: "我的收藏",
-                                    trackCount = sourceTracks.size,
-                                    durationSummary = libraryDuration,
-                                    duplicateCount = removableDupCount,
-                                    canEdit = workspace.canEdit,
-                                    isCustomList = selectedList != null,
-                                    onPlayAll = {
-                                        if (tracks.size > 2000) error = "当前有 ${tracks.size} 首，队列最多 2000 首，请筛选或多选歌曲"
-                                        else if (tracks.isNotEmpty()) perform { session.playMusic(workspace.requests(tracks), repeat = music.repeat, volume = music.volume) }
-                                    },
-                                    onShufflePlay = { playShuffle(tracks) },
-                                    onCleanDuplicates = { duplicateCleanOpen = true },
-                                    onRename = { selectedList?.let { renamingList = true; listName = it.name } },
-                                    onDelete = { selectedList?.let { deleteList = it.id } },
                                 )
                             }
                             if (workspace.tab == "歌单" && workspace.catalogEntry == null) {
@@ -531,7 +495,6 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
                             }
                             workspace.catalogError?.let { Text(it, Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.error)
                                 TextButton(onClick = { workspace.loadCatalog(more = workspace.catalogTracks.isNotEmpty()) }) { Text("重试加载") } }
-                            workspace.notice?.let { Text(it, Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.primary) }
                             if (workspace.tab == "下载管理") MusicDownloads(workspace, downloadTasks, localTags,
                                 currentUri = MusicWorkspace.track(music.queue.getOrNull(music.index))?.localUri,
                                 onPlay = { play(listOf(it), 0) }, onSongMenu = { menuTrack = it }, modifier = Modifier.weight(1f))
@@ -569,7 +532,7 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
                                 renderedCount = tracks.size + (if (tracks.isNotEmpty()) 1 else 0) +
                                     (if (workspace.tab == "搜索" && !inCatalog) workspace.entries.size else 0) +
                                     (if (showHistory) 1 else 0) + (if (showEmpty) 1 else 0) + (if (showMore) 1 else 0),
-                                ready = !settingsOpen && !drawerOpen && !sheetController.hasActiveSheet &&
+                                ready = !settingsOpen && !sheetController.hasActiveSheet &&
                                     listFilter.isBlank() && !selecting && when {
                                         inCatalog -> workspace.catalogHasMore && !workspace.catalogLoading && workspace.catalogError == null
                                         inChart -> workspace.chartHasMore && !workspace.searching && workspace.error == null
@@ -578,8 +541,41 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
                                 onLoad = loadNext)
                             LazyColumn(Modifier.fillMaxSize(), state = listState,
                                 contentPadding = PaddingValues(bottom = 16.dp)) {
+                                if (workspace.tab == "我的列表") {
+                                    item(key = "music-library-header") {
+                                        Column {
+                                            if (!selecting) MusicLibraryShortcuts(workspace, ::switchTab)
+                                            val libraryDuplicates = remember(sourceTracks) { findMusicPlaylistDuplicates(sourceTracks) }
+                                            val removableDupCount = remember(libraryDuplicates) { musicDuplicateRemovableKeys(libraryDuplicates).size }
+                                            val libraryDuration = remember(sourceTracks) { musicTotalDurationSummary(sourceTracks) }
+                                            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                KiyoriCapsuleChip("我的收藏", selected = selectedList == null, onClick = { workspace.selectedList = "" }, compact = true)
+                                                workspace.playlists.forEach { list ->
+                                                    KiyoriCapsuleChip(list.name, selected = selectedList?.id == list.id, onClick = { workspace.selectedList = list.id }, compact = true)
+                                                }
+                                                TextButton(onClick = { renamingList = false; listName = "" }) { Text("+ 新建列表") }
+                                            }
+                                            MusicMyLibraryHeaderCard(
+                                                title = selectedList?.name ?: "我的收藏",
+                                                trackCount = sourceTracks.size,
+                                                durationSummary = libraryDuration,
+                                                duplicateCount = removableDupCount,
+                                                canEdit = workspace.canEdit,
+                                                isCustomList = selectedList != null,
+                                                onPlayAll = {
+                                                    if (tracks.size > 2000) error = "当前有 ${tracks.size} 首，队列最多 2000 首，请筛选或多选歌曲"
+                                                    else if (tracks.isNotEmpty()) perform { session.playMusic(workspace.requests(tracks), repeat = music.repeat, volume = music.volume) }
+                                                },
+                                                onShufflePlay = { playShuffle(tracks) },
+                                                onCleanDuplicates = { duplicateCleanOpen = true },
+                                                onRename = { selectedList?.let { renamingList = true; listName = it.name } },
+                                                onDelete = { selectedList?.let { deleteList = it.id } },
+                                            )
+                                        }
+                                    }
+                                }
                                 if (showHistory) {
-                                    item { MusicSearchHistory(workspace, active = !settingsOpen && !drawerOpen && !sheetController.hasActiveSheet) { term -> workspace.updateQuery(term); submitSearch() } }
+                                    item { MusicSearchHistory(workspace, active = !settingsOpen && !sheetController.hasActiveSheet) { term -> workspace.updateQuery(term); submitSearch() } }
                                 }
                                 if (workspace.tab == "搜索" && workspace.catalogEntry == null) items(workspace.entries, key = { it.key }) { entry ->
                                     MusicCatalogRow(entry) { focus.clearFocus(); keyboard?.hide(); listFilter = ""; listOrder = MusicListOrder.ORIGINAL; workspace.openCatalog(entry) }
@@ -628,7 +624,7 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
                                 }
                                 if (showMore) item(key = "pagination") {
                                     MusicPaginationFooter(if (inCatalog) workspace.catalogLoading else workspace.searching,
-                                        enabled = !settingsOpen && !drawerOpen, onLoad = loadNext)
+                                        enabled = !settingsOpen, onLoad = loadNext)
                                 }
                             }
                             FileManagerScrollIndicator(listState, Modifier.fillMaxSize())
@@ -636,11 +632,21 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
                             }
                         }
                     }
-                    if (!detail) Box(Modifier.onSizeChanged { bottomBarHeight = it.height }) {
-                        MusicBottomBar(session, onOpen = { focus.clearFocus(); keyboard?.hide(); detail = true }, onQueue = { focus.clearFocus(); keyboard?.hide(); queue = true })
+                    if (!detail) Column(Modifier.fillMaxWidth().onSizeChanged { bottomBarHeight = it.height }) {
+                        val showTabs = workspace.catalogEntry == null && !musicLibraryChild(workspace.tab)
+                        if (WindowInsets.ime.getBottom(density) == 0) {
+                            if (music.queue.isNotEmpty()) {
+                                MusicBottomBar(session, onOpen = { focus.clearFocus(); keyboard?.hide(); detail = true },
+                                    onQueue = { focus.clearFocus(); keyboard?.hide(); queue = true })
+                            }
+                            if (showTabs) {
+                                com.kiyori.ui.components.KiyoriMediaBottomBar(musicRootTabs, workspace.tab, ::switchTab)
+                            } else {
+                                Spacer(Modifier.navigationBarsPadding())
+                            }
+                        }
                     }
                 }
-            }
             // 设置叠放在工作台上，返回保留业务 tab、滚动位置与歌曲详情。
             AnimatedVisibility(
                 visible = settingsOpen,
@@ -658,8 +664,8 @@ internal fun MusicPlayerPage(onBack: () -> Unit, onClose: () -> Unit, fileManage
                 hostState = feedback.hostState,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .windowInsetsPadding(WindowInsets.navigationBars)
-                    .padding(bottom = if (detail) 72.dp else with(density) { bottomBarHeight.toDp() } + 8.dp),
+                    .padding(bottom = if (detail) 72.dp else with(density) { bottomBarHeight.toDp() } + 8.dp)
+                    .imePadding(),
             )
             }
                 },
@@ -992,19 +998,19 @@ internal fun musicTime(seconds: Double): String {
 
 internal fun musicSourceLabel(source: String): String = MUSIC_PLATFORMS[source] ?: if (source == "direct") "音频直链" else "本地"
 
-internal enum class MusicBackTarget { QUEUE, SETTINGS, DRAWER, SELECTION, LIST, CATALOG, SOURCE }
+internal enum class MusicBackTarget { QUEUE, SETTINGS, LIBRARY, SELECTION, LIST, CATALOG, SOURCE }
 
 /** 听视频只借用歌曲页；不能让历史音乐目录成为视频来源的返回层级。 */
 internal fun musicBackTarget(
-    queue: Boolean, settings: Boolean, drawer: Boolean, selecting: Boolean,
+    queue: Boolean, settings: Boolean, libraryChild: Boolean, selecting: Boolean,
     detail: Boolean, listening: Boolean, catalog: Boolean,
 ): MusicBackTarget = when {
     queue -> MusicBackTarget.QUEUE
     settings -> MusicBackTarget.SETTINGS
-    drawer -> MusicBackTarget.DRAWER
     selecting && !detail -> MusicBackTarget.SELECTION
     listening -> MusicBackTarget.SOURCE
     detail -> MusicBackTarget.LIST
     catalog -> MusicBackTarget.CATALOG
+    libraryChild -> MusicBackTarget.LIBRARY
     else -> MusicBackTarget.SOURCE
 }

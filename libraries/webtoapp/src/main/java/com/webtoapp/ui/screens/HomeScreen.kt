@@ -398,6 +398,7 @@ fun HomeScreen(
                     isSearchActive = false
                     viewModel.search("")
                 }
+                currentTab != WorkbenchTab.PROJECTS -> currentTabName = WorkbenchTab.PROJECTS.name
                 else -> context.findActivity()?.finish()
             }
         },
@@ -1537,27 +1538,12 @@ private fun ProjectsEmptyState(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 28.dp),
+            .padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+        verticalArrangement = Arrangement.Top,
     ) {
-        Surface(
-            modifier = Modifier.size(64.dp),
-            shape = RoundedCornerShape(WtaRadius.Card),
-            color = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = if (hasAnyProjects) Icons.Outlined.SearchOff else Icons.Outlined.WebAsset,
-                    contentDescription = null,
-                    modifier = Modifier.size(30.dp),
-                )
-            }
-        }
-        Spacer(Modifier.height(16.dp))
         Text(
-            text = if (hasAnyProjects) "未找到匹配的项目" else "开始构建你的第一个应用",
+            text = if (hasAnyProjects) "未找到匹配的项目" else "创建应用",
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
         )
@@ -1566,7 +1552,7 @@ private fun ProjectsEmptyState(
             text = if (hasAnyProjects) {
                 "可以调整搜索关键字或切换到“全部”分类查看所有项目。"
             } else {
-                "将网站或本地项目打包为 Android 或 Windows 应用。"
+                "将网站或本地项目打包为应用"
             },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1608,6 +1594,8 @@ private fun ProjectsEmptyState(
                         CreationRow(Icons.Default.Add, "更多项目类型", onCreate)
                     }
                 }
+                Text("支持 Android 和 Windows", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

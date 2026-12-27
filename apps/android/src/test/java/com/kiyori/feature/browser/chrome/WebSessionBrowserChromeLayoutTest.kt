@@ -42,7 +42,8 @@ class WebSessionBrowserChromeLayoutTest {
     @Test
     fun `top bar and full screen search share exact geometry`() {
         assertEquals(8, WEB_SESSION_BROWSER_TOP_HORIZONTAL_PADDING_DP)
-        assertEquals(8, WEB_SESSION_BROWSER_TOP_VERTICAL_PADDING_DP)
+        assertEquals(4, WEB_SESSION_BROWSER_TOP_VERTICAL_PADDING_DP)
+        assertEquals(56, WEB_SESSION_BROWSER_TOP_ACTION_SIZE_DP + 2 * WEB_SESSION_BROWSER_TOP_VERTICAL_PADDING_DP)
         assertEquals(48, WEB_SESSION_BROWSER_TOP_ACTION_SIZE_DP)
         assertEquals(48, WEB_SESSION_BROWSER_TOP_SEARCH_HEIGHT_DP)
         assertEquals(6, WEB_SESSION_BROWSER_TOP_GAP_DP)

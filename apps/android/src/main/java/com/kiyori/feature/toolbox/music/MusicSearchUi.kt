@@ -1,12 +1,9 @@
 package com.kiyori.feature.toolbox.music
 
-import com.kiyori.ui.components.KiyoriMenuItem
-import com.kiyori.ui.components.KiyoriPopupMenu
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -31,72 +28,46 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.design.theme.KiyoriSearchGeometry
 import com.kiyori.design.theme.KiyoriSemanticTone
-import com.kiyori.design.theme.KiyoriSurfaceTokens
-import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.runtime.player.*
-import com.kiyori.ui.components.KiyoriGlassIconButton
 import com.kiyori.ui.components.SearchHistoryClearConfirmationDialog
 import com.kiyori.ui.components.SearchHistoryTag
 import com.kiyori.ui.components.KiyoriSearchHistoryHeader
 
 @Composable
-internal fun MusicBrowseTopBar(workspace: MusicWorkspace, onMenu: () -> Unit) {
+internal fun MusicBrowseTopBar(workspace: MusicWorkspace, onBack: () -> Unit, onDownload: () -> Unit,
+    onSettings: () -> Unit, onClose: () -> Unit) {
+    var more by remember { mutableStateOf(false) }
     com.kiyori.ui.components.KiyoriCompactTopBar(
-        title = if (workspace.tab == "搜索") "在线音乐" else workspace.tab,
-        onBack = onMenu,
-        backIcon = Icons.Filled.Menu,
-        backContentDescription = "打开音乐导航",
-        actions = if (workspace.tab == "搜索") {
-            {
-                Row(
-                    Modifier
-                        .widthIn(max = 208.dp)
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    MusicSearchType.entries.forEach { type ->
-                        val selected = workspace.searchType == type
-                        Box(
-                            Modifier
-                                .height(34.dp)
-                                .clip(androidx.compose.foundation.shape.CircleShape)
-                                .background(
-                                    if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                                    else Color.Transparent,
-                                )
-                                .semantics { this.selected = selected }
-                                .clickable(role = Role.Tab) { workspace.selectSearchType(type) }
-                                .padding(horizontal = 10.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                type.label,
-                                style = MaterialTheme.typography.bodySmall,
-                                maxLines = 1,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
+        title = when (workspace.tab) {
+            "搜索" -> "在线音乐"
+            "我的列表" -> "我的音乐"
+            "歌单" -> "导入歌单"
+            else -> workspace.tab
+        },
+        onBack = onBack,
+        actions = {
+            if (!musicLibraryChild(workspace.tab) && workspace.catalogEntry == null) {
+                IconButton(onClick = onDownload) { Icon(Icons.Outlined.Download, "下载管理") }
             }
-        } else {
-            null
+            IconButton(onClick = { more = true }) { Icon(Icons.Filled.MoreVert, "更多操作") }
         },
     )
+    if (more) MusicDrawerEx("音乐", onDismiss = { more = false }) { _, closeThen ->
+        MusicActionRow("音乐设置", Icons.Outlined.Settings, KiyoriSemanticTone.BLUE) { closeThen(onSettings) }
+        MusicActionRow("停止播放并关闭音乐播放器", Icons.Outlined.Stop, KiyoriSemanticTone.RED) { closeThen(onClose) }
+    }
 }
 
 @Composable
 internal fun MusicSourceSelector(workspace: MusicWorkspace) {
     var expanded by remember { mutableStateOf(false) }
     val defaultPlatform = workspace.defaultSearchPlatform()
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
     Box {
         Row(
-            Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).clickable(role = Role.Button) { expanded = true },
+            Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).clickable(role = Role.Button) { focus.clearFocus(); expanded = true },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -109,89 +80,35 @@ internal fun MusicSourceSelector(workspace: MusicWorkspace) {
             )
             Icon(Icons.Filled.ArrowDropDown, "选择搜索平台", Modifier.size(18.dp))
         }
-        KiyoriPopupMenu(expanded, { expanded = false }) {
-            MUSIC_SEARCH_SOURCES.forEach { (id, name) ->
-                val enabled = id == "all" || id in workspace.searchType.sources()
-                val isDefault = id == defaultPlatform
-                KiyoriMenuItem(
-                    text = {
-                        Column {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(name)
-                                if (isDefault) {
-                                    Text(
-                                        "默认",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                }
-                            }
-                            if (!enabled) Text("暂不支持${workspace.searchType.label}搜索", style = MaterialTheme.typography.labelSmall)
-                        }
-                    },
-                    enabled = enabled,
-                    selected = workspace.platform == id,
-                    onClick = { expanded = false; workspace.selectPlatform(id) },
-                )
-            }
-            if (workspace.canEdit && workspace.platform != defaultPlatform) {
-                HorizontalDivider()
-                KiyoriMenuItem(
-                    text = {
-                        Text(
-                            "将「${MUSIC_SEARCH_SOURCES[workspace.platform]}」设为默认搜索源",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    },
-                    leadingIcon = { Icon(Icons.Outlined.StarOutline, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary) },
-                    onClick = {
-                        expanded = false
-                        workspace.setDefaultSearchPlatform(workspace.platform)
-                    },
-                )
+        if (expanded) MusicDrawerEx("搜索来源", onDismiss = { expanded = false }) { _, closeThen ->
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).selectableGroup()) {
+                MUSIC_SEARCH_SOURCES.forEach { (id, name) ->
+                    val enabled = id == "all" || id in workspace.searchType.sources()
+                    val selected = workspace.platform == id
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .selectable(selected, enabled = enabled, role = Role.RadioButton,
+                            onClick = { closeThen { workspace.selectPlatform(id) } })
+                        .padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(name, Modifier.weight(1f))
+                        if (!enabled) Text("不支持${workspace.searchType.label}", style = MaterialTheme.typography.labelSmall)
+                        if (id == defaultPlatform) Text("默认", style = MaterialTheme.typography.labelMedium)
+                        RadioButton(selected, onClick = null, enabled = enabled, modifier = Modifier.padding(12.dp))
+                    }
+                }
+                if (workspace.canEdit && workspace.platform != defaultPlatform) {
+                    TextButton(onClick = { closeThen { workspace.setDefaultSearchPlatform(workspace.platform) } },
+                        modifier = Modifier.fillMaxWidth()) {
+                        Text("将「${MUSIC_SEARCH_SOURCES[workspace.platform]}」设为默认搜索源")
+                    }
+                }
             }
         }
     }
 }
 
-/** 搜索框下方的快捷平台切换胶囊栏，一键切换聚合或各独立音乐平台。 */
-@Composable
-internal fun MusicSearchPlatformBar(workspace: MusicWorkspace) {
-    val available = workspace.searchType.sources()
-    val items = listOf("all" to "聚合") + listOf("wy" to "网易云", "tx" to "QQ", "kg" to "酷狗", "kw" to "酷我", "mg" to "咪咕")
-        .filter { it.first in available }
-    Row(
-        Modifier.fillMaxWidth().selectableGroup().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        items.forEach { (id, label) ->
-            val active = workspace.platform == id
-            Surface(
-                shape = KiyoriUiShapes.control,
-                color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(
-                    1.dp,
-                    if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                ),
-                modifier = Modifier.clip(KiyoriUiShapes.control)
-                    .selectable(selected = active, role = Role.RadioButton) { workspace.selectPlatform(id) }
-                    .sizeIn(minWidth = 48.dp, minHeight = 48.dp).wrapContentHeight(),
-            ) {
-                Text(
-                    text = label,
-                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
-}
+internal fun rankedMusicTerms(terms: List<String>) = terms.withIndex()
+    .filter { it.value.isNotBlank() }
+    .distinctBy { it.value.filterNot(Char::isWhitespace) }
 
 /** 输入防抖联想词卡片，点击即刻搜索。 */
 @Composable
@@ -243,11 +160,10 @@ internal fun MusicSearchHistory(workspace: MusicWorkspace, active: Boolean, onSe
         )
 
         // 实时热搜区
-        Spacer(Modifier.height(6.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.Whatshot, null, Modifier.size(18.dp), tint = KiyoriSemanticTone.RED.resolveColors().icon)
             Spacer(Modifier.width(6.dp))
-            Text("热门搜索", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text(if (workspace.platform == "all") "热门搜索 · 网易云" else "热门搜索", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             IconButton(
                 onClick = { workspace.loadHotSearches(force = true) },
                 enabled = !workspace.hotSearchesLoading,
@@ -259,28 +175,22 @@ internal fun MusicSearchHistory(workspace: MusicWorkspace, active: Boolean, onSe
         if (workspace.hotSearchesLoading && workspace.hotSearches.isEmpty()) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
         } else if (workspace.hotSearches.isNotEmpty()) {
-            FlowRow(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                workspace.hotSearches.forEachIndexed { idx, term ->
-                    val hotColor = if (idx < 3) KiyoriSemanticTone.RED.resolveColors().icon else MaterialTheme.colorScheme.onSurfaceVariant
-                    Surface(
-                        shape = KiyoriUiShapes.control,
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier.clip(KiyoriUiShapes.control)
-                            .clickable(role = Role.Button) { onSearch(term) }
-                            .sizeIn(minWidth = 48.dp, minHeight = 48.dp).wrapContentHeight(),
-                    ) {
-                        Row(
-                            Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        ) {
-                            Text("${idx + 1}", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = hotColor)
-                            Text(term, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val ranked = remember(workspace.hotSearches) { rankedMusicTerms(workspace.hotSearches) }
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val columns = if (maxWidth < 300.dp || androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f) 1 else 2
+                Column {
+                    ranked.chunked(columns).forEach { row ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            row.forEach { (index, term) ->
+                                Row(Modifier.weight(1f).heightIn(min = 48.dp).clickable { onSearch(term) },
+                                    verticalAlignment = Alignment.CenterVertically) {
+                                    Text("${index + 1}", Modifier.widthIn(min = 26.dp), style = MaterialTheme.typography.labelLarge,
+                                        color = if (index < 3) KiyoriSemanticTone.RED.resolveColors().icon else MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(term, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                        style = MaterialTheme.typography.bodyMedium)
+                                }
+                            }
+                            if (row.size < columns) Spacer(Modifier.weight(1f))
                         }
                     }
                 }

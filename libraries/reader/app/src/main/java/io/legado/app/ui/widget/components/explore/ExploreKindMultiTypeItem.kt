@@ -4,6 +4,9 @@ import android.content.Context
 import android.content.ContextWrapper
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
@@ -109,8 +112,16 @@ fun ExploreKindMultiTypeItem(
         else -> when (kind.type) {
             ExploreKind.Type.url -> {
                 val url = kind.url?.takeIf { it.isNotBlank() }
-                BaseItem(state.displayName) {
-                    if (!url.isNullOrBlank()) onOpenUrl(url)
+                if (kind.isExploreLabel() && onLongClick == null && content == null) {
+                    val headingText = exploreHeading(state.displayName)
+                    AppText(
+                        text = headingText ?: state.displayName,
+                        modifier = modifier.padding(horizontal = 4.dp, vertical = 8.dp)
+                            .then(if (headingText != null) Modifier.semantics { heading() } else Modifier),
+                        style = if (headingText != null) LegadoTheme.typography.titleMedium else LegadoTheme.typography.bodySmall,
+                    )
+                } else BaseItem(state.displayName) {
+                    if (url != null) onOpenUrl(url)
                 }
             }
 

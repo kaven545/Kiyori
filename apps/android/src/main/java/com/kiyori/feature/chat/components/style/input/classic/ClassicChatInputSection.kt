@@ -297,12 +297,12 @@ fun ClassicChatInputSection(
             val (progressColor, baseMessage) = when (inputState) {
                 is InputProcessingState.Connecting -> MaterialTheme.colorScheme.tertiary to inputState.message
                 is InputProcessingState.ExecutingTool ->
-                    MaterialTheme.colorScheme.secondary to localizedResources.getString(R.string.executing_tool, inputState.toolName)
+                    MaterialTheme.colorScheme.secondary to localizedResources.getString(R.string.chat_tool_running)
                 is InputProcessingState.ToolProgress -> MaterialTheme.colorScheme.secondary to inputState.message
                 is InputProcessingState.Processing -> MaterialTheme.colorScheme.primary to inputState.message
                 is InputProcessingState.ProcessingToolResult ->
                     MaterialTheme.colorScheme.tertiary.copy(alpha = 0.8f) to
-                        localizedResources.getString(R.string.processing_tool_result, inputState.toolName)
+                        localizedResources.getString(R.string.chat_tool_results)
                 is InputProcessingState.Summarizing -> MaterialTheme.colorScheme.tertiary to inputState.message
                 is InputProcessingState.Receiving -> MaterialTheme.colorScheme.secondary to inputState.message
                 else -> MaterialTheme.colorScheme.primary to ""

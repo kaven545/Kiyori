@@ -122,7 +122,8 @@ class MainActivity : WebToAppComponentActivity() {
 
             WebToAppTheme { isDarkTheme ->
                 val themeColors = MaterialTheme.colorScheme
-                LaunchedEffect(isDarkTheme, themeColors.background) {
+                // 嵌入模式由宿主统一管理透明系统栏，不能再用工坊底色覆盖状态栏。
+                if (!embedded) LaunchedEffect(isDarkTheme, themeColors.background) {
                     val bg = themeColors.background.toArgb()
                     val lightSurface = com.webtoapp.ui.shared.WindowHelper.isColorLight(bg)
                     val style = if (lightSurface) {

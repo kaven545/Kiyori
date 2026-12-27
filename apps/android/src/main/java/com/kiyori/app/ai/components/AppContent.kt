@@ -289,8 +289,12 @@ fun AppContent(
                     )
                 }
             } else null
-        // 对话与嵌入设置各自管理玻璃。其余路由仅采样背景，不把顶栏捕获进自己的采样层。
-        val captureHeader = !currentScreen.usesEmbeddedSettingsTopBar && chatTopBar == null &&
+        // 内部终端路由与独立窗口交接不占用外层标题空间。IME 仍由原页面策略管理。
+        val ownsPageChrome = currentScreen.usesEmbeddedSettingsTopBar ||
+            currentScreen is Screen.Terminal || currentScreen is Screen.TerminalSetup ||
+            currentScreen is Screen.EnvironmentSetup || currentScreen is Screen.TerminalAutoConfig ||
+            currentScreen is Screen.RuntimePerformance || currentScreen is Screen.HtmlPackager
+        val captureHeader = !ownsPageChrome && chatTopBar == null &&
             com.kiyori.design.theme.rememberShouldRenderRealtimeLiquidGlass()
         val headerBackdrop = if (captureHeader) com.kiyori.design.theme.rememberKiyoriSolidLayerBackdrop() else null
         Box(Modifier.fillMaxSize()) {
@@ -305,7 +309,7 @@ fun AppContent(
         Scaffold(
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
-                if (currentScreen.usesEmbeddedSettingsTopBar) {
+                if (ownsPageChrome) {
                     return@Scaffold
                 }
                 if (isAiChatScreen && currentTopBarTitleContent == null) return@Scaffold
@@ -430,6 +434,7 @@ fun AppContent(
                                         enabled = screenSnapshot.navItem == com.kiyori.ui.common.NavItem.Toolbox &&
                                             !screenSnapshot.usesEmbeddedSettingsTopBar &&
                                             screenSnapshot !is Screen.Terminal && screenSnapshot !is Screen.TerminalSetup &&
+                                            screenSnapshot !is Screen.EnvironmentSetup && screenSnapshot !is Screen.TerminalAutoConfig &&
                                             screenSnapshot !is Screen.FileManager,
                                     ) {
                                         screenSnapshot.Content(

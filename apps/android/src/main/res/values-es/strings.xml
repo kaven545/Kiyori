@@ -1557,7 +1557,6 @@
     <string name="get_skill">Obtener Skill</string>
     <string name="tool_default_assistant_guide">Configuración del asistente predeterminado</string>
     <string name="tool_default_assistant_guide_desc">Establecer el flotante de voz de Kiyori como asistente predeterminado del sistema</string>
-    <string name="ui_debugger_description">Haga clic en el botón en la esquina inferior derecha para iniciar la ventana flotante y depurar la UI</string>
     <string name="shell_executor_input_hint">Ingrese un comando de Shell</string>
     <string name="shell_executor_command">Comando</string>
     <string name="shell_executor_clear">Limpiar</string>

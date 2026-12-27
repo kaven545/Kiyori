@@ -7,7 +7,7 @@
 
 - **LX Music 2.0.0 完整 ABI 与持久化隔离会话**：`assets/music/lx_bridge.js` 与 `:music_script` 隔离进程 `MusicSourceService` 补齐标准 `lx.utils`（纯计算加密/编码/压缩原语：`buffer.{from,bufToString}`、`crypto.{md5,randomBytes,aesEncrypt,rsaEncrypt}`、`zlib.{inflate,deflate}`，严格白名单且零 IO/宿主权限）、`lx.currentScriptInfo` 及 LX 沙箱防篡改锁死（`__musicConfigure` / `__musicLockdown`）；单脚本上限提升至 512 KiB。跨进程 IPC 经 `MusicSourceIpc` 采用 64 KiB UTF-8 字节分片与逐片确认（双向覆盖脚本、请求响应与轮询状态），避免 Android `Messenger` oneway Binder 异步缓冲区（~508 KiB）和 UTF-16 膨胀触发 `TransactionTooLargeException`；单步执行 watchdog 为 12 秒，QuickJS 入口通过 `callFunction`（`JS_ParseJSON`）直传结构化参数。`MusicSourceClient` 按脚本 SHA-256 指纹复用已初始化的常驻隔离会话，保留握手态（如 `/lx/init`）并减少切歌延迟；音源切换/更新/移除立即失效旧会话。`MusicHttp.sourceResponse` 支持遵循 `follow_max`（上限 5）的公开 HTTPS 重定向并每跳校验公网地址、跨域剥离鉴权头；`MusicWorkspace.resolve` 补齐 LX v1/v2 双规范 `musicInfo`（含 `id`/`songmid`/`hash`/`copyrightId`/`strMediaMid`/`interval`/`meta`），音源设置新增一键脱敏连通性测试。
 - **网易云协议修复与多平台发现/排行榜**：新增 `MusicNeteaseCrypto` 实现标准 EAPI（真路径 `interface.music.163.com/eapi/...` + 规范客户端 `header`/Cookie）与 WEAPI（双层 AES-CBC + 1024-bit RSA）。网易云歌曲搜索由已失效的 `/api/search/song/list/page` 切换至 EAPI `/api/cloudsearch/pc`；网易云歌单/榜单优先走 `eapi /api/v6/playlist/detail` + `weapi /api/v3/song/detail` 分页加载完整曲目。新增 `MusicDiscoveryApi` 提供网易云/QQ/酷狗/酷我四平台发现歌单广场、70+ 官方排行榜目录与榜单分页曲目、实时热搜榜与输入防抖搜索联想；歌单导入页支持识别四平台分享链接与纯 ID。
-- **默认搜索音源与 UI 美学升级**：`MusicWorkspace` 在原加密设置中新增 `search.defaultPlatform`（可选 `all/wy/tx/kg/kw/mg`），可在设置页与搜索框音源下拉菜单一键设置；浏览顶栏新增单点快捷频道胶囊栏（搜索/发现/榜单/我的/历史/导入/本地/下载），歌单导入页新增一键剪贴板粘贴解析，发现广场支持骨架屏与触底自动翻页，排行榜新增当前榜单概览卡片与随机播放，「我的列表」新增时长统计与重复曲目扫描去重（`MusicPlaylistDuplicates`），列表行新增 `HR`/`SQ`/`HQ` 音质能力徽章与收藏标记。歌曲页升级专辑封面动态取色（`MusicCoverPalette`）驱动的流体氛围渐变背景、逼真黑胶唱盘与联动唱臂、圆角封面双击播/停与下拉收起、宽屏/横屏双栏歌词布局、带前奏呼吸脉冲与距离层次渐隐的三轨歌词、以及迷你底栏左右滑手势切歌。
+- **默认搜索音源与 UI 美学升级**：`MusicWorkspace` 在原加密设置中新增 `search.defaultPlatform`（可选 `all/wy/tx/kg/kw/mg`），可在设置页与搜索框的来源抽屉中设置。浏览底栏提供搜索、发现、榜单、我的四个入口。历史、导入、本地与下载归入我的。顶栏更多提供音乐设置与停止并关闭。搜索类型在输入框下方切换，聚合热搜标明来源，按原序展示去重后的词条。迷你播放器仅在队列非空时出现，输入期间收起底部控件。成功提示短暂显示，错误仍由对应页面处理。歌单导入页新增一键剪贴板粘贴解析，发现广场支持骨架屏与触底自动翻页，排行榜新增当前榜单概览卡片与随机播放，「我的列表」新增时长统计与重复曲目扫描去重（`MusicPlaylistDuplicates`），列表行新增 `HR`/`SQ`/`HQ` 音质能力徽章与收藏标记。歌曲页升级专辑封面动态取色（`MusicCoverPalette`）驱动的流体氛围渐变背景、逼真黑胶唱盘与联动唱臂、圆角封面双击播/停与下拉收起、宽屏/横屏双栏歌词布局、带前奏呼吸脉冲与距离层次渐隐的三轨歌词、以及迷你底栏左右滑手势切歌。
 - **歌词交互**　歌词与播放控制共用背景，文字在视口上下边缘逐渐淡出。长按歌词可预选该行并打开摘录抽屉，也可从「更多」进入摘录。点按定位沿用播放设置，关闭点按定位后仍可长按。调轴、翻译与罗马音使用播放设置，歌词下方不再常驻工具条。
 - **同窗口零闪烁底部抽屉**：`MusicPlayerPage` 内置 `MusicOverlaySheetHost`（基于共享 `KiyoriDraggableBottomDrawer` 在同一 Window 渲染队列、菜单、下载、评论、音质、定时、设置、词句摘录与去重抽屉），支持返回键拦截与 `closeThen` 抽屉衔接，`MusicPlayerSettingsDrawer` 内部子页（桌面歌词）通过单抽屉 `AnimatedContent` 切换；同时 `KiyoriDialogOwnsScrim` 清除系统 `FLAG_DIM_BEHIND` 并关闭默认窗口淡入淡出动画，彻底消除底部抽屉唤起与回退时的页面闪烁。
 - **AI `music` 工具包 2.0**：`extensions/music.ts` 保持既有全部动作向后兼容，`capabilities` 暴露默认搜索音源、当前倍速、睡眠定时与曲库计数；`search` 省略 `platform` 时遵循用户默认搜索音源并支持 `all` 聚合及 `song/playlist/album/artist` 四类型；新增 `discover`（榜单/榜单曲目/发现歌单/热搜/展开有界 `catalog_ref`）、`comments`（公开热评/最新评论）与受控 `manage_library`（收藏/取消收藏、新建/重命名歌单、增删歌单曲目，不删除本地文件或歌单）；`lyrics` 新增 `romanized` 轨道；`control` 新增 `speed`、`sleep_timer`、`move` 命令。设备端出声、真实音源解析与全交互视觉仍需真机验收。
@@ -21,7 +21,7 @@ Surface 沿原 lease 分离，返回视频必须等待分离完成；恢复原�
 普通视频重选必须重新加载，不能把相同 requestId 的听视频现场误当成普通画面复用。
 
 听视频的根 Back 收起音乐模态页，复用 Shell 保留的来源页面状态；不新建来源栈，也不停止音频。
-队列、设置和导航抽屉优先关闭；普通音乐歌曲页仍先返回音乐列表。主动返回视频在运行时 ACK
+操作抽屉、队列和设置优先关闭。普通音乐歌曲页先返回音乐列表，曲库子页先回我的。主动返回视频在运行时 ACK
 且 Activity 成功启动后直接收起音乐模态页，不能根据已恢复的旧音乐队列重新计算 Back。
 MainActivity 消费一次性音乐入口 action，避免配置重建重放已经返回的导航。
 
@@ -229,17 +229,8 @@ ID3 USLT、FLAC/Vorbis/Opus comments、MP4 ©lyr。自动匹配只向选定平�
   失败仅传递固定枚举码，由 UI 显示下载、连接、运行时、脚本或初始化阶段，不透传脚本异常和原始链接。
 - 在线搜索框的音源槽位按内容占宽，左内边距 6dp、与关键词间距 4dp；共享搜索框其他调用者保留默认值。
 
-- 音乐抽屉共用 AI 的 `KiyoriDrawerStatusHeader`、`KiyoriDrawerQuickAction` 与 `KiyoriDrawerNavigationRow`；
-  单行选项高度和间距遵循[共享抽屉契约](../contracts/product_shell.md#模态-ai-抽屉)，三列快捷入口保持原尺寸。
-  品牌右侧显示模块名，网络状态消费 App 原快照。收藏/历史计数来自 `MusicWorkspace`，下载计数来自
-  `BrowserDownloadManager` 的 `kiyori.music` 任务，抽屉关闭或宿主暂停后停止计数轮询。
-  顶部三快捷入口、四个导航行与固定底部动作栏不改变已有业务 tab 身份；“在线音乐”映射原搜索页，
-  收藏入口清除自建列表选择和旧多选状态。面板从状态栏下沿开始、右侧 16 dp 圆角，仅遮罩和 Back 关闭。
-  音乐最小化球复用浏览器球体与手势，通过绿色语义 token 区分音乐。
-- `KiyoriDrawerFooter` 按“收起 / 关闭 / 设置”提供无文字图标，复用浏览器菜单的胶囊、图标与身份色。
-  收起只关闭抽屉；关闭经 Shell 调用 `PlayerSession.stopMusic()` 并同时清除可见和会话打开标记，
-  不遗留悬浮球；设置维持原返回来源。选项页顶栏取消直链与最小化按钮，直链弹窗及其局部状态删除；
-  原音乐请求协议和 AI 工具不变。系统 Back 仍可逐层返回及最小化。
+- 音乐浏览复用 `KiyoriMediaBottomBar`。我的页面复用 `KiyoriDrawerQuickAction`，历史计数来自 `MusicWorkspace`，下载计数只包含 `BrowserDownloadManager` 的 `kiyori.music` 任务。
+  顶栏更多和搜索来源使用同窗口 `MusicDrawerEx`。关闭通过 Shell 停止播放并移除悬浮球。系统返回仍逐层返回及最小化。
 - 默认入口位于工具箱，稳定 ID `kiyori.music`，属于内容处理组。此为用户在实施时对原首页方案的修订；首页和五个底栏不增加入口。
 - `PlayerSession` 仍是唯一播放事实所有者；`MusicPlaybackState` 保留音乐队列、当前索引、循环、音量和视频占用时的恢复位置。不是第二个引擎。
 - `AUDIO_ONLY` 等待运行时就绪与旧 Surface detach ACK，无隐藏 Surface；音频请求关闭视频轨道，以 1x、无 Anime4K、独立音量播放。
@@ -606,12 +597,10 @@ URL，酷狗以 hash 区分版本。显式聚合按来源交错排列，不按�
 使旧结果失效。目录详情独立代际与分页，返回保留搜索状态；歌手与咪咕/酷我歌单支持续页。
 咪咕单页固定 30 首，网易专辑使用 `/api/v1/album/` 加密请求；酷狗公开歌单沿用 LX 的 HTTP
 目录端点，不携带凭据或脚本密钥，不执行页面 JavaScript，只解析数据数组。
-左抽屉排行榜与按链接打开歌单仍为网易云。音源解析选择指定音质，不提供自动换源/降级。
+榜单与歌单导入沿用现有平台能力。音源解析选择指定音质，不提供自动换源/降级。
 
-所有音乐导航页顶栏使用 AI 对话的 `KiyoriSearchGeometry.icon`、标准工具栏高度与单次状态栏
-inset，标题沿用图片分类页的 14sp SemiBold。在线页右侧四类检索、输入框左侧六源菜单；小屏类型
-可横向滚动。底栏只避让系统栏，Dialog 使用局部 ADJUST_NOTHING，内容单独消费键盘 inset 并扣除
-底栏已占高度，输入不顶起播放条；不修改宿主 Activity 的输入法策略。
+音乐浏览顶栏复用 `KiyoriCompactTopBar`，四类检索位于搜索框下方，平台从输入框左侧选择。
+Dialog 局部使用 ADJUST_NOTHING，内容单独消费键盘 inset 并扣除底栏已占高度。
 音乐历史复用浏览器 SearchHistoryTag 与清空确认组件，独立资料仍由 MusicWorkspace 保存；暂存
 删除在“完成”提交，Back 丢弃草稿，设置/抽屉覆盖时不拦截返回。
 
@@ -636,8 +625,6 @@ QuickJS opt-in 限制为 32 MiB 内存、512 KiB 栈，每次执行 3 秒 watchd
 音质摘要与选择面板使用相同名称；下载歌词附加选项按依赖排列。曲库导入期间禁用资料偏好修改，
 即时播放模式与音量仍由 PlayerSession 控制。滑块保留拖动草稿并在松手保存，导入、导出和音源操作
 在启动协程前锁定动作，失败保留当前确认/输入并显示错误。
-音乐与文件管理复用 `KiyoriModalNavigationDrawer` 的遮罩、动画和 Back 合同；抽屉宽度与品牌标题
-消费 AI/文件管理已有设计组件。该容器不持有业务导航状态。
 
 `MusicWorkspace.canEdit` 区分资料已读取和实际可写；加载或解密失败时禁止内存编辑与文件覆盖。
 播放历史等待资料读取后合并；收藏/列表达到上限明确失败，不静默挤出旧收藏。

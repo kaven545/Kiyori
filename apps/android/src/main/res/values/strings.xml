@@ -1318,7 +1318,6 @@
     <string name="tool_terminal_desc">功能强大的命令行终端，执行系统指令</string>
     <string name="tool_ui_debugger">UI调试工具</string>
     <string name="tool_ui_debugger_desc">调试和分析界面元素，支持元素查找和交互</string>
-    <string name="ui_debugger_description">点击右下角的按钮启动悬浮窗进行UI调试</string>
     <string name="tool_ffmpeg_toolbox">剪辑</string>
     <string name="tool_ffmpeg_toolbox_desc">专业多轨音视频剪辑工作台，支持精剪、调色、字幕、混音与 FFmpeg 终端</string>
     <string name="tool_question_bank">题库</string>

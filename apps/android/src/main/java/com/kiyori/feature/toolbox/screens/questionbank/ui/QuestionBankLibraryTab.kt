@@ -82,7 +82,6 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.design.theme.kiyoriMistBackdrop
 import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.feature.toolbox.screens.questionbank.CollectionOutline
 import com.kiyori.feature.toolbox.screens.questionbank.LibraryBrowseStyle
@@ -136,7 +135,7 @@ internal fun QuestionBankLibraryTab(
 
     var showGoalsDialog by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize().kiyoriMistBackdrop(kiyoriMistBackdropColors())) {
+    Column(Modifier.fillMaxSize()) {
         QbTopBar(
             title = if (state.currentFolderPath.isNotBlank() && state.browseStyle == LibraryBrowseStyle.DIRECTORY) {
                 state.currentFolderPath.substringAfterLast('/')
@@ -1269,7 +1268,7 @@ internal fun CollectionOutlineView(
     var showAddQuestionDialog by remember { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize().kiyoriMistBackdrop(kiyoriMistBackdropColors())) {
+    Column(Modifier.fillMaxSize()) {
         QbTopBar(
             title = when (outline.savedKind) {
                 "wrong" -> "错题题集"
@@ -1764,7 +1763,7 @@ internal fun StudyItemsSubPage(
     var showClearConfirm by remember { mutableStateOf(false) }
     var showMasteryDialog by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize().kiyoriMistBackdrop(kiyoriMistBackdropColors())) {
+    Column(Modifier.fillMaxSize()) {
         QbTopBar(
             title = title,
             subtitle = "共 ${items.size} 道题目" + if (isWrong && state.comfortSettings.wrongAutoRemoveStreak > 0) {
@@ -1955,7 +1954,7 @@ internal fun NotesSubPage(
     workspace: QuestionBankWorkspace,
     onBack: () -> Unit,
 ) {
-    Column(Modifier.fillMaxSize().kiyoriMistBackdrop(kiyoriMistBackdropColors())) {
+    Column(Modifier.fillMaxSize()) {
         QbTopBar(title = "我的笔记", subtitle = "共 ${state.notes.size} 条私有笔记", onBack = onBack)
         if (state.notes.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
@@ -2015,7 +2014,7 @@ internal fun PracticeHistorySubPage(
     var restoreAllConfirm by remember { mutableStateOf(false) }
     val unarchivedCount = remember(state.sessionHistory) { state.sessionHistory.count { it.archivedAt == null } }
 
-    Column(Modifier.fillMaxSize().kiyoriMistBackdrop(kiyoriMistBackdropColors())) {
+    Column(Modifier.fillMaxSize()) {
         QbTopBar(
             title = "练习记录",
             subtitle = "恢复上次进度、复盘或归档管理",
@@ -2232,7 +2231,7 @@ internal fun MockExamSubPage(
         state.catalogStats.byQuestionType.keys.toList()
     }
 
-    Column(Modifier.fillMaxSize().kiyoriMistBackdrop(kiyoriMistBackdropColors())) {
+    Column(Modifier.fillMaxSize()) {
         QbTopBar(title = "智能组卷 / 模拟考场", subtitle = "跨学科自定义题量与题型配额，一键开考", onBack = onBack)
 
         LazyColumn(

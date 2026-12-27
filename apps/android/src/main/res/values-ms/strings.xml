@@ -1020,7 +1020,6 @@
     <string name="tool_terminal_desc">Terminal baris perintah yang berkuasa, melaksanakan arahan sistem</string>
     <string name="tool_ui_debugger">Alat Penyahpepijat UI</string>
     <string name="tool_ui_debugger_desc">Sahpepijat dan analisis elemen antara muka, menyokong pencarian dan interaksi elemen</string>
-    <string name="ui_debugger_description">Klik butang di sudut kanan bawah untuk melancarkan tetingkap terapung untuk penyahpepijatan UI</string>
     <string name="tool_ffmpeg_toolbox">Kotak Alat FFmpeg</string>
     <string name="tool_ffmpeg_toolbox_desc">Alat pemprosesan audio dan video yang berkuasa, menyokong penukaran, pemotongan, penggabungan dan fungsi lain</string>
     <string name="tool_shell_executor">Pelaksana Perintah</string>

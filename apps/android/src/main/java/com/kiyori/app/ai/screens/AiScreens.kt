@@ -2516,7 +2516,7 @@ sealed class Screen(
                 onError: (String) -> Unit,
                 onGestureConsumed: (Boolean) -> Unit
         ) {
-            TerminalToolScreen(navController = navController)
+            TerminalToolScreen(onGoBack = onGoBack)
         }
     }
 
@@ -2532,7 +2532,7 @@ sealed class Screen(
                 onError: (String) -> Unit,
                 onGestureConsumed: (Boolean) -> Unit
         ) {
-            TerminalToolScreen(navController = navController, forceShowSetup = true)
+            TerminalToolScreen(onGoBack = onGoBack, forceShowSetup = true)
         }
     }
 
@@ -2549,7 +2549,7 @@ sealed class Screen(
                 onGestureConsumed: (Boolean) -> Unit
         ) {
             val ids = components.split(',').filter { it.matches(Regex("[a-z0-9-]{1,64}")) }.toSet()
-            TerminalToolScreen(navController = navController, forceShowSetup = true,
+            TerminalToolScreen(onGoBack = onGoBack, forceShowSetup = true,
                 request = com.ai.assistance.operit.terminal.ui.EnvironmentRequest(category, ids, category == "office" || ids.any { it.startsWith("office-") }))
         }
     }
@@ -2566,7 +2566,7 @@ sealed class Screen(
                 onError: (String) -> Unit,
                 onGestureConsumed: (Boolean) -> Unit
         ) {
-            TerminalToolScreen(navController = navController, forceShowSetup = true)
+            TerminalToolScreen(onGoBack = onGoBack, forceShowSetup = true)
         }
     }
 

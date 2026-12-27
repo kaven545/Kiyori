@@ -68,7 +68,6 @@ import com.kiyori.ui.components.settings.hub.KiyoriSettingsSelectionSheet
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
-import com.kiyori.design.theme.kiyoriMistBackdrop
 import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.feature.toolbox.screens.questionbank.DailyTrendPoint
 import com.kiyori.feature.toolbox.screens.questionbank.ImportPreviewReport
@@ -99,7 +98,7 @@ internal fun QbImportSubPage(
 ) {
     val colors = LocalKiyoriSettingsColors.current
 
-    Column(Modifier.fillMaxSize().kiyoriMistBackdrop(kiyoriMistBackdropColors())) {
+    Column(Modifier.fillMaxSize()) {
         QbTopBar(title = "导入题库", subtitle = "支持多格式本地文件与 SQLite 题库包", onBack = onBack)
 
         LazyColumn(
@@ -185,7 +184,7 @@ internal fun QbIndexOptimizationSubPage(
     val fts = state.searchIndexStatus
     val vec = state.vectorStatus
 
-    Column(Modifier.fillMaxSize().kiyoriMistBackdrop(kiyoriMistBackdropColors())) {
+    Column(Modifier.fillMaxSize()) {
         QbTopBar(title = "索引与搜索优化", subtitle = "本地全文索引与语义向量索引管理", onBack = onBack)
 
         LazyColumn(
@@ -579,7 +578,7 @@ internal fun QbPracticePrefsSubPage(
     val currentSpeedLabel = speedDelays.firstOrNull { it.first == comfort.speedAdvanceDelayMs }?.second ?: "0.35 秒"
     val currentStreakLabel = streakOptions.firstOrNull { it.first == comfort.wrongAutoRemoveStreak }?.second ?: "关闭"
 
-    Column(Modifier.fillMaxSize().kiyoriMistBackdrop(kiyoriMistBackdropColors())) {
+    Column(Modifier.fillMaxSize()) {
         QbTopBar(title = "刷题与显示设置", onBack = onBack)
 
         LazyColumn(
@@ -766,7 +765,7 @@ internal fun QbDataStorageSubPage(
     var showClearFavConfirm by remember { mutableStateOf(false) }
     var showClearArchiveConfirm by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize().kiyoriMistBackdrop(kiyoriMistBackdropColors())) {
+    Column(Modifier.fillMaxSize()) {
         QbTopBar(title = "导出与存储管理", onBack = onBack)
 
         LazyColumn(
@@ -1284,7 +1283,7 @@ internal fun QuestionBankBuilderSubPage(
         }
     }
 
-    Column(Modifier.fillMaxSize().kiyoriMistBackdrop(kiyoriMistBackdropColors())) {
+    Column(Modifier.fillMaxSize()) {
         QbTopBar(title = "题库构建工作台", subtitle = "手动录入 · 文本解析 · AI 智能出题", onBack = onBack)
 
         LazyColumn(

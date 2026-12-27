@@ -83,7 +83,12 @@ internal fun VisualToolbar(
         }
     }
     BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp)) {
-        val stack = enabled && maxWidth - 144.dp < 116.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale
+        val titleStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
+        val titleWidth = androidx.compose.ui.text.rememberTextMeasurer()
+            .measure(title, style = titleStyle, softWrap = false, maxLines = 1).size.width
+        val stack = enabled && with(androidx.compose.ui.platform.LocalDensity.current) {
+            titleWidth > (maxWidth - 48.dp * 3 - 8.dp).roundToPx()
+        }
         Column {
             if (stack) {
                 Heading(Modifier.fillMaxWidth().padding(top = 8.dp, end = 12.dp))

@@ -223,6 +223,53 @@ class ChatHistoryProjectDrawerTest {
     }
 
     @Test
+    fun fullPlanKeepsMessagePositionAndChangingChatClosesTheDrawer() {
+        val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), AppDatabase::class.java)
+            .allowMainThreadQueries().build()
+        try {
+            val repo = ConversationWorkspaceRepository(db)
+            var chatId by mutableStateOf("short")
+            val limit = com.kiyori.data.agent.MAX_TASKS_PER_CHAT
+            runBlocking {
+                for (id in listOf("short", "long")) {
+                    db.chatDao().insertChat(ChatEntity(id = id, title = id, createdAt = 1L, updatedAt = 1L))
+                }
+                repo.replaceTasks("short", listOf(ChatTaskDraft("短计划", ChatTaskStatus.IN_PROGRESS)))
+                repo.replaceTasks("long", List(limit) { index ->
+                    if (index == limit - 1) ChatTaskDraft("最后一步", ChatTaskStatus.IN_PROGRESS)
+                    else ChatTaskDraft("已完成第 ${index + 1} 步", ChatTaskStatus.DONE)
+                })
+            }
+            compose.setContent {
+                KiyoriTheme(resolveKiyoriColorScheme(isSystemInDarkTheme())) {
+                    androidx.compose.foundation.layout.Column {
+                        ChatPlanProgressCapsule(chatId, repo, onOpenWorkbench = { error("意外打开工作台") })
+                        androidx.compose.material3.Text("消息起点")
+                    }
+                }
+            }
+            fun messageTop(headline: String): Float {
+                compose.waitUntil(5_000) {
+                    compose.onAllNodesWithText(headline).fetchSemanticsNodes().isNotEmpty()
+                }
+                compose.waitForIdle()
+                return compose.onNodeWithText("消息起点").fetchSemanticsNode().boundsInRoot.top
+            }
+            val start = messageTop("短计划")
+            compose.runOnIdle { chatId = "long" }
+            assertEquals(start, messageTop("最后一步"), 0.5f)
+            compose.onNodeWithText("最后一步").performClick()
+            compose.onNodeWithText("打开工作台").assertIsDisplayed()
+            compose.runOnIdle { chatId = "short" }
+            assertEquals(start, messageTop("短计划"), 0.5f)
+            compose.onNodeWithText("最后一步").assertDoesNotExist()
+            compose.onNodeWithText("打开工作台").assertDoesNotExist()
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
     fun progressCapsuleDisplaysGoalAndAiTasksAndAllowsToggleAndWorkbenchOpen() {
         val context = RuntimeEnvironment.getApplication()
         val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
@@ -257,10 +304,13 @@ class ChatHistoryProjectDrawerTest {
             compose.waitUntil(5_000) {
                 compose.onAllNodesWithText("胶囊交互打磨").fetchSemanticsNodes().isNotEmpty()
             }
-            compose.onNodeWithText("1/2").assertIsDisplayed()
+            compose.onNodeWithText("进行中 1/2").assertIsDisplayed()
+            compose.onNodeWithText("完成进度条胶囊").assertDoesNotExist()
+            compose.onNodeWithText("打开工作台").assertDoesNotExist()
             compose.onNodeWithText("胶囊交互打磨").performClick()
             compose.waitForIdle()
             compose.onNodeWithText("完成进度条胶囊").assertIsDisplayed()
+            compose.onNodeWithText("数据层迁移").performScrollTo().assertIsDisplayed()
             compose.onNodeWithText("打开工作台").performClick()
             assertEquals(1, openedWorkbench)
         } finally {

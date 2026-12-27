@@ -796,7 +796,7 @@ internal fun WebSessionBrowserSearchScreen(
                                     min = inputMinHeight,
                                 ),
                         shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
-                        color = mistColors.chromeFill,
+                        color = mistColors.sunkenFill,
                         border = BorderStroke(
                             KiyoriSurfaceTokens.outlineWidth,
                             MaterialTheme.colorScheme.primary.copy(alpha = 0.42f),
@@ -900,6 +900,7 @@ internal fun WebSessionBrowserSearchScreen(
                             if (draft.isNotBlank()) {
                                 androidx.compose.material3.IconButton(
                                     onClick = { onDraftChange("") }, enabled = !savingHistory,
+                                    modifier = Modifier.size(KiyoriSearchGeometry.trailingAction.dp),
                                 ) {
                                     Icon(Icons.Outlined.Close, stringResource(R.string.web_session_clear_search), Modifier.size(18.dp))
                                 }

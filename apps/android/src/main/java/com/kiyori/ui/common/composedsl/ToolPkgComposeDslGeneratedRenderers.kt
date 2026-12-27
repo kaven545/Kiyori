@@ -854,9 +854,9 @@ internal fun renderCardNode(
     Card(
         colors = cardColors,
         modifier = applyScopedCommonModifier(Modifier, props, modifierResolver),
-        shape = props.shapeOrNull() ?: CardDefaults.shape,
+        shape = props.shapeOrNull() ?: com.kiyori.design.theme.KiyoriUiShapes.groupCard,
         border = props.borderOrNull(),
-        elevation = CardDefaults.cardElevation(defaultElevation = props.dp("elevation", 1.dp))
+        elevation = CardDefaults.cardElevation(defaultElevation = props.dp("elevation", 0.dp))
     ) {
         renderSlotChildren(
             node = node,
@@ -1336,7 +1336,7 @@ internal fun renderElevatedCardNode(
     val props = node.props
     androidx.compose.material3.ElevatedCard(
         modifier = applyScopedCommonModifier(Modifier, props, modifierResolver),
-        shape = props.shapeOrNull() ?: androidx.compose.foundation.shape.RoundedCornerShape(0.dp),
+        shape = props.shapeOrNull() ?: com.kiyori.design.theme.KiyoriUiShapes.groupCard,
         content = {
             renderSlotChildren(
                 node = node,
@@ -2328,7 +2328,7 @@ internal fun renderOutlinedCardNode(
     val props = node.props
     androidx.compose.material3.OutlinedCard(
         modifier = applyScopedCommonModifier(Modifier, props, modifierResolver),
-        shape = props.shapeOrNull() ?: androidx.compose.foundation.shape.RoundedCornerShape(0.dp),
+        shape = props.shapeOrNull() ?: com.kiyori.design.theme.KiyoriUiShapes.groupCard,
         content = {
             renderSlotChildren(
                 node = node,

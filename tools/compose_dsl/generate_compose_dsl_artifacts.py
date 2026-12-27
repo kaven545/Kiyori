@@ -1396,9 +1396,9 @@ def build_component_renderer_function(spec: ComponentSpec, params: Sequence[Para
                 Card(
                     colors = cardColors,
                     modifier = applyScopedCommonModifier(Modifier, props, modifierResolver),
-                    shape = props.shapeOrNull() ?: CardDefaults.shape,
+                    shape = props.shapeOrNull() ?: com.kiyori.design.theme.KiyoriUiShapes.groupCard,
                     border = props.borderOrNull(),
-                    elevation = CardDefaults.cardElevation(defaultElevation = props.dp("elevation", 1.dp))
+                    elevation = CardDefaults.cardElevation(defaultElevation = props.dp("elevation", 0.dp))
                 ) {
                     renderSlotChildren(
                         node = node,
@@ -1549,6 +1549,8 @@ def _generic_default_value_expr(component: str, param: Param) -> Optional[str]:
     if name == "imageVector":
         return 'iconFromName(props.string("name", props.string("icon", "info")))'
     if name == "shape":
+        if component in {"ElevatedCard", "OutlinedCard"}:
+            return "props.shapeOrNull() ?: com.kiyori.design.theme.KiyoriUiShapes.groupCard"
         if component.endswith("Chip"):
             return "props.shapeOrNull() ?: MaterialTheme.shapes.small"
         if component == "Button":

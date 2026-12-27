@@ -412,9 +412,9 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
         val clearSearchLabel = generationText(NightmareR.string.kiyori_gen_search_clear)
         KiyoriSearchField(value, onValueChange, modifier.semantics { contentDescription = placeholder },
             placeholder = placeholder,
-            leadingIcon = { Icon(Icons.Outlined.Search, null, Modifier.size(20.dp)) },
+            leadingIcon = { Icon(Icons.Outlined.Search, null, Modifier.size(com.kiyori.design.theme.KiyoriSearchGeometry.icon.dp)) },
             trailingIcon = if (value.isNotEmpty()) { {
-                IconButton({ onValueChange("") }) { Icon(Icons.Outlined.Close, clearSearchLabel, Modifier.size(20.dp)) }
+                IconButton({ onValueChange("") }) { Icon(Icons.Outlined.Close, clearSearchLabel, Modifier.size(com.kiyori.design.theme.KiyoriSearchGeometry.icon.dp)) }
             } } else null,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }))

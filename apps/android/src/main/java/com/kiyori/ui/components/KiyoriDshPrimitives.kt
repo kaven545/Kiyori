@@ -5,6 +5,8 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -156,6 +158,49 @@ internal fun <T> KiyoriSegmentedPill(
     compactLabels: Boolean = false,
 ) {
     if (segments.isEmpty()) return
+    val density = LocalDensity.current
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val reducedMotion = rememberKiyoriReducedMotion()
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val available = (maxWidth - 6.dp) / segments.size
+        fun labelWidth(style: androidx.compose.ui.text.TextStyle) = with(density) {
+            val bold = style.copy(fontWeight = FontWeight.SemiBold)
+            segments.maxOf { measurer.measure(it.second, bold, softWrap = false).size.width }.toDp()
+        }
+        val compact = compactLabels || labelWidth(MaterialTheme.typography.labelLarge) + 12.dp > available
+        val required = if (compact) labelWidth(MaterialTheme.typography.labelMedium) + 8.dp else 48.dp
+        val slot = maxOf(48.dp, required, if (constraints.hasBoundedWidth) available else 0.dp)
+        val overflow = slot > available
+        val scroll = rememberScrollState()
+        val selectedIndex = segments.indexOfFirst { it.first == selected }
+        val viewport = maxWidth
+        androidx.compose.runtime.LaunchedEffect(selectedIndex, slot, viewport, density, overflow) {
+            if (overflow && selectedIndex >= 0) {
+                val target = with(density) { (slot * (selectedIndex + 0.5f) + 3.dp - viewport / 2).roundToPx() }
+                if (reducedMotion) scroll.scrollTo(target.coerceAtLeast(0))
+                else scroll.animateScrollTo(target.coerceAtLeast(0))
+            }
+        }
+        // 同一横向手势只交给滚动容器或滑块其中之一。
+        Box(if (overflow) Modifier.horizontalScroll(scroll) else Modifier) {
+            SegmentedTrack(segments, selected, enabled, onSelect,
+                Modifier.width(slot * segments.size + 6.dp), badge, dragEnabled && !overflow, glass, compact)
+        }
+    }
+}
+
+@Composable
+private fun <T> SegmentedTrack(
+    segments: List<Pair<T, String>>,
+    selected: T,
+    enabled: Boolean,
+    onSelect: (T) -> Unit,
+    modifier: Modifier,
+    badge: ((T) -> Boolean)?,
+    dragEnabled: Boolean,
+    glass: Boolean,
+    compactLabels: Boolean,
+) {
     val mist = kiyoriMistBackdropColors()
     val reducedMotion = rememberKiyoriReducedMotion()
     val scheme = MaterialTheme.colorScheme
@@ -171,7 +216,7 @@ internal fun <T> KiyoriSegmentedPill(
     val appearance = com.kiyori.design.theme.LocalKiyoriResolvedAppearance.current?.config
     val useGlass = glass && appearance?.liquidGlass?.enabled != false && appearance?.reduceTransparency != true
     val track = if (useGlass) {
-        Modifier.kiyoriFloatingLiquidGlass(CircleShape, mist.chromeFallbackFill, shadowElevation = 5.dp)
+        Modifier.kiyoriFloatingLiquidGlass(CircleShape, mist.chromeFallbackFill, shadowElevation = 3.dp)
     } else Modifier
 
     Surface(
@@ -332,7 +377,7 @@ internal fun KiyoriGlassIconButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     tint: Color = com.kiyori.design.theme.kiyoriTopBarIconPrimary(),
-    iconSize: Dp = 20.dp,
+    iconSize: Dp = com.kiyori.design.theme.KiyoriTopBarGeometry.icon.dp,
     visualSize: Dp = 40.dp,
     badge: (@Composable () -> Unit)? = null,
 ) {
@@ -367,8 +412,8 @@ internal fun KiyoriGlassIconButton(
                             shape = CircleShape,
                             containerColor = if (isDark) mist.cardFallbackFill else Color.White,
                             glassConfig = glassConfig,
-                            shadowElevation = 6.dp,
-                            borderWidth = 0.75.dp,
+                            shadowElevation = 3.dp,
+                            borderWidth = KiyoriSurfaceTokens.outlineWidth,
                         ),
                     contentAlignment = Alignment.Center,
                 ) {

@@ -244,6 +244,12 @@ class SqlViewerViewModel(
         cancelQuery()
     }
 
+    fun returnToDirectory() {
+        _state.update { current ->
+            if (current.isRunning) current else State(requestId = current.requestId, pageSize = current.pageSize)
+        }
+    }
+
     fun loadNextPage() {
         val current = _state.value
         if (current.isRunning || !current.canPaginate || current.lastFetchCount < current.pageSize) return

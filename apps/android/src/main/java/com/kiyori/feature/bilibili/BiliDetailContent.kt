@@ -238,6 +238,8 @@ internal fun BiliDetailContent(detail: BiliDetail, api: BiliLibraryApi, active: 
                 else if (streams == null) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     val videos = streams!!.video
+                    Text("可选清晰度和音质取决于当前账号权限", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (video?.preview == true || audio?.preview == true) Text("当前账号仅可试看，无法下载完整内容。请检查登录与会员权限。", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     BiliChoice("清晰度", videos.distinctBy { it.id }, videos.firstOrNull { it.id == video?.id }, { it.label }, !busy) { choice ->
                         videoKey = (videos.firstOrNull { it.id == choice.id && it.codecFamily == video?.codecFamily } ?: choice).key

@@ -32,7 +32,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.design.theme.kiyoriMistBackdrop
 import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.feature.bilibili.*
 import com.kiyori.feature.bilibili.BiliBrowseActions
@@ -156,8 +155,7 @@ internal fun BangumiScreen(onBack: () -> Unit, onRootChanged: (Boolean) -> Unit 
         BiliResourceScreen(resourceTarget) { resourceTarget = "" }
         return
     }
-    val mist = kiyoriMistBackdropColors()
-    Box(Modifier.fillMaxSize().kiyoriMistBackdrop(mist)) {
+    Box(Modifier.fillMaxSize()) {
     Scaffold(modifier = Modifier.fillMaxSize(), containerColor = Color.Transparent, topBar = {
         if (route == "search") BiliSearchTopBar(keyword, { keyword = it }, "搜索番剧", searchFocus, ::back, ::submitSearch)
         else BiliTopBar(if (route == "index") "索引" else "哔哩哔哩 · 番剧", ::back) {

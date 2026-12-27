@@ -339,9 +339,9 @@ class WebSessionBrowserChromeRefactorTest {
 
         val bottomBarSource = resolveBrowserSource("chrome/WebSessionBrowserBottomBar.kt").readText()
         assertTrue(
-            "BottomBar must render 0.5dp chromeHairline top divider",
+            "BottomBar must render a neutral hairline above the browser canvas",
             bottomBarSource.contains("KiyoriSurfaceTokens.outlineWidth") &&
-                bottomBarSource.contains("mistColors.chromeHairline"),
+                bottomBarSource.contains("MaterialTheme.colorScheme.outlineVariant"),
         )
 
         val menuDrawerSource = resolveBrowserSource("chrome/WebSessionBrowserMenuDrawer.kt").readText()

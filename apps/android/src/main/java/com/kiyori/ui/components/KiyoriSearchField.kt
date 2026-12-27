@@ -130,7 +130,7 @@ private fun KiyoriSearchDecoration(
         label = "searchBorderWidth",
     )
     val borderColor by animateColorAsState(
-        targetValue = if (activeFocus) MaterialTheme.colorScheme.primary else mistColors.cardHairline,
+        targetValue = if (activeFocus) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent,
         animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
         label = "searchBorderColor",
     )
@@ -146,7 +146,7 @@ private fun KiyoriSearchDecoration(
                 style = MaterialTheme.typography.labelMedium,
                 color = if (activeFocus) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Surface(shape = KiyoriUiShapes.field, color = containerColor,
+        Surface(shape = KiyoriUiShapes.pill, color = containerColor,
             contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             border = BorderStroke(borderWidth, borderColor)) {
             Row(Modifier.heightIn(min = KiyoriSearchGeometry.fieldHeight.dp)

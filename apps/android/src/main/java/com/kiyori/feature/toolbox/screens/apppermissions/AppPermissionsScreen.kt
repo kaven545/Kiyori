@@ -20,6 +20,11 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.ClipEntry
+import android.content.ClipData
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
@@ -27,7 +32,6 @@ import com.kiyori.ui.components.KiyoriSearchField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.DirectionsRun
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -55,7 +59,6 @@ import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.design.theme.kiyoriMistBackdrop
 import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
@@ -63,7 +66,6 @@ import com.kiyori.design.theme.resolveColors
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.tools.system.AndroidShellExecutor
 import com.kiyori.ui.components.KiyoriAlertDialog
-import com.kiyori.ui.components.KiyoriCompactTextField
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.KiyoriStateMessage
 import com.kiyori.ui.components.KiyoriStatusBadge
@@ -204,9 +206,13 @@ fun AppPermissionsScreen(navController: NavController) {
         } finally { isLoading = false }
     }
 
+    val listState = rememberLazyListState()
+    var descending by rememberSaveable { mutableStateOf(false) }
+    fun resetScroll() { coroutineScope.launch { listState.scrollToItem(0) } }
+
     // 过滤应用列表
     val filteredApps =
-            remember(installedApps, searchQuery, appScope) {
+            remember(installedApps, searchQuery, appScope, descending) {
                 installedApps
                         .filter {
                             (searchQuery.isEmpty() ||
@@ -214,7 +220,8 @@ fun AppPermissionsScreen(navController: NavController) {
                                     it.packageName.contains(searchQuery, ignoreCase = true)) &&
                                     appScope.includes(it.isSystemApp)
                         }
-                        .sortedBy { it.name }
+                        .sortedWith(compareBy<AppInfo> { it.name }.thenBy { it.packageName })
+                        .let { if (descending) it.asReversed() else it }
             }
 
     // 查询应用权限函数
@@ -326,8 +333,7 @@ fun AppPermissionsScreen(navController: NavController) {
     }
 
     // 顶栏由工具路由宿主绘制；这里只铺内容画布，不再套无栏 Scaffold。
-    val mist = kiyoriMistBackdropColors()
-    Box(Modifier.fillMaxSize().kiyoriMistBackdrop(mist)) {
+    Box(Modifier.fillMaxSize()) {
         AnimatedContent(
                 targetState = selectedApp,
                 transitionSpec = {
@@ -342,25 +348,16 @@ fun AppPermissionsScreen(navController: NavController) {
                 if (targetApp == null) {
                     // 应用列表视图
                     Column(modifier = Modifier.fillMaxSize()) {
-                        Surface(
-                                color = mist.chromeFill,
-                                tonalElevation = 0.dp,
-                                modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column {
-                                AppPermissionFilters(searchQuery, { searchQuery = it }, appScope, { appScope = it })
-                                if (filteredApps.isNotEmpty() && !isLoading) {
-                                    Text(
-                                            text = "共 ${filteredApps.size} 个应用",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.padding(start = 16.dp, bottom = 8.dp)
-                                    )
+                        AppPermissionFilters(searchQuery, { searchQuery = it; resetScroll() }, appScope, { appScope = it; resetScroll() })
+                        if (filteredApps.isNotEmpty() && !isLoading) {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("共 ${filteredApps.size} 个应用", Modifier.weight(1f),
+                                    style = MaterialTheme.typography.labelMedium, color = colorScheme.onSurfaceVariant)
+                                TextButton(onClick = { descending = !descending; resetScroll() }) {
+                                    Text(if (descending) "名称 ↓" else "名称 ↑")
                                 }
-                                HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.chromeHairline)
                             }
                         }
-
                         if (isLoading) {
                             // 加载状态，增加加载动画和提示文字
                             Box(
@@ -403,8 +400,9 @@ fun AppPermissionsScreen(navController: NavController) {
                             }
                         } else {
                             LazyColumn(
+                                    state = listState,
                                     modifier = Modifier.fillMaxSize(),
-                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                                     verticalArrangement = Arrangement.spacedBy(1.dp)
                             ) {
                                 itemsIndexed(items = filteredApps, key = { _, app -> app.packageName }) { index, app ->
@@ -426,7 +424,7 @@ fun AppPermissionsScreen(navController: NavController) {
                     // 应用权限详情视图
                     Column(modifier = Modifier.fillMaxSize()) {
                         Surface(
-                                color = mist.chromeFill,
+                                color = androidx.compose.ui.graphics.Color.Transparent,
                                 tonalElevation = 0.dp,
                                 modifier = Modifier.fillMaxWidth()
                         ) {
@@ -435,13 +433,6 @@ fun AppPermissionsScreen(navController: NavController) {
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                IconButton(onClick = ::closeApp) {
-                                    Icon(
-                                            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                                            contentDescription = localizedResources.getString(R.string.back),
-                                            tint = colorScheme.onSurface,
-                                    )
-                                }
                                 val headerBitmap = remember(targetApp.packageName, targetApp.icon) {
                                     targetApp.icon?.toBitmap()?.asImageBitmap()
                                 }
@@ -506,16 +497,16 @@ fun AppPermissionsScreen(navController: NavController) {
                             val dangerousPerms = selectedAppPermissions.count { it.dangerous }
 
                             Column(
-                                modifier = Modifier.fillMaxWidth().background(mist.chromeFill).padding(horizontal = 16.dp, vertical = 8.dp),
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                KiyoriCompactTextField(
+                                KiyoriSearchField(
                                     value = permissionQuery,
                                     onValueChange = { permissionQuery = it },
                                     singleLine = true,
                                     leadingIcon = { Icon(Icons.Outlined.Search, null, Modifier.size(17.dp)) },
                                     trailingIcon = if (permissionQuery.isNotEmpty()) { { IconButton(onClick = { permissionQuery = "" }) { Icon(Icons.Outlined.Clear, "清空", Modifier.size(18.dp)) } } } else null,
-                                    placeholder = { Text("搜索权限名称或标识") },
+                                    placeholder = "搜索权限名称或标识",
                                 )
                                 Row(
                                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -536,7 +527,6 @@ fun AppPermissionsScreen(navController: NavController) {
                                     }
                                 }
                             }
-                            HorizontalDivider(thickness = KiyoriSurfaceTokens.outlineWidth, color = mist.chromeHairline)
                         }
 
                         // 权限列表
@@ -712,10 +702,14 @@ fun AppItem(app: AppInfo, first: Boolean = true, last: Boolean = true, onClick: 
     }
     val interactionSource = remember { MutableInteractionSource() }
     val mist = kiyoriMistBackdropColors()
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
     Surface(
-        onClick = onClick,
-        interactionSource = interactionSource,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).kiyoriPressScale(interactionSource),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp).kiyoriPressScale(interactionSource)
+            .combinedClickable(interactionSource = interactionSource, indication = androidx.compose.foundation.LocalIndication.current,
+                onClick = onClick, onLongClickLabel = "复制包名", onLongClick = {
+                    scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("包名", app.packageName))) }
+                }),
         shape = shape.copy(
             topStart = if (first) shape.topStart else square, topEnd = if (first) shape.topEnd else square,
             bottomStart = if (last) shape.bottomStart else square, bottomEnd = if (last) shape.bottomEnd else square,

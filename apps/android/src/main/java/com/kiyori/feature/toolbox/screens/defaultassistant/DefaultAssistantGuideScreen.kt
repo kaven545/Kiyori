@@ -36,8 +36,6 @@ import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSurfaceTier
 import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.design.theme.kiyoriMistBackdrop
-import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.ui.components.KiyoriGlassCard
@@ -53,8 +51,7 @@ fun DefaultAssistantGuideScreen(navController: NavController) {
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
         Box(
             modifier = Modifier
-                .fillMaxSize()
-                .kiyoriMistBackdrop(kiyoriMistBackdropColors()),
+                .fillMaxSize(),
         ) {
             DefaultAssistantGuideContent()
         }

@@ -57,8 +57,6 @@ import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.design.theme.kiyoriMistBackdrop
-import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.runtime.tools.system.AndroidShellExecutor
@@ -137,8 +135,7 @@ fun ShellExecutorScreen(navController: NavController? = null) {
         state.executeCommand(command)
     }
 
-    val mist = kiyoriMistBackdropColors()
-    BoxWithConstraints(Modifier.fillMaxSize().kiyoriMistBackdrop(mist).imePadding()) {
+    BoxWithConstraints(Modifier.fillMaxSize().imePadding()) {
     val headerMaxHeight = maxHeight * .55f
     val presetsMaxHeight = maxHeight * .28f
     Column(modifier = Modifier.fillMaxSize()) {
@@ -147,7 +144,7 @@ fun ShellExecutorScreen(navController: NavController? = null) {
             modifier = Modifier.fillMaxWidth().heightIn(max = headerMaxHeight)
                 .verticalScroll(rememberScrollState()),
             tonalElevation = 0.dp,
-            color = mist.chromeFill
+            color = androidx.compose.ui.graphics.Color.Transparent
         ) {
             Column(
                 modifier = Modifier

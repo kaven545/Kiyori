@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Article
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.MoreVert
@@ -58,6 +59,7 @@ internal fun ChatToolbarActions(
     onComputer: () -> Unit,
     onDetails: () -> Unit,
     beforeNavigate: () -> Unit,
+    onRevealShortcuts: (() -> Unit)? = null,
 ) {
     val browser = LocalOpenBrowser.current
     val files = LocalKiyoriOpenFileManager.current
@@ -105,6 +107,9 @@ internal fun ChatToolbarActions(
                         }
                     },
                 )
+            }
+            if (onRevealShortcuts != null) {
+                Tool(Icons.Outlined.ExpandMore, stringResource(R.string.chat_reveal_shortcuts), onRevealShortcuts)
             }
             Tool(Icons.Outlined.Language, stringResource(R.string.kiyori_shell_browser_home), browser.takeUnless { preparing })
             Tool(Icons.Outlined.Folder, stringResource(R.string.file_manager_title), files)

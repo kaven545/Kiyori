@@ -8,19 +8,19 @@ import org.junit.Test
 /**
  * Mist Glass 统一设置设计语言与全模块收口门禁：
  * - 设置页宿主（KiyoriCollapsingSettingsPage / KiyoriSettingsWorkspacePage）绘制统一晨雾渐变背景与透明顶栏；
- * - 唯一卡片容器（KiyoriSettingsGroupCard）使用 20dp 大圆角磨砂玻璃底 + 0.5dp 发丝描边/顶边高光 + 0dp 阴影；
+ * - 唯一卡片容器（KiyoriSettingsGroupCard）使用 20dp 中性分组底面，不叠加高光或阴影；
  * - KiyoriSettingsUi 中的分组与 Hub 原语统一委托至 ui.components.settings 唯一真源；
  * - 已统一页面禁止回退使用旧 KiyoriSettingsSectionCard、手写 RoundedCornerShape 或嵌套 Scaffold。
  */
 class KiyoriSettingsDesignContractTest {
     @Test
-    fun `canonical settings hosts and card use mist glass backdrop and 20dp frosted edge`() {
+    fun `canonical settings hosts and card use mist glass backdrop and flat 20dp group`() {
         val pageHost = source("ui/components/settings/KiyoriCollapsingSettingsPage.kt")
         assertTrue(pageHost.contains(".kiyoriMistBackdrop(mistColors, appearance = resolvedAppearance)"))
         val cardBlock = pageHost.substringAfter("internal fun KiyoriSettingsGroupCard(")
             .substringBefore("@OptIn(")
         assertTrue(cardBlock.contains("KiyoriUiShapes.groupCard"))
-        assertTrue(cardBlock.contains(".kiyoriGlassCardEdge(cornerRadius = 20.dp, colors = mistColors)"))
+        assertFalse(cardBlock.contains(".kiyoriGlassCardEdge("))
         assertTrue(cardBlock.contains("containerColor = mistColors.cardFill"))
         assertTrue(cardBlock.contains("defaultElevation = 0.dp"))
 
@@ -153,12 +153,17 @@ class KiyoriSettingsDesignContractTest {
             "app/shell/KiyoriMinusOneQuickToolsPage.kt",
             "feature/toolbox/ToolboxPage.kt",
             "app/ai/shell/KiyoriFileHomePage.kt",
-            "ui/components/ToolboxWorkbench.kt",
+            "app/ai/components/AppContent.kt",
             "feature/chat/details/ConversationDetailsScreen.kt",
         ).forEach { path ->
             val text = source(path)
             assertTrue("$path must apply kiyoriMistBackdrop", text.contains("kiyoriMistBackdrop("))
         }
+
+        val form = source("ui/components/ToolboxWorkbench.kt").substringAfter("internal fun ToolboxForm(")
+            .substringBefore("internal fun ToolboxSection(")
+        assertFalse("嵌入工具正文不能重画宿主晨雾背景", form.contains(".kiyoriMistBackdrop("))
+        assertTrue(form.contains("KiyoriLayoutTokens.formMaxWidth"))
 
         val cleanup = source("app/shell/KiyoriDataCleanupPage.kt")
         assertFalse(cleanup.contains("KiyoriSettingsGroupSection("))

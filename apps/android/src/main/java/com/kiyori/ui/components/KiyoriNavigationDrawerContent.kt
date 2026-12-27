@@ -152,7 +152,7 @@ fun KiyoriDrawerQuickAction(
             ),
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
-            Surface(
+            if (badgeText.isNotBlank()) Surface(
                 modifier = Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp),
                 shape = CircleShape,
                 color = colors.container,

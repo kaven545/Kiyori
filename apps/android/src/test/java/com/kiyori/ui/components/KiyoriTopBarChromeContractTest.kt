@@ -82,11 +82,12 @@ class KiyoriTopBarChromeContractTest {
         )
 
         val computerScreen = stripComments(File(sourceRoot, "feature/chat/webview/computer/ComputerScreen.kt").readText())
-        assertTrue(
-            "暗色终端 ComputerScreen 必须声明浅色状态栏图标并避让顶部安全区",
-            computerScreen.contains("KiyoriStatusBarAppearanceOverride(darkIcons = false)") &&
-                computerScreen.contains("WindowInsetsSides.Top"),
-        )
+        val terminal = stripComments(File(sourceRoot, "integration/ai/KiyoriEnvironmentDrawer.kt").readText())
+        val canvas = terminal.substringAfter("override fun TerminalCanvas(").substringBefore("override fun Page(")
+        assertFalse(computerScreen.contains("KiyoriStatusBarAppearanceOverride("))
+        assertTrue(canvas.contains("KiyoriStatusBarAppearanceOverride(darkIcons = false)") &&
+            canvas.contains("WindowInsetsSides.Top"))
+        assertTrue(terminal.substringAfter("override fun Header(").contains("KiyoriCompactTopBar("))
 
         val conversationDetails = stripComments(File(sourceRoot, "feature/chat/details/ConversationDetailsScreen.kt").readText())
         assertTrue(

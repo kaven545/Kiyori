@@ -25,16 +25,17 @@ import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material.icons.outlined.FactCheck
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Pending
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.Unarchive
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.kiyori.ui.components.KiyoriDrawerScaffold
+import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -54,7 +55,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
@@ -64,7 +64,6 @@ import com.kiyori.data.agent.ChatTaskStatus
 import com.kiyori.data.agent.ConversationWorkspaceRepository
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.design.theme.resolveColors
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -93,7 +92,7 @@ internal fun ChatPlanProgressCapsule(
     val isPlanCompleted = plan?.isCompleted == true
     val completionSignature = remember(plan) {
         val p = plan ?: return@remember ""
-        "${p.goal?.updatedAt ?: 0L}:${p.tasks.size}:${p.resolvedTasks}:${p.goal?.status.orEmpty()}"
+        "${p.goal?.updatedAt}:${p.goal?.status}:" + p.tasks.joinToString { "${it.taskId}:${it.updatedAt}:${it.status}" }
     }
     var dismissedCompletedSig by rememberSaveable(chatId) { mutableStateOf<String?>(null) }
     val showPlanCapsule = plan?.hasContent == true &&
@@ -173,16 +172,10 @@ internal fun ChatPlanProgressCapsule(
                 plan = snapshot,
                 isCompleted = isPlanCompleted,
                 expanded = expanded,
-                onToggleExpand = { expanded = !expanded },
+                onExpandChange = { expanded = it },
                 onDismissCompleted = {
                     expanded = false
                     dismissedCompletedSig = completionSignature
-                },
-                onClearCompletedPlan = {
-                    expanded = false
-                    scope.launch {
-                        runCatching { repository.clearPlan(snapshot.chatId) }
-                    }
                 },
                 onToggleTaskDone = { task ->
                     val next = if (task.taskStatus == ChatTaskStatus.DONE) {
@@ -208,9 +201,8 @@ private fun ChatPlanCapsuleBody(
     plan: ChatPlanSnapshot,
     isCompleted: Boolean,
     expanded: Boolean,
-    onToggleExpand: () -> Unit,
+    onExpandChange: (Boolean) -> Unit,
     onDismissCompleted: () -> Unit,
-    onClearCompletedPlan: () -> Unit,
     onToggleTaskDone: (ChatTask) -> Unit,
     onOpenWorkbench: () -> Unit,
 ) {
@@ -221,8 +213,7 @@ private fun ChatPlanCapsuleBody(
         else -> KiyoriSemanticTone.PURPLE
     }
     val toneColors = tone.resolveColors()
-    val headlineText = plan.goal?.title?.takeIf { isCompleted }
-        ?: plan.inProgressTask?.title
+    val headlineText = plan.inProgressTask?.title
         ?: plan.goal?.title
         ?: plan.nextPendingTask?.title
         ?: plan.tasks.lastOrNull()?.title.orEmpty()
@@ -234,228 +225,75 @@ private fun ChatPlanCapsuleBody(
         else -> Icons.Outlined.Flag
     }
 
+    val status = stringResource(when {
+        isCompleted -> R.string.task_status_done
+        plan.blockedCount > 0 -> R.string.task_status_blocked
+        plan.inProgressTask != null -> R.string.task_status_in_progress
+        else -> R.string.task_status_pending
+    })
+    val count = if (plan.totalTasks > 0) " ${plan.resolvedTasks}/${plan.totalTasks}" else ""
     Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp),
-        shape = if (expanded) KiyoriUiShapes.card else CircleShape,
-        color = if (isCompleted) toneColors.container.copy(alpha = 0.55f) else kiyoriSurfaceColors().card.copy(alpha = 0.96f),
-        tonalElevation = 1.dp,
-        shadowElevation = if (expanded) 2.dp else 1.dp,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (plan.inProgressTask != null || plan.blockedCount > 0 || isCompleted) {
-                toneColors.icon.copy(alpha = 0.38f)
-            } else {
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
-            },
-        ),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+        shape = KiyoriUiShapes.card,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            // 收起态药丸条：一眼看到当前推进项与进度比
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onToggleExpand)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                Modifier.weight(1f).heightIn(min = 48.dp)
+                    .clickable(onClickLabel = stringResource(R.string.workbench_tasks_section), onClick = { onExpandChange(true) })
+                    .padding(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = toneColors.container,
-                    modifier = Modifier.size(24.dp),
-                ) {
-                    Icon(
-                        imageVector = leadingIcon,
-                        contentDescription = null,
-                        tint = toneColors.icon,
-                        modifier = Modifier.padding(4.dp),
-                    )
+                Icon(leadingIcon, null, Modifier.size(18.dp), tint = toneColors.icon)
+                Text(status + count, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                Text(if (isCompleted) "" else headlineText, Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Icon(Icons.Outlined.ExpandMore, null, Modifier.size(18.dp))
+            }
+            if (isCompleted) {
+                androidx.compose.material3.IconButton(onClick = onDismissCompleted, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Outlined.Close, stringResource(R.string.close), Modifier.size(18.dp))
                 }
+            }
+        }
+    }
 
-                Text(
-                    text = headlineText,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-
+    if (expanded) {
+        KiyoriModalBottomDrawer(onDismissRequest = { onExpandChange(false) }) { dismiss ->
+            KiyoriDrawerScaffold(
+                title = stringResource(R.string.workbench_tasks_section),
+                onClose = dismiss,
+                scrollableContent = false,
+                footer = {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = onOpenWorkbench) {
+                            Text(stringResource(R.string.plan_capsule_open_workbench))
+                            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null)
+                        }
+                    }
+                },
+            ) {
+                // 只在打开时定位。任务状态更新时保留用户当前阅读位置。
+                val first = plan.inProgressTask ?: plan.nextPendingTask
+                val list = rememberLazyListState(initialFirstVisibleItemIndex =
+                    plan.tasks.indexOfFirst { it.taskId == first?.taskId }.coerceAtLeast(0))
+                plan.goal?.let {
+                    Text(it.title, modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 3, overflow = TextOverflow.Ellipsis)
+                }
                 if (plan.totalTasks > 0) {
-                    Surface(
-                        shape = CircleShape,
-                        color = toneColors.container,
-                    ) {
-                        Text(
-                            text = "${plan.resolvedTasks}/${plan.totalTasks}",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = toneColors.icon,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                        )
-                    }
-                } else if (plan.goal != null) {
-                    Surface(
-                        shape = CircleShape,
-                        color = toneColors.container,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.plan_goal_badge),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Medium,
-                            color = toneColors.icon,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                        )
-                    }
-                }
-
-                Icon(
-                    imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
-                )
-                if (isCompleted) {
-                    Surface(
-                        onClick = onDismissCompleted,
-                        shape = CircleShape,
-                        color = toneColors.icon.copy(alpha = 0.14f),
-                        modifier = Modifier.size(22.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Close,
-                            contentDescription = stringResource(R.string.close),
-                            tint = toneColors.icon,
-                            modifier = Modifier.padding(4.dp),
-                        )
-                    }
-                }
-            }
-
-            if (plan.totalTasks > 0 && !expanded) {
-                LinearProgressIndicator(
-                    progress = { plan.progressFraction },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 18.dp)
-                        .height(2.dp)
-                        .clip(CircleShape),
-                    color = toneColors.icon,
-                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-            }
-
-            AnimatedVisibility(
-                visible = expanded,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut(),
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        plan.goal?.let { goal ->
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Flag,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                                Text(
-                                    text = goal.title,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-
-                        if (plan.totalTasks > 0) {
-                            LinearProgressIndicator(
-                                progress = { plan.progressFraction },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(4.dp)
-                                    .clip(CircleShape),
-                                color = toneColors.icon,
-                                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                            )
-                            val previewTasks = plan.tasks.take(6)
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                previewTasks.forEach { task ->
-                                    CapsuleTaskRow(
-                                        task = task,
-                                        onToggle = { onToggleTaskDone(task) },
-                                    )
-                                }
-                                if (plan.tasks.size > previewTasks.size) {
-                                    Text(
-                                        text = stringResource(
-                                            R.string.plan_capsule_more_tasks,
-                                            plan.tasks.size - previewTasks.size,
-                                        ),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(start = 26.dp, top = 2.dp),
-                                    )
-                                }
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            if (isCompleted) {
-                                TextButton(
-                                    onClick = onClearCompletedPlan,
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.DeleteSweep,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(15.dp),
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        text = stringResource(R.string.workbench_clear_action),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                            TextButton(
-                                onClick = onOpenWorkbench,
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.plan_capsule_open_workbench),
-                                    style = MaterialTheme.typography.labelMedium,
-                                )
-                                Spacer(modifier = Modifier.width(2.dp))
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            }
+                    LinearProgressIndicator(
+                        progress = { plan.progressFraction },
+                        modifier = Modifier.fillMaxWidth().height(3.dp).clip(CircleShape),
+                        color = toneColors.icon,
+                    )
+                    LazyColumn(Modifier.fillMaxWidth().weight(1f), state = list,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
+                        items(plan.tasks, key = { it.taskId }) { task ->
+                            CapsuleTaskRow(task) { onToggleTaskDone(task) }
                         }
                     }
                 }
@@ -489,6 +327,7 @@ private fun CapsuleTaskRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
             .clip(KiyoriUiShapes.extraSmall)
             .clickable(onClick = onToggle)
             .padding(horizontal = 4.dp, vertical = 4.dp),
@@ -506,9 +345,6 @@ private fun CapsuleTaskRow(
             style = MaterialTheme.typography.bodySmall,
             fontWeight = if (status == ChatTaskStatus.IN_PROGRESS) FontWeight.SemiBold else FontWeight.Normal,
             color = if (isDone) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-            textDecoration = if (isDone) TextDecoration.LineThrough else TextDecoration.None,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
     }

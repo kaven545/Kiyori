@@ -24,8 +24,6 @@ import androidx.navigation.NavController
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.design.theme.kiyoriMistBackdrop
-import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.runtime.tools.system.AndroidShellExecutor
 import com.kiyori.ui.components.KiyoriConfirmDialog
@@ -66,9 +64,8 @@ fun ProcessLimitRemoverScreen(navController: NavController? = null) {
         raw == "2147483647" -> stringResource(R.string.process_limit_status_removed, raw)
         else -> stringResource(R.string.process_limit_status_limited, raw)
     }
-    val mist = kiyoriMistBackdropColors()
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-    Box(Modifier.fillMaxSize().kiyoriMistBackdrop(mist)) {
+    Box(Modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize().wrapContentWidth(Alignment.CenterHorizontally)
         .widthIn(max = com.kiyori.design.theme.KiyoriLayoutTokens.formMaxWidth),
         contentPadding = PaddingValues(com.kiyori.design.theme.KiyoriLayoutTokens.pagePadding),

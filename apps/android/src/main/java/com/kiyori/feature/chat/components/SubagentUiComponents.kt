@@ -195,7 +195,7 @@ fun SubagentHeaderCapsule(
                     role = Role.Button
                 },
             shape = KiyoriUiShapes.control,
-            color = colors.container.copy(alpha = if (activity.isNotEmpty()) 0.92f else 0.76f),
+            color = colors.container.copy(alpha = if (hasPendingApproval) 0.90f else 0.36f),
             border = if (hasPendingApproval) {
                 BorderStroke(1.dp, colors.icon.copy(alpha = 0.55f))
             } else null,

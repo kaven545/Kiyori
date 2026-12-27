@@ -361,11 +361,11 @@ internal object KiyoriWebToAppChrome : WebToAppChrome {
             onValueChange = onValueChange,
             modifier = modifier.semantics { contentDescription = placeholder.ifBlank { searchLabel } },
             placeholder = placeholder,
-            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.size(20.dp)) },
+            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.size(com.kiyori.design.theme.KiyoriSearchGeometry.icon.dp)) },
             trailingIcon = if (value.isNotEmpty()) {
                 {
                     IconButton(onClick = { onValueChange("") }) {
-                        Icon(Icons.Outlined.Close, contentDescription = clearLabel, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Outlined.Close, contentDescription = clearLabel, modifier = Modifier.size(com.kiyori.design.theme.KiyoriSearchGeometry.icon.dp))
                     }
                 }
             } else {

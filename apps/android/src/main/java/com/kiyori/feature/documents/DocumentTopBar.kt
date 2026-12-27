@@ -92,7 +92,7 @@ internal fun DocumentOpenedButton(count: Int, onClick: () -> Unit) {
     com.kiyori.ui.components.KiyoriActionTooltip(desc) {
         Box(
             modifier = Modifier
-                .size(48.dp)
+                .size(com.kiyori.design.theme.KiyoriTopBarGeometry.action.dp)
                 .kiyoriPressScale(source)
                 .clip(CircleShape)
                 .clickable(
@@ -106,7 +106,7 @@ internal fun DocumentOpenedButton(count: Int, onClick: () -> Unit) {
         ) {
             Surface(
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(com.kiyori.design.theme.KiyoriTopBarGeometry.visual.dp)
                     .shadow(
                         elevation = 2.dp,
                         shape = CircleShape,
@@ -121,7 +121,7 @@ internal fun DocumentOpenedButton(count: Int, onClick: () -> Unit) {
                 Box(contentAlignment = Alignment.Center) {
                     WebSessionBrowserWindowCountIcon(
                         count = count,
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(com.kiyori.design.theme.KiyoriTopBarGeometry.icon.dp),
                     )
                 }
             }

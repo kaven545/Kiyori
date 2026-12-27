@@ -93,6 +93,7 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatScreenContent(
+        registerShortcutReveal: ((() -> Unit)?) -> Unit,
         modifier: Modifier = Modifier,
         paddingValues: PaddingValues,
         bottomInset: Dp = 0.dp,
@@ -445,7 +446,6 @@ fun ChatScreenContent(
         com.kiyori.runtime.extensions.plugins.subagent.SubagentRuntimeCoordinator.getInstance(context)
     }
     val approvals by agents.pendingApprovals.collectAsState()
-    val agentPhases by agents.livePhaseByChatId.collectAsState()
     val ime = WindowInsets.ime
     // 收起后列表可视区域增高，采用不同的收起和恢复距离，避免在边界反复伸缩。
     var readingHistory by remember(currentChatId, scrollState) { mutableStateOf(false) }
@@ -460,11 +460,23 @@ fun ChatScreenContent(
         }
     }
     val keyboardOpen by remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }
-    val headerNeeded = showChatHistorySelector || approvals.isNotEmpty() ||
-        agentPhases.isNotEmpty() || phoneAutomationSessions.values.any { it.isActive }
+    val headerNeeded = showChatHistorySelector || (!currentChatId.isNullOrBlank() && (
+        approvals.any { it.rootChatId == currentChatId || it.childChatId == currentChatId } ||
+            phoneAutomationSessions.values.any { it.isActive && it.owner.callerChatId == currentChatId }
+        ))
+    // 手动展开只影响当前会话。下次滚动或重新打开键盘后恢复自动收起。
+    var revealed by remember(currentChatId, scrollState) { mutableStateOf(false) }
+    LaunchedEffect(scrollState.isScrollInProgress, keyboardOpen, readingHistory) {
+        if (scrollState.isScrollInProgress || keyboardOpen || !readingHistory) revealed = false
+    }
+    val headerVisible = headerNeeded || revealed || (!readingHistory && !keyboardOpen)
+    DisposableEffect(currentChatId, headerVisible, scrollState) {
+        if (!headerVisible) registerShortcutReveal { revealed = true }
+        onDispose { registerShortcutReveal(null) }
+    }
     val renderSecondaryHeader: @Composable () -> Unit = {
         androidx.compose.animation.AnimatedVisibility(
-            visible = headerNeeded || (!readingHistory && !keyboardOpen),
+            visible = headerVisible,
             enter = androidx.compose.animation.expandVertically(),
             exit = androidx.compose.animation.shrinkVertically(),
         ) {

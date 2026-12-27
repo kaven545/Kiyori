@@ -13,6 +13,13 @@ spec.loader.exec_module(generator)
 
 
 class ComposeDslShapesTest(unittest.TestCase):
+    def test_group_cards_share_the_product_shape_without_overriding_explicit_props(self):
+        for name in ("ElevatedCard", "OutlinedCard"):
+            component = generator.ComponentSpec(name, "material3", "androidx.compose.material3", name, ())
+            renderer = generator.build_generic_renderer_function(component, [generator.Param("shape", "Shape", True)])
+            self.assertIn("props.shapeOrNull() ?: com.kiyori.design.theme.KiyoriUiShapes.groupCard", renderer)
+
+
     def test_box_with_constraints_preserves_box_parent_data_for_children(self):
         component = generator.ComponentSpec("BoxWithConstraints", "foundation-layout", "androidx.compose.foundation.layout", "BoxWithConstraints", ())
         renderer = generator.build_generic_renderer_function(component, [

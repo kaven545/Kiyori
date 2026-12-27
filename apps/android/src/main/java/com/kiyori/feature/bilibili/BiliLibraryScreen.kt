@@ -1,7 +1,6 @@
 package com.kiyori.feature.bilibili
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -15,7 +14,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -160,7 +158,7 @@ internal fun BiliLibraryScreen(onBack: () -> Unit, onRootChanged: (Boolean) -> U
         BiliCommentsScreen(part, detail?.title.orEmpty(), api, active) { commentsPart = null }
         return
     }
-    Scaffold(containerColor = com.kiyori.design.theme.kiyoriSurfaceColors().groupedPage, topBar = {
+    Scaffold(containerColor = androidx.compose.ui.graphics.Color.Transparent, topBar = {
         if (searching && target.isBlank()) BiliSearchTopBar(keyword, { keyword = it }, "搜索视频", searchFocus, ::back, ::submitSearch)
         else BiliTopBar(if (target.isNotBlank()) "视频详情" else state.folder?.title ?: state.shelf?.label ?: "哔哩哔哩 · 我的", ::back) {
             BiliBrowseActions("搜索视频") { if (!searching) searchReturnTarget = target; target = ""; searching = true }
@@ -187,7 +185,7 @@ internal fun BiliLibraryScreen(onBack: () -> Unit, onRootChanged: (Boolean) -> U
                     LaunchedEffect(nearEnd, searchState.next, searchState.loaded, searchState.loading, searchState.error, active) {
                         if (active && nearEnd && searchState.loaded && !searchState.loading && searchState.error == null) searchController.load()
                     }
-                    LazyVerticalGrid(columns = GridCells.Fixed(columns), state = searchGridState, modifier = Modifier.fillMaxSize().background(com.kiyori.design.theme.kiyoriSurfaceColors().groupedPage),
+                    LazyVerticalGrid(columns = GridCells.Fixed(columns), state = searchGridState, modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(searchState.items, key = { it.key }) { item -> BiliVideoCard(item) { focus.clearFocus(); target = item.target } }
                         item(span = { GridItemSpan(maxLineSpan) }) {
@@ -208,35 +206,21 @@ internal fun BiliLibraryScreen(onBack: () -> Unit, onRootChanged: (Boolean) -> U
                         contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + bottomClearance),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
-                    item { BiliAccountCard(account, accountLoaded, accountError, active) { login = true } }
-                    item { BiliParseField(input, { input = it }, onSubmit = ::parseInput) }
-                    item {
-                        Text("我的内容", style = MaterialTheme.typography.titleMedium)
-                        Text("与设置及默认配置的 AI 工具包共用账号", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    items(BiliShelf.entries.chunked(2)) { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            row.forEach { shelf ->
-                                com.kiyori.ui.components.settings.KiyoriSettingsGroupCard(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(com.kiyori.design.theme.KiyoriUiShapes.groupCard)
-                                        .clickable {
-                                            if (account?.valid == true) openShelf(shelf) else login = true
-                                        },
-                                ) {
-                                    Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        Icon(shelfIcon(shelf), null, tint = kiyoriIconColor(shelfIcon(shelf)))
-                                        Text(shelf.label)
-                                    }
-                                }
+                        item {
+                            BiliAccountCard(account, accountLoaded, accountError, active) { login = true }
+                            Text("与设置和默认 AI 工具包共用账号", Modifier.padding(top = 6.dp),
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        item { BiliParseField(input, { input = it }, onSubmit = ::parseInput) }
+                        item {
+                            Text("我的内容", style = MaterialTheme.typography.titleMedium)
+                            BiliShelfGrid { shelf ->
+                                if (account?.valid == true) openShelf(shelf) else login = true
                             }
                         }
-                    }
-                    item { Text("选择内容后可播放或下载视频、音频与字幕。资源质量以当前账号实际权限为准。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
                 }
-                else -> LazyVerticalGrid(columns = GridCells.Fixed(columns), state = libraryGridState, modifier = Modifier.fillMaxSize().background(com.kiyori.design.theme.kiyoriSurfaceColors().groupedPage), contentPadding = PaddingValues(6.dp),
+                else -> LazyVerticalGrid(columns = GridCells.Fixed(columns), state = libraryGridState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -274,6 +258,38 @@ internal fun BiliLibraryScreen(onBack: () -> Unit, onRootChanged: (Boolean) -> U
         }
     }
     if (login && active) BilibiliLoginDialog(accountRepository) { login = false }
+}
+
+@Composable
+internal fun BiliShelfGrid(onOpen: (BiliShelf) -> Unit) {
+    com.kiyori.ui.components.settings.KiyoriSettingsGroupCard(Modifier.padding(top = 8.dp)) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val available = maxWidth.value / androidx.compose.ui.platform.LocalDensity.current.fontScale
+            val count = when {
+                available >= 320 -> 4
+                available >= 240 -> 3
+                else -> 2
+            }
+            Column {
+                BiliShelf.entries.chunked(count).forEach { row ->
+                    Row(Modifier.fillMaxWidth()) {
+                        row.forEach { shelf ->
+                            Column(Modifier.weight(1f).clickable {
+                                onOpen(shelf)
+                            }.padding(horizontal = 4.dp, vertical = 14.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Icon(shelfIcon(shelf), null, tint = kiyoriIconColor(shelfIcon(shelf)))
+                                Text(shelf.label, style = MaterialTheme.typography.labelLarge,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            }
+                        }
+                        if (row.size < count) Spacer(Modifier.weight((count - row.size).toFloat()))
+                    }
+                }
+            }
+        }
+    }
 }
 
 private fun shelfIcon(shelf: BiliShelf) = when (shelf) {

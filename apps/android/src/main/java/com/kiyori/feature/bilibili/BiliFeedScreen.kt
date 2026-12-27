@@ -1,7 +1,6 @@
 package com.kiyori.feature.bilibili
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.material3.*
@@ -87,7 +86,7 @@ internal fun BiliFeedScreen(feed: BiliFeed, onBack: () -> Unit, onRootChanged: (
         search.activate(active && loaded)
         scope.launch { searchScroll.scrollToItem(0) }
     }
-    Scaffold(containerColor = com.kiyori.design.theme.kiyoriSurfaceColors().groupedPage, topBar = {
+    Scaffold(containerColor = androidx.compose.ui.graphics.Color.Transparent, topBar = {
         if (searching) BiliSearchTopBar(keyword, { keyword = it }, "搜索视频", requester, ::back, ::submit)
         else BiliTopBar("哔哩哔哩 · ${feed.label}", ::back) {
             BiliBrowseActions("搜索视频") { searching = true }
@@ -110,7 +109,7 @@ internal fun BiliFeedScreen(feed: BiliFeed, onBack: () -> Unit, onRootChanged: (
             val bottomClearance = com.kiyori.ui.components.LocalKiyoriFloatingBottomBarClearance.current
             PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = controller::refresh) {
                 LazyVerticalGrid(GridCells.Fixed(columns), state = scroll,
-                    modifier = Modifier.fillMaxSize().background(com.kiyori.design.theme.kiyoriSurfaceColors().groupedPage),
+                    modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 6.dp, top = 6.dp, end = 6.dp, bottom = 6.dp + bottomClearance),
                     horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(state.items, key = { it.key }) { item -> BiliVideoCard(item) { target = item.target; focus.clearFocus() } }

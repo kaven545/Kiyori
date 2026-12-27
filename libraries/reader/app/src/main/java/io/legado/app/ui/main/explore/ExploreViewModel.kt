@@ -305,11 +305,11 @@ sealed interface ExploreIntent {
     data class OpenLogin(val source: BookSourcePart) : ExploreIntent
 }
 
-fun buildExploreListItems(state: ExploreViewModel.ExploreUiState): ImmutableList<ExploreListItem> {
+fun buildExploreListItems(state: ExploreViewModel.ExploreUiState, columns: Int = 3): ImmutableList<ExploreListItem> {
     if (state.items.isEmpty()) return persistentListOf()
     val expandedId = state.expandedId
     val kindRows = if (expandedId != null) {
-        calculateExploreKindRows(state.exploreKinds, 6)
+        calculateExploreKindRows(state.exploreKinds, 12, columns)
     } else {
         emptyList()
     }

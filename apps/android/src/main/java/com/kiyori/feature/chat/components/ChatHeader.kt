@@ -64,6 +64,8 @@ internal fun ChatHeaderAction(
             modifier = modifier,
             active = active,
             contentColor = tint,
+            containerColor = if (active) null else Color.Transparent,
+            showBorder = false,
         )
     }
 }
@@ -100,7 +102,8 @@ fun ChatHeader(
         val characterAvatarInk = if (useSemanticColor) characterColors.icon else secondaryInk
         val barHeight = KIYORI_SECONDARY_BAR_CONTENT_HEIGHT_DP.dp
         val historyDescription =
-                if (showChatHistorySelector) stringResource(R.string.hide_history) else stringResource(R.string.show_history)
+                (if (showChatHistorySelector) stringResource(R.string.hide_history) else stringResource(R.string.show_history)) +
+                    if (runningTaskCount > 0) " · " + stringResource(R.string.chat_running_conversations, runningTaskCount) else ""
         val pipDescription =
                 if (isFloatingMode) stringResource(R.string.close_floating_window) else stringResource(R.string.open_floating_window)
         val avatarDescription = stringResource(R.string.character_avatar)
@@ -109,7 +112,7 @@ fun ChatHeader(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = modifier
         ) {
-                if (runningTaskCount >= 2) {
+                if (runningTaskCount > 0) {
                     val historySource = remember { MutableInteractionSource() }
                     KiyoriActionTooltip(historyDescription) {
                         Box(
@@ -134,7 +137,7 @@ fun ChatHeader(
                                 Surface(
                                         modifier = Modifier.height(barHeight),
                                         shape = KiyoriUiShapes.control,
-                                        color = colorScheme.primaryContainer.copy(alpha = if (showChatHistorySelector) 0.94f else 0.78f),
+                                        color = colorScheme.primaryContainer.copy(alpha = if (showChatHistorySelector) 0.82f else 0.32f),
                                         tonalElevation = 0.dp,
                                         shadowElevation = 0.dp,
                                 ) {

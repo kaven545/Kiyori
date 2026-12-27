@@ -50,6 +50,20 @@ class SqlViewerDatabaseTest {
             model.runQuery("SELECT '" + "x".repeat(500_001) + "' FROM sample LIMIT 8", 50, 0, false, false); runCurrent()
             assertTrue(model.state.value.error!!.contains("400 万"))
             assertEquals(4800, model.state.value.result!!.rows.size)
+            model.returnToDirectory()
+            assertNull(model.state.value.result)
+            assertNull(model.state.value.error)
+            assertEquals(800, model.state.value.pageSize)
+            assertTrue("sample" in model.tables.value)
+            model.runQuery(sqlTableQuery("sample", true), 50, 0, true, false)
+            model.returnToDirectory()
+            assertTrue(model.state.value.isRunning)
+            runCurrent()
+            assertEquals(listOf("id", "body"), model.state.value.result!!.rows.map { it[1] })
+            assertFalse(model.state.value.canPaginate)
+            model.runQuery(sqlTableQuery("sample", false), 50, 0, true, false)
+            runCurrent()
+            assertEquals(50, model.state.value.result!!.rows.size)
         } finally { store.clear(); Dispatchers.resetMain(); helper.close() }
     }
 

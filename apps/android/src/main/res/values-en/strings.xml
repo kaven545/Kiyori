@@ -1304,7 +1304,6 @@
     <string name="tool_terminal_desc">Powerful command-line terminal for executing system commands</string>
     <string name="tool_ui_debugger">UI Debug Tool</string>
     <string name="tool_ui_debugger_desc">Debug and analyze interface elements with element search and interaction support</string>
-    <string name="ui_debugger_description">Tap the button in the bottom right corner to launch the floating window for UI debugging</string>
     <string name="tool_ffmpeg_toolbox">FFmpeg Toolbox</string>
     <string name="tool_ffmpeg_toolbox_desc">Powerful audio/video processing tool supporting conversion, cropping, merging and more</string>
     <string name="tool_question_bank">Question Bank</string>

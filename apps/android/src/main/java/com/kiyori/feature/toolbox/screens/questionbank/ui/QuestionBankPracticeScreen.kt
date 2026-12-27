@@ -101,8 +101,6 @@ import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriTextStyles
 import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.design.theme.kiyoriMistBackdrop
-import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.feature.toolbox.screens.questionbank.PracticeComfortSettings
@@ -206,9 +204,8 @@ internal fun QuestionBankPracticeScreen(
 
         val currentItem = session.items.getOrNull(pagerState.currentPage)
         val comfort = state.comfortSettings
-        val mist = kiyoriMistBackdropColors()
 
-        Column(Modifier.fillMaxSize().kiyoriMistBackdrop(mist)) {
+        Column(Modifier.fillMaxSize()) {
             // B 类纯净刷题顶栏：统一 surface 从状态栏无缝延伸至分隔线，消除状态栏与顶栏两截色；窄屏压缩次级文本并保留 >=48dp 触控热区
             Surface(
                 color = MaterialTheme.colorScheme.surface,
@@ -1543,7 +1540,7 @@ private fun PracticeReviewScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize().kiyoriMistBackdrop(kiyoriMistBackdropColors())) {
+    Column(Modifier.fillMaxSize()) {
         QbTopBar(title = "整卷复盘", subtitle = session.title, onBack = onBack)
 
         LazyColumn(

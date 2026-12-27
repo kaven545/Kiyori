@@ -28,7 +28,7 @@ internal object ReaderMistDimensions {
     val topBarMinHeight: Dp = 56.dp
     val touchTargetMin: Dp = 48.dp
     val topBarIconButtonVisualSize: Dp = 40.dp
-    val topBarIconSize: Dp = 20.dp
+    val topBarIconSize: Dp = 22.dp
 }
 
 /**

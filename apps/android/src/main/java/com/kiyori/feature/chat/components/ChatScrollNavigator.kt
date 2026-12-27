@@ -100,7 +100,7 @@ private data class ChatScrollNavigatorSnapshot(
 
 private enum class LocatorScope { ALL, USER, AI, FAVORITE }
 private const val TAG = "ChatScrollNavigator"
-private const val NAVIGATOR_HIDE_DELAY_MS = 1200L
+private const val NAVIGATOR_HIDE_DELAY_MS = 850L
 
 internal data class ChatScrollMessageAnchor(
     val absoluteTopPx: Float,
@@ -155,7 +155,7 @@ internal fun ChatScrollNavigator(
                         visibleMessageCount = visibleMessageCount,
                         totalMessageCount = chatHistory.size,
                     ),
-                isScrollInProgress = scrollState.isScrollInProgress,
+                isScrollInProgress = scrollState.isScrollInProgress || currentIsDragged,
             )
         }.collectLatest { snapshot ->
             snapshot.centeredMessageIndex?.let { currentMessageIndex = it }
@@ -412,7 +412,7 @@ internal fun ChatScrollNavigator(
                         chatHistory = chatHistory,
                         messageAnchors = messageAnchors,
                     ),
-                isScrollInProgress = scrollState.isScrollInProgress,
+                isScrollInProgress = scrollState.isScrollInProgress || currentIsDragged,
             )
         }.collectLatest { snapshot ->
             snapshot.centeredMessageIndex?.let { currentMessageIndex = it }
@@ -517,7 +517,8 @@ internal fun ChatScrollNavigator(
         activeMessageTimestamp?.let { timestamp ->
             locatorEntries.indexOfFirst { it.timestamp == timestamp }.takeIf { it >= 0 }
         }
-    val shouldShowNavigatorControl = activeMessageIndex != null && showNavigatorChip
+    val shouldShowNavigatorControl = activeMessageIndex != null && showNavigatorChip &&
+        (isDragged || !currentIsProgrammaticFollowActiveProvider())
     val reducedMotion = rememberKiyoriReducedMotion()
     val navigatorLabel = stringResource(R.string.chat_message_locator_title)
 

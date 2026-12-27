@@ -1,103 +1,51 @@
 package com.kiyori.feature.toolbox.music
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.QueueMusic
 import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.filled.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.kiyori.design.theme.KIYORI_DRAWER_HEADER_TOP_SPACING_DP
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.runtime.browser.browser.BrowserDownloadManager
 import com.kiyori.runtime.player.MusicWorkspace
-import com.kiyori.ui.components.*
-import com.kiyori.ui.components.KiyoriDrawerFooter
-import com.kiyori.ui.components.KiyoriDrawerNavigationRow
 import com.kiyori.ui.components.KiyoriDrawerQuickAction
-import com.kiyori.ui.components.KiyoriDrawerStatusHeader
-import com.kiyori.ui.components.LocalKiyoriDrawerNetworkStatus
+import com.kiyori.ui.components.KiyoriMediaBottomTab
 
-/** 与 AI、文件、会话历史共用 [KiyoriDrawerSurface] 表面，导航与计数仍归音乐与下载原状态所有者。 */
+internal val musicRootTabs = listOf(
+    KiyoriMediaBottomTab("搜索", "搜索", Icons.Outlined.Search, Icons.Filled.Search),
+    KiyoriMediaBottomTab("发现", "发现", Icons.Outlined.Explore, Icons.Filled.Explore),
+    KiyoriMediaBottomTab("排行榜", "榜单", Icons.Outlined.Leaderboard, Icons.Filled.Leaderboard),
+    KiyoriMediaBottomTab("我的列表", "我的", Icons.Outlined.Person, Icons.Filled.Person),
+)
+
+internal fun musicLibraryChild(tab: String) = tab in setOf("播放历史", "本地音乐", "歌单", "下载管理")
+
 @Composable
-internal fun MusicNavigationDrawer(
-    workspace: MusicWorkspace,
-    isOpen: Boolean,
-    onSelect: (String) -> Unit,
-    onSettings: () -> Unit,
-    onCollapse: () -> Unit,
-    onClose: () -> Unit,
-) {
-    val network = LocalKiyoriDrawerNetworkStatus.current
+internal fun MusicLibraryShortcuts(workspace: MusicWorkspace, onSelect: (String) -> Unit) {
     val context = LocalContext.current
     val manager = remember(context) { BrowserDownloadManager.getInstance(context) }
     val countFlow = remember(manager) { observeMusicDownloadCount(manager.taskSnapshots) }
-    val initialCount = remember(manager) {
-        manager.taskSnapshots.value.count { it.sessionId == "kiyori.music" }
-    }
-    val downloadCount by countFlow.collectAsStateWithLifecycle(initialValue = initialCount)
-    Column(Modifier.fillMaxSize()
-        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
-        .padding(end = 8.dp)) {
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            Spacer(Modifier.height(KIYORI_DRAWER_HEADER_TOP_SPACING_DP.dp))
-            KiyoriDrawerStatusHeader("音乐播放器", network.isAvailable, network.type)
-            Spacer(Modifier.height(14.dp))
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                KiyoriDrawerQuickAction(
-                    icon = Icons.Outlined.FavoriteBorder, tone = KiyoriSemanticTone.PINK,
-                    label = "收藏", badgeText = workspace.favorites.size.toString(),
-                    selected = workspace.tab == "我的列表", enabled = isOpen,
-                    onClick = { workspace.selectedList = ""; onSelect("我的列表") }, modifier = Modifier.weight(1f),
-                )
-                KiyoriDrawerQuickAction(
-                    icon = Icons.Outlined.History, tone = KiyoriSemanticTone.BLUE,
-                    label = "历史", badgeText = workspace.history.size.toString(),
-                    selected = workspace.tab == "播放历史", enabled = isOpen,
-                    onClick = { onSelect("播放历史") }, modifier = Modifier.weight(1f),
-                )
-                KiyoriDrawerQuickAction(
-                    icon = Icons.Outlined.Download, tone = KiyoriSemanticTone.GREEN,
-                    label = "下载", badgeText = downloadCount.toString(),
-                    selected = workspace.tab == "下载管理", enabled = isOpen,
-                    onClick = { onSelect("下载管理") }, modifier = Modifier.weight(1f),
-                )
-            }
-            Spacer(Modifier.height(14.dp))
-            KiyoriDrawerNavigationRow(
-                icon = Icons.Outlined.Language, tone = KiyoriSemanticTone.BLUE,
-                label = "在线音乐", selected = workspace.tab == "搜索", enabled = isOpen,
-                onClick = { onSelect("搜索") },
-            )
-            KiyoriDrawerNavigationRow(
-                icon = Icons.Outlined.Explore, tone = KiyoriSemanticTone.PURPLE,
-                label = "发现广场", selected = workspace.tab == "发现", enabled = isOpen,
-                onClick = { onSelect("发现") },
-            )
-            KiyoriDrawerNavigationRow(
-                icon = Icons.Outlined.Leaderboard, tone = KiyoriSemanticTone.ORANGE,
-                label = "排行榜", selected = workspace.tab == "排行榜", enabled = isOpen,
-                onClick = { onSelect("排行榜") },
-            )
-            KiyoriDrawerNavigationRow(
-                icon = Icons.AutoMirrored.Outlined.QueueMusic, tone = KiyoriSemanticTone.PINK,
-                label = "导入歌单", selected = workspace.tab == "歌单", enabled = isOpen,
-                onClick = { onSelect("歌单") },
-            )
-            KiyoriDrawerNavigationRow(
-                icon = Icons.Outlined.AudioFile, tone = KiyoriSemanticTone.PINK,
-                label = "本地音乐", selected = workspace.tab == "本地音乐", enabled = isOpen,
-                onClick = { onSelect("本地音乐") },
-            )
-            Spacer(Modifier.height(16.dp))
-        }
-        KiyoriDrawerFooter(
-            enabled = isOpen, closeLabel = "停止播放并关闭音乐播放器",
-            onCollapse = onCollapse, onClose = onClose, onSettings = onSettings,
-        )
+    val downloadCount by countFlow.collectAsStateWithLifecycle(
+        initialValue = remember(manager) { manager.taskSnapshots.value.count { it.sessionId == "kiyori.music" } },
+    )
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        KiyoriDrawerQuickAction(Icons.Outlined.History, KiyoriSemanticTone.BLUE,
+            label = "历史", badgeText = workspace.history.size.toString(), selected = false, enabled = true,
+            onClick = { onSelect("播放历史") }, modifier = Modifier.weight(1f))
+        KiyoriDrawerQuickAction(Icons.Outlined.AudioFile, KiyoriSemanticTone.PINK,
+            label = "本地", badgeText = "", selected = false, enabled = true,
+            onClick = { onSelect("本地音乐") }, modifier = Modifier.weight(1f))
+        KiyoriDrawerQuickAction(Icons.AutoMirrored.Outlined.QueueMusic, KiyoriSemanticTone.PURPLE,
+            label = "导入", badgeText = "", selected = false, enabled = true,
+            onClick = { onSelect("歌单") }, modifier = Modifier.weight(1f))
+        KiyoriDrawerQuickAction(Icons.Outlined.Download, KiyoriSemanticTone.GREEN,
+            label = "下载", badgeText = downloadCount.toString(), selected = false, enabled = true,
+            onClick = { onSelect("下载管理") }, modifier = Modifier.weight(1f))
     }
 }

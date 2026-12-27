@@ -81,8 +81,12 @@ fun ExploreKindSelectSheet(
                     (kind.url?.contains(query, ignoreCase = true) == true)
         }
     }
-    val kindRows = remember(filteredKinds) {
-        calculateExploreKindRows(filteredKinds, 6)
+    val columns = io.legado.app.ui.widget.components.explore.exploreColumns(
+        androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp,
+        androidx.compose.ui.platform.LocalDensity.current.fontScale,
+    )
+    val kindRows = remember(filteredKinds, columns) {
+        calculateExploreKindRows(filteredKinds, 12, columns)
     }
 
     AppModalBottomSheet(
@@ -156,9 +160,9 @@ fun ExploreKindSelectSheet(
                             }
 
                             val totalSpan = rowItems.sumOf { it.second }
-                            if (totalSpan < 6) {
+                            if (totalSpan < 12) {
                                 Spacer(
-                                    modifier = Modifier.weight((6 - totalSpan).toFloat())
+                                    modifier = Modifier.weight((12 - totalSpan).toFloat())
                                 )
                             }
                         }

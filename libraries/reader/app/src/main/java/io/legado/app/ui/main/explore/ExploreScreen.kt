@@ -150,8 +150,12 @@ fun ExploreScreen(
     onOpenExploreShow: (title: String?, sourceUrl: String, exploreUrl: String?) -> Unit,
     embeddedPadding: PaddingValues? = null,
 ) {
-    val listItems by remember(state.items, state.expandedId, state.exploreKinds) {
-        derivedStateOf { buildExploreListItems(state) }
+    val columns = io.legado.app.ui.widget.components.explore.exploreColumns(
+        androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp,
+        androidx.compose.ui.platform.LocalDensity.current.fontScale,
+    )
+    val listItems by remember(state.items, state.expandedId, state.exploreKinds, columns) {
+        derivedStateOf { buildExploreListItems(state, columns) }
     }
     var sourceToDeleteUrl by rememberSaveable { mutableStateOf<String?>(null) }
     val sourceToDelete = remember(sourceToDeleteUrl, state.items) {
@@ -196,7 +200,7 @@ fun ExploreScreen(
                 contentPadding = adaptiveContentPadding(
                     top = paddingValues.calculateTopPadding(),
                     bottom = (if (mistTokens != null) 16.dp else 120.dp)
-                        .coerceAtLeast(LocalBottomOverlayPadding.current)
+                        .coerceAtLeast(LocalBottomOverlayPadding.current + 16.dp)
                 )
             ) {
                 items(
@@ -266,9 +270,9 @@ fun ExploreScreen(
                                 }
 
                                 val totalSpan = listItem.rowItems.sumOf { it.second }
-                                if (totalSpan < 6) {
+                                if (totalSpan < 12) {
                                     Spacer(
-                                        modifier = Modifier.weight((6 - totalSpan).toFloat())
+                                        modifier = Modifier.weight((12 - totalSpan).toFloat())
                                     )
                                 }
                             }

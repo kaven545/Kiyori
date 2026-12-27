@@ -1066,7 +1066,6 @@
     <string name="tool_terminal_desc">Terminal baris perintah yang kuat, jalankan instruksi sistem</string>
     <string name="tool_ui_debugger">Alat Debug UI</string>
     <string name="tool_ui_debugger_desc">Debug dan analisis elemen antarmuka, dukung pencarian dan interaksi elemen</string>
-    <string name="ui_debugger_description">Klik tombol di sudut kanan bawah untuk meluncurkan jendela mengambang untuk debug UI</string>
 
     <string name="mcp_remote_remove_header">Hapus Header Permintaan</string>
     <string name="service_metadata">Metadata Layanan</string>

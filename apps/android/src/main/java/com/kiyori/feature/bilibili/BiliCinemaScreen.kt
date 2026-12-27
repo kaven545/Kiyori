@@ -2,7 +2,6 @@ package com.kiyori.feature.bilibili
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.lazy.items
@@ -69,7 +68,7 @@ internal fun BiliCinemaScreen(onBack: () -> Unit, onRootChanged: (Boolean) -> Un
     fun back() { focus.clearFocus(); when { target.isNotBlank() -> target = ""; searching -> searching = false; else -> onBack() } }
     BackHandler(active && target.isBlank()) { back() }
     val browseVisible = !searching && target.isBlank()
-    Column(Modifier.fillMaxSize().background(com.kiyori.design.theme.kiyoriSurfaceColors().groupedPage)) {
+    Column(Modifier.fillMaxSize()) {
         // 分类和搜索组件保持组合；深层页覆盖后暂停所有读取，返回不丢筛选/列表/滚动位置。
         Box(Modifier.weight(1f)) {
             BiliRetainedPage(browseVisible) {

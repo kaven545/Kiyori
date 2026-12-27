@@ -171,8 +171,8 @@ fun ChatScreenHeader(
     val activeExternalChatIds = remember(codexActivities) {
         codexActivities.values.filter { !it.phase.isTerminal }.map { it.chatId }.toSet()
     }
-    val combinedRunningCount = remember(activeStreamingChatIds, activeExternalChatIds) {
-        (activeStreamingChatIds + activeExternalChatIds).size
+    val combinedRunningCount = remember(activeStreamingChatIds, activeExternalChatIds, currentChatId) {
+        runningConversationBadge((activeStreamingChatIds + activeExternalChatIds).toSet(), currentChatId)
     }
     val currentExternalActivity = currentChatId?.let { codexActivities[it] }
     val managedCodexOverview by engineAssembly.managedCodexOwner.overview.collectAsState()

@@ -398,12 +398,33 @@ private fun VisualFallbackCard(
 
 // ========== Structured Native Cards (OpenAI Codex visualize.css aesthetic) ==========
 
+/** 按原顺序配对，长值独占一行，后续短值仍可并列。 */
+internal fun <T> metricRows(items: List<T>, fitsHalf: (T) -> Boolean): List<List<T>> = buildList {
+    var index = 0
+    while (index < items.size) {
+        val pair = index + 1 < items.size && fitsHalf(items[index]) && fitsHalf(items[index + 1])
+        val end = index + if (pair) 2 else 1
+        add(items.subList(index, end))
+        index = end
+    }
+}
+
 @Composable
 private fun MetricsGridView(body: VisualBody.MetricsGrid) {
     val palette = rememberVisualEditorialPalette()
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val columns = if (maxWidth >= 288.dp * LocalDensity.current.fontScale && body.items.all { it.value.length <= 10 }) 2 else 1
-        val rows = body.items.chunked(columns)
+        val measure = androidx.compose.ui.text.rememberTextMeasurer()
+        val valueStyle = MaterialTheme.typography.titleMedium.copy(
+            fontFeatureSettings = "tnum", fontWeight = FontWeight.SemiBold,
+        )
+        val labelStyle = MaterialTheme.typography.labelMedium
+        val density = LocalDensity.current
+        val limit = with(density) { ((maxWidth - 10.dp) / 2 - 24.dp).roundToPx() }
+        val rows = metricRows(body.items) { item ->
+            limit > 0 && '\n' !in item.value &&
+                measure.measure(item.value, valueStyle, softWrap = false).size.width <= limit &&
+                measure.measure(item.label, labelStyle, softWrap = false).size.width <= limit
+        }
 
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             rows.forEach { row ->
@@ -424,7 +445,7 @@ private fun MetricsGridView(body: VisualBody.MetricsGrid) {
                             color = palette.card,
                         ) {
                             Column(
-                                modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                modifier = Modifier.fillMaxWidth().padding(12.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 Text(
@@ -436,10 +457,7 @@ private fun MetricsGridView(body: VisualBody.MetricsGrid) {
                                 )
                                 Text(
                                     text = item.value,
-                                    style = MaterialTheme.typography.titleLarge.copy(
-                                        fontFeatureSettings = "tnum",
-                                    ),
-                                    fontWeight = FontWeight.SemiBold,
+                                    style = valueStyle,
                                     color = palette.foreground,
                                 )
                                 if (!item.delta.isNullOrBlank()) {

@@ -604,6 +604,55 @@ class ToolboxToolListLayoutTest {
         }
     }
 
+    @Test fun shelfGridAndMusicTabsKeepAllDestinationsAtLargeFont() {
+        for ((width, font) in listOf(320 to 2f, 380 to 1f, 600 to 1f)) {
+            val opened = mutableListOf<com.kiyori.platform.bilibili.BiliShelf>()
+            render(width, font, dark = font > 1f) {
+                androidx.compose.foundation.layout.Box(Modifier.padding(16.dp)) {
+                    com.kiyori.feature.bilibili.BiliShelfGrid { opened += it }
+                }
+            }.use { layout ->
+                val actions = layout.nodes().filter { it.config.getOrNull(SemanticsActions.OnClick) != null }
+                assertEquals(8, actions.size)
+                actions.forEach { node ->
+                    val bounds = node.boundsInRoot
+                    assertTrue(bounds.width >= 48 && bounds.height >= 48)
+                    assertTrue(bounds.left >= 16 && bounds.right <= width - 16)
+                    assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+                }
+                assertEquals(com.kiyori.platform.bilibili.BiliShelf.entries.toList(), opened)
+                layout.capture("bili-shelves-$width-$font")
+            }
+            val tabs = com.kiyori.feature.toolbox.music.musicRootTabs
+            val selected = mutableListOf<String>()
+            render(width, font) {
+                com.kiyori.ui.components.KiyoriMediaBottomBar(tabs, "搜索", { selected += it })
+            }.use { layout ->
+                val actions = layout.nodes().filter { it.config.getOrNull(SemanticsProperties.Role) == Role.Tab }
+                assertEquals(4, actions.size)
+                actions.forEach { assertTrue(it.config[SemanticsActions.OnClick].action!!.invoke()) }
+                assertEquals(tabs.map { it.id }, selected)
+                layout.capture("music-root-$width-$font")
+            }
+        }
+    }
+
+    @Test fun appRowKeepsCopySeparateFromOpeningPermissions() {
+        var opened = false
+        render(320, 2f) {
+            com.kiyori.feature.toolbox.screens.apppermissions.AppItem(
+                com.kiyori.feature.toolbox.screens.apppermissions.AppInfo("应用", "org.example.long.package", null, 0L, false)
+            ) { opened = true }
+        }.use { layout ->
+            val row = layout.nodes().single { it.config.getOrNull(SemanticsActions.OnLongClick) != null }
+            assertEquals("复制包名", row.config[SemanticsActions.OnLongClick].label)
+            assertTrue(row.config[SemanticsActions.OnLongClick].action!!.invoke())
+            assertFalse(opened)
+            assertTrue(row.config[SemanticsActions.OnClick].action!!.invoke())
+            assertTrue(opened)
+        }
+    }
+
     @Test fun linkParsingActionsKeepRealSpaceInsideSharedSearchFields() {
         for (width in listOf(280, 320, 600)) for (font in listOf(1f, 2f)) for (dark in listOf(false, true)) {
             var submitted = false

@@ -47,7 +47,13 @@ internal class MusicWorkspace private constructor(private val context: Context) 
     }
     var error by mutableStateOf<String?>(null); private set
     var notice by mutableStateOf<String?>(null); private set
-    var tab by mutableStateOf("搜索")
+    private var activeTab by mutableStateOf("搜索")
+    var tab: String
+        get() = activeTab
+        set(value) {
+            if (activeTab != value) notice = null
+            activeTab = value
+        }
     var query by mutableStateOf(""); private set
     var platform by mutableStateOf("all"); private set
     private var platformManuallySelected = false
@@ -163,6 +169,8 @@ internal class MusicWorkspace private constructor(private val context: Context) 
 
         settings = JSONObject(settings.toString()).apply { values.forEach { (key, value) -> put(key, value) } }; persist()
     }
+    fun takeNotice(): String? = notice.also { notice = null }
+
     fun dismissMessage() { error = null; notice = null }
 
     /** AI 查询使用调用方协程，不改页面关键词、列表或请求代际；历史仍遵循同一隐私偏好。 */
@@ -370,6 +378,7 @@ internal class MusicWorkspace private constructor(private val context: Context) 
         val target = platform
         if (!force && hotSearchPlatformLoaded == target && hotSearches.isNotEmpty()) return
         hotSearchJob?.cancel()
+        if (target != hotSearchPlatformLoaded) hotSearches = emptyList()
         hotSearchesLoading = true
         hotSearchJob = scope.launch {
             try {
@@ -445,7 +454,7 @@ internal class MusicWorkspace private constructor(private val context: Context) 
     fun selectTab(value: String) {
         if (tab == value) return
         resetSearch(); closeCatalog()
-        tab = value; notice = null; error = null
+        tab = value; error = null
         if (value == "搜索") {
             if (query.isNotBlank()) search() else loadHotSearches()
         }

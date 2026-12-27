@@ -984,7 +984,6 @@
     <string name="tool_terminal_desc">Terminal de linha de comando poderoso para executar instruções do sistema</string>
     <string name="tool_ui_debugger">Ferramentas de depuração de IU</string>
     <string name="tool_ui_debugger_desc">Depuração e análise de elementos de interface, suporte à localização e interação de elementos</string>
-    <string name="ui_debugger_description">Clique no botão no canto inferior direito para iniciar a janela flutuante para depuração da IU</string>
     <string name="tool_ffmpeg_toolbox">Caixa de ferramentas FFmpeg</string>
     <string name="tool_ffmpeg_toolbox_desc">Ferramentas poderosas de processamento de áudio e vídeo que suportam conversão, corte, mesclagem e outras funções</string>
     <string name="tool_shell_executor">executor de comando</string>

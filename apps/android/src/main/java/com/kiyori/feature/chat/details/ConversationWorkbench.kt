@@ -87,6 +87,8 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -986,7 +988,7 @@ private fun RuntimeEnvironmentCard(
                         Triple(WorkspaceEnvironmentKind.LINUX, "Linux 终端", Icons.Outlined.Terminal),
                     )
                     envOptions.forEach { (kind, label, icon) ->
-                        val selected = envKind == kind && workspacePath != null
+                        val selected = snapshot != null && envKind == kind
                         val tintColor = when (kind) {
                             WorkspaceEnvironmentKind.LINUX -> KiyoriSemanticTone.ORANGE.resolveColors().icon
                             WorkspaceEnvironmentKind.REMOTE_SSH -> KiyoriSemanticTone.PURPLE.resolveColors().icon
@@ -1015,8 +1017,8 @@ private fun RuntimeEnvironmentCard(
                             },
                             shape = KiyoriUiShapes.small,
                             color = if (selected) MaterialTheme.colorScheme.surface else androidx.compose.ui.graphics.Color.Transparent,
-                            shadowElevation = if (selected) 1.dp else 0.dp,
-                            modifier = Modifier.weight(1f),
+                            shadowElevation = 0.dp,
+                            modifier = Modifier.weight(1f).semantics { this.selected = selected },
                         ) {
                             Row(
                                 modifier = Modifier
@@ -1033,7 +1035,7 @@ private fun RuntimeEnvironmentCard(
                                 )
                                 Spacer(Modifier.width(4.dp))
                                 Text(
-                                    text = label,
+                                    text = if (selected && workspacePath == null && kind == WorkspaceEnvironmentKind.ANDROID_LOCAL) "$label · ${stringResource(R.string.default_option)}" else label,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                     color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,

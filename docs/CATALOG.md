@@ -44,6 +44,8 @@
 | [2026-12-24-tri-runtime-unification-drawer-and-audit-fixes.md](../.agents/project-memory/2026-12-24-tri-runtime-unification-drawer-and-audit-fixes.md) | 2026-12-24 三运行时统一规范、左抽屉重构、审计与办公工具修复 |
 | [2026-12-24-unified-workspace-and-sandbox-storage-governance.md](../.agents/project-memory/2026-12-24-unified-workspace-and-sandbox-storage-governance.md) | 2026-12-24 统一工作区契约、文件管理器工作区分组与配套沙箱存储治理 |
 | [2026-12-25-test-parallelism-and-dsh-controls-kit.md](../.agents/project-memory/2026-12-25-test-parallelism-and-dsh-controls-kit.md) | 2026-12-25 测试并行调优、Android 15 排版修复与 dsh-Go 统一控件库 |
+| [2026-12-27-topbar-edge-to-edge-chrome-spec.md](../.agents/project-memory/2026-12-27-topbar-edge-to-edge-chrome-spec.md) | 全站顶栏三类画布规范与状态栏延伸治理（2026-12-27） |
+| [2026-12-27-unified-popup-system-and-liquid-glass.md](../.agents/project-memory/2026-12-27-unified-popup-system-and-liquid-glass.md) | 全软件统一弹窗规范与三级液态玻璃体系（2026-12-27） |
 
 ## .agents/rules
 

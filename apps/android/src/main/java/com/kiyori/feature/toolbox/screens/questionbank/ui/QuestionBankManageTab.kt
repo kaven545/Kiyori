@@ -76,7 +76,6 @@ import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
-import com.kiyori.design.theme.kiyoriMistBackdrop
 import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.feature.toolbox.screens.questionbank.CollectionSummary
 import com.kiyori.feature.toolbox.screens.questionbank.ImportRunSummary
@@ -186,7 +185,7 @@ private fun QbSettingsHomePage(
         else -> "标准"
     }
 
-    Column(Modifier.fillMaxSize().kiyoriMistBackdrop(kiyoriMistBackdropColors())) {
+    Column(Modifier.fillMaxSize()) {
         QbTopBar(title = "设置", onBack = onBack)
 
         val bottomClearance = com.kiyori.ui.components.LocalKiyoriFloatingBottomBarClearance.current
@@ -432,7 +431,7 @@ private fun QbBankFolderManagerSubPage(
         return result.toList()
     }
 
-    Column(Modifier.fillMaxSize().kiyoriMistBackdrop(kiyoriMistBackdropColors())) {
+    Column(Modifier.fillMaxSize()) {
         QbTopBar(
             title = when {
                 multiSelectMode -> "已选 ${selectedFolderPaths.size + selectedCollectionIds.size} 项"

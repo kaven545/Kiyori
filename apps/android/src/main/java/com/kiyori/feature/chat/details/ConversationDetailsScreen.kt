@@ -300,7 +300,7 @@ fun ConversationDetailsScreen(
     val hasAuditWarning =
         audit != null && audit.completenessStatus !in setOf("COMPLETE", "IN_PROGRESS")
 
-    BackHandler(enabled = systemBackEnabled) {
+    val navigateBack: () -> Unit = {
         when {
             showMessageExportDialog -> showMessageExportDialog = false
             showExportDialog -> showExportDialog = false
@@ -309,6 +309,8 @@ fun ConversationDetailsScreen(
             else -> onClose()
         }
     }
+
+    BackHandler(enabled = systemBackEnabled, onBack = navigateBack)
 
     var latestMessage by rememberSaveable { mutableStateOf(false) }
     val resolvedChatId = chatId ?: audit?.chatId
@@ -498,17 +500,20 @@ fun ConversationDetailsScreen(
                 modifier = Modifier.fillMaxSize().imePadding(),
             ) {
                 // 对话详情覆盖在全屏边到边画布上，顶部 5 页签胶囊必须避让状态栏与横向刘海安全区。
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
+                Row(
+                    modifier = Modifier.fillMaxWidth()
                         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    contentAlignment = Alignment.Center,
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    com.kiyori.ui.components.KiyoriGlassIconButton(
+                        Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.app_content_navigate_back), navigateBack,
+                    )
                     Column(
                         modifier =
                             Modifier
-                                .fillMaxWidth()
+                                .weight(1f)
                                 .wrapContentWidth()
                                 .widthIn(max = 1080.dp)
                                 .fillMaxWidth(),

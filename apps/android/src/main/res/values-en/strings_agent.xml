@@ -309,6 +309,11 @@
     <string name="workbench_planned_by_ai">AI planned</string>
     <string name="task_status_pending">Pending</string>
     <string name="task_status_in_progress">In progress</string>
+    <string name="chat_tool_running">Running tools</string>
+    <string name="kiyori_full_title">View full title</string>
+    <string name="chat_reveal_shortcuts">Show chat shortcuts</string>
+    <string name="chat_running_conversations">%1$d active chats</string>
+    <string name="chat_tool_results">Processing results</string>
     <string name="task_status_done">Done</string>
     <string name="task_status_blocked">Blocked</string>
     <string name="task_status_skipped">Skipped</string>

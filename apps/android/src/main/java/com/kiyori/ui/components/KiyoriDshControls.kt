@@ -151,7 +151,7 @@ fun KiyoriGlassCard(
             Modifier.clip(shape)
         }
     val edgeModifier =
-        if (borderColor != null) {
+        if (borderColor != null || tier == KiyoriSurfaceTier.CARD) {
             Modifier
         } else {
             Modifier.kiyoriGlassCardEdge(cornerRadius = cornerRadius, colors = mist)
@@ -469,84 +469,6 @@ fun KiyoriSliderRow(
             compact = compact,
             modifier = Modifier.fillMaxWidth(),
         )
-    }
-}
-
-/**
- * 统一悬浮晨雾顶栏（对齐 dsh-Go 透明悬浮顶栏 + 滚动羽化遮罩）：
- * 适用于文档、音乐、语音、题库、剪辑、知识库等全应用工具与二级页面。
- */
-@Composable
-fun KiyoriFloatingTopBar(
-    title: String,
-    modifier: Modifier = Modifier,
-    subtitle: String? = null,
-    onBack: (() -> Unit)? = null,
-    backContentDescription: String = stringResource(R.string.back),
-    backEnabled: Boolean = true,
-    navigationIcon: ImageVector = Icons.AutoMirrored.Filled.ArrowBack,
-    scrollVeilAlpha: Float = 0f,
-    windowInsets: WindowInsets = WindowInsets.statusBars,
-    centerTitle: Boolean = false,
-    actions: @Composable RowScope.() -> Unit = {},
-) {
-    val scheme = MaterialTheme.colorScheme
-    Box(modifier = modifier.fillMaxWidth()) {
-        if (scrollVeilAlpha > 0.005f) {
-            KiyoriEdgeFadeVeil(
-                alpha = scrollVeilAlpha,
-                height = 72.dp,
-                modifier = Modifier.matchParentSize(),
-            )
-        }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(windowInsets)
-                .heightIn(min = 56.dp)
-                .padding(horizontal = 10.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            if (onBack != null) {
-                KiyoriGlassIconButton(
-                    icon = navigationIcon,
-                    contentDescription = backContentDescription,
-                    onClick = onBack,
-                    enabled = backEnabled,
-                )
-            } else {
-                Spacer(Modifier.width(6.dp))
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                horizontalAlignment = if (centerTitle) Alignment.CenterHorizontally else Alignment.Start,
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = scheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.semantics { heading() },
-                )
-                if (!subtitle.isNullOrBlank()) {
-                    Text(
-                        text = subtitle,
-                        style = KiyoriTextStyles.tabular(MaterialTheme.typography.labelSmall),
-                        color = scheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                content = actions,
-            )
-        }
     }
 }
 

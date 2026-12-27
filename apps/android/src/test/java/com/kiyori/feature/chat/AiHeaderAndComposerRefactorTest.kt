@@ -109,6 +109,8 @@ class AiHeaderAndComposerRefactorTest {
         val clicks = mutableListOf<Int>()
         var labels = emptyList<String>()
         var tools = emptyList<String>()
+        var reveal by mutableStateOf(false)
+        var revealLabel = ""
         var cleared = 0
         rule.setContent {
             MaterialTheme(colorScheme = KiyoriLightColorScheme) {
@@ -120,13 +122,15 @@ class AiHeaderAndComposerRefactorTest {
                 ) {
                     labels = listOf(stringResource(R.string.menu), stringResource(R.string.ai_computer),
                         stringResource(R.string.conversation_details_title), stringResource(R.string.ks_more))
+                    revealLabel = stringResource(R.string.chat_reveal_shortcuts)
                     tools = listOf(stringResource(R.string.kiyori_shell_browser_home),
                         stringResource(R.string.file_manager_title), stringResource(R.string.ks_music))
                     Box(Modifier.width(320.dp)) {
                         KiyoriChatTopBar(title, "自定义名称", onNavigate = { clicks += 0 }) {
                             ChatToolbarActions(false, false, false, true,
                                 onComputer = { clicks += 1 }, onDetails = { clicks += 2 },
-                                beforeNavigate = { cleared++ })
+                                beforeNavigate = { cleared++ },
+                                onRevealShortcuts = if (reveal) ({ reveal = false }) else null)
                         }
                     }
                 }
@@ -158,6 +162,13 @@ class AiHeaderAndComposerRefactorTest {
             title = " "
         }
         rule.onNodeWithText("自定义名称").assertIsDisplayed()
+        rule.runOnIdle { reveal = true }
+        rule.onNodeWithContentDescription(labels.last()).performClick()
+        rule.onNodeWithText(revealLabel).assertIsDisplayed().performClick()
+        rule.runOnIdle { assertFalse(reveal) }
+        rule.onNodeWithContentDescription(labels.last()).performClick()
+        rule.onNodeWithText(revealLabel).assertDoesNotExist()
+        rule.onNodeWithText(tools.first()).performClick()
         rule.onNodeWithContentDescription(labels.last()).assertIsDisplayed()
         rule.onAllNodesWithText(longTitle).assertCountEquals(0)
     }

@@ -31,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalContext
@@ -181,13 +182,14 @@ internal fun BiliParseField(
     error: String? = null,
     onSubmit: () -> Unit,
 ) {
+    var focused by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         KiyoriSearchField(
             value = value,
             onValueChange = onValueChange,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.hasFocus },
             enabled = !loading,
-            placeholder = if (bangumi) "解析番剧链接 / ss / ep 号" else "解析视频链接 / BV / av / ss / ep",
+            placeholder = if (bangumi) "番剧链接或编号" else "视频链接或编号",
             leadingIcon = {
                 Icon(
                     imageVector = Icons.Outlined.Link,
@@ -221,6 +223,8 @@ internal fun BiliParseField(
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
             keyboardActions = KeyboardActions(onGo = { if (!loading && value.isNotBlank()) onSubmit() }),
         )
+        if (focused && error == null) Text(if (bangumi) "支持 ss、ep 号" else "支持 BV、av、ss、ep 号",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
     }
 }

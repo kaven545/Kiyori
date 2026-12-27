@@ -4,12 +4,9 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import androidx.core.content.ContextCompat
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
-import androidx.compose.material.icons.outlined.AccessibilityNew
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Security
@@ -19,20 +16,15 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.NavController
-import com.ai.assistance.operit.R
 import com.ai.assistance.operit.services.UIDebuggerService
 import com.kiyori.data.repository.UIHierarchyManager
-import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.platform.util.AppLogger
-import com.kiyori.ui.components.KiyoriStatusBadge
 import com.kiyori.ui.components.ToolboxForm
 import com.kiyori.ui.components.ToolboxSection
 import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
@@ -64,134 +56,75 @@ fun UIDebuggerScreen(navController: NavController, viewModel: UIDebuggerViewMode
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
-    fun perform(successMessage: String? = null, action: () -> Unit) {
+    var pending by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(pending, running) {
+        val requested = pending ?: return@LaunchedEffect
+        if (requested != running) {
+            kotlinx.coroutines.delay(5000)
+            if (UIDebuggerService.isServiceRunning.value != requested) error = "未收到检查器状态更新，请检查系统服务限制后重试。"
+        }
+        pending = null
+    }
+    fun perform(action: () -> Unit) {
         try {
             action()
             error = null
-            successMessage?.let(feedback::show)
+
         } catch (failure: Exception) {
             AppLogger.e("UIDebugger", "Unable to change debugger service state", failure)
             val msg = "操作失败，请检查悬浮窗权限和系统服务限制后重试。"
+            pending = null
             error = msg
             feedback.show(msg)
         }
     }
-    val mist = kiyoriMistBackdropColors()
+    fun manageOverlay() = perform {
+        context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
+    }
     Box(Modifier.fillMaxSize()) {
         ToolboxForm {
-            Text(
-                stringResource(R.string.ui_debugger_description),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
             ToolboxSection("界面检查器", Icons.AutoMirrored.Outlined.OpenInNew) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        if (running) "悬浮检查器正在运行" else "检查器未启动",
-                        style = MaterialTheme.typography.titleSmall,
-                        modifier = Modifier.weight(1f),
-                    )
-                    KiyoriStatusBadge(
-                        label = if (running) "运行中" else "已停止",
-                        containerColor = if (running) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                        contentColor = if (running) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Text(
-                    "在其他应用上方查看控件树、属性与当前 Activity，所有操作沿用当前工具权限。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = {
-                            perform("悬浮检查器已启动") {
-                                ContextCompat.startForegroundService(context, Intent(context, UIDebuggerService::class.java))
-                            }
-                        },
-                        enabled = overlayAllowed && !running,
-                        shape = KiyoriUiShapes.pill,
-                        modifier = Modifier.heightIn(min = 48.dp),
-                    ) {
-                        Icon(Icons.Outlined.PlayArrow, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("启动检查器")
-                    }
-                    OutlinedButton(
-                        onClick = { perform("悬浮检查器已停止") { context.stopService(Intent(context, UIDebuggerService::class.java)) } },
-                        enabled = running,
-                        shape = KiyoriUiShapes.pill,
-                        modifier = Modifier.heightIn(min = 48.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    ) {
-                        Icon(Icons.Outlined.Stop, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("停止检查器")
-                    }
+                Text("通过悬浮窗查看当前 Activity、控件树和属性，沿用已有工具权限。",
+                    style = MaterialTheme.typography.bodyMedium)
+                Button(
+                    enabled = pending == null,
+                    onClick = {
+                        if (!running && !overlayAllowed) manageOverlay()
+                        else perform {
+                            val service = Intent(context, UIDebuggerService::class.java)
+                            pending = !running
+                            if (running) context.stopService(service) else ContextCompat.startForegroundService(context, service)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                ) {
+                    Icon(if (running) Icons.Outlined.Stop else Icons.Outlined.PlayArrow, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(when {
+                        pending == true -> "正在启动…"
+                        pending == false -> "正在停止…"
+                        running -> "停止检查器"
+                        !overlayAllowed -> "授予悬浮窗权限"
+                        else -> "启动检查器"
+                    })
                 }
             }
-            ToolboxSection("前置权限与通道", Icons.Outlined.Security) {
-                Surface(
-                    shape = KiyoriUiShapes.control,
-                    color = mist.sunkenFill,
-                    border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
-                ) {
-                    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text("悬浮窗权限", style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                if (overlayAllowed) "已允许显示在其他应用上层" else "启动前需要允许显示在其他应用上层",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        KiyoriStatusBadge(
-                            label = if (overlayAllowed) "已授权" else "未授权",
-                            containerColor = if (overlayAllowed) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.errorContainer,
-                            contentColor = if (overlayAllowed) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onErrorContainer,
-                        )
-                    }
+            ToolboxSection("权限与服务", Icons.Outlined.Security) {
+                Surface(onClick = ::manageOverlay, color = androidx.compose.ui.graphics.Color.Transparent) {
+                    ListItem(
+                        supportingContent = { Text("用于在其他应用上方显示检查器") },
+                        trailingContent = { Text(if (overlayAllowed) "已授权 ›" else "去授权 ›") },
+                        colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                    ) { Text("悬浮窗权限") }
                 }
-                Surface(
-                    shape = KiyoriUiShapes.control,
-                    color = mist.sunkenFill,
-                    border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, mist.cardHairline),
-                ) {
-                    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text("内置无障碍服务", style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                if (accessibilityEnabled) "已连接，可读取目标页面控件树" else "开启后可实时抓取页面节点结构与属性",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        KiyoriStatusBadge(
-                            label = if (accessibilityEnabled) "已连接" else "未开启",
-                            containerColor = if (accessibilityEnabled) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                            contentColor = if (accessibilityEnabled) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilledTonalButton(
-                        onClick = {
-                            perform {
-                                context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
-                            }
-                        },
-                        shape = KiyoriUiShapes.pill,
-                        modifier = Modifier.heightIn(min = 48.dp),
-                    ) { Text(if (overlayAllowed) "管理悬浮窗" else "授予悬浮窗") }
-                    OutlinedButton(
-                        onClick = { perform { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } },
-                        shape = KiyoriUiShapes.pill,
-                        modifier = Modifier.heightIn(min = 48.dp),
-                    ) {
-                        Icon(Icons.Outlined.AccessibilityNew, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("无障碍设置")
-                    }
+                HorizontalDivider()
+                Surface(onClick = { perform { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } },
+                    color = androidx.compose.ui.graphics.Color.Transparent) {
+                    ListItem(
+                        supportingContent = { Text("按需开启，读取控件树和节点属性") },
+                        trailingContent = { Text(if (accessibilityEnabled) "已开启 ›" else "去设置 ›") },
+                        colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                    ) { Text("内置无障碍服务") }
                 }
             }
             error?.let { message ->

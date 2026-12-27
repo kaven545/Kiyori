@@ -55,7 +55,15 @@ class ConversationDetailsTest {
     private var loading by mutableStateOf(false)
     private var generating by mutableStateOf(false)
 
-    private fun mount(scale: Float = 1f, messagesReady: Boolean = false) {
+    @Test
+    fun visibleBackReturnsToConversationOnce() {
+        var closed = 0
+        mount(onClose = { closed++ })
+        compose.onNodeWithContentDescription("返回").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals(1, closed) }
+    }
+
+    private fun mount(scale: Float = 1f, messagesReady: Boolean = false, onClose: () -> Unit = { fail() }) {
         compose.setContent {
             KiyoriTheme(resolveKiyoriColorScheme(isSystemInDarkTheme())) {
                 CompositionLocalProvider(LocalDensity provides Density(1f, scale)) {
@@ -88,7 +96,7 @@ class ConversationDetailsTest {
                             }
                             exports.size == 2
                         },
-                        onAddAnnotation = { notes += it; notes.size == 2 }, onClose = { fail() },
+                        onAddAnnotation = { notes += it; notes.size == 2 }, onClose = onClose,
                         isLoading = loading, loadError = null, onRetryLoading = {}, chatId = chat,
                     )
                 }
@@ -274,7 +282,7 @@ class ConversationDetailsTest {
         capture("messages-large")
         compose.onNodeWithText("变更").assertIsDisplayed().performClick()
         compose.onNodeWithText("尚未绑定工作区").assertIsDisplayed()
-        compose.onNodeWithText("审计").assertIsDisplayed().performClick()
+        compose.onNodeWithText("审计").performScrollTo().assertIsDisplayed().performClick()
         compose.onNodeWithContentDescription("更多").performClick()
         compose.onNodeWithText("切换原始记录").assertIsDisplayed().performClick()
         compose.onNodeWithText("加载更早事件").performScrollTo().assertIsEnabled()

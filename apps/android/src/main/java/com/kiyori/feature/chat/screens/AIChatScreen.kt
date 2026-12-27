@@ -1035,6 +1035,8 @@ private fun AIChatScreenContent(
     }
 
 
+    val revealShortcuts = remember(currentChatId) { mutableStateOf<(() -> Unit)?>(null) }
+
     // 各宿主只提供导航回调，电脑、详情及警示状态仍从当前对话读取。
     LaunchedEffect(
         isCurrentScreen,
@@ -1048,6 +1050,7 @@ private fun AIChatScreenContent(
         if (isCurrentScreen) {
             setTopBarActions {
                 ChatToolbarActions(
+                    onRevealShortcuts = revealShortcuts.value,
                     preparing = isWorkspacePreparing,
                     computerOpen = showAiComputer,
                     detailsOpen = showConversationDetails,
@@ -1240,6 +1243,27 @@ private fun AIChatScreenContent(
         // 顶栏与内容为采样源的兄弟节点。顶栏不再另画底色，弹层仍以原正文区域为边界。
         val chatOverlayHost = remember { com.kiyori.ui.components.KiyoriOverlayHostState() }
         CompositionLocalProvider(com.kiyori.ui.components.LocalKiyoriOverlayHost provides chatOverlayHost) {
+        val conversationDragController = rememberConversationDragController { payload ->
+            actualViewModel.attachConversationReference(payload.chatId, payload.title)
+            actualViewModel.showChatHistorySelector(false)
+        }
+        LaunchedEffect(showChatHistorySelector, currentChatId) {
+            conversationDragController.cancelDrag()
+        }
+        // 用 Animatable + snapshotFlow 将抽屉拖拽进度隔离在绘制层，拖拽时零重组聊天视口与输入栏。
+        val drawerDragAnimatable = remember(conversationDragController) { Animatable(0f) }
+        LaunchedEffect(conversationDragController) {
+            snapshotFlow { conversationDragController.isDragging }
+                .distinctUntilChanged()
+                .collectLatest { isDragging ->
+                    drawerDragAnimatable.animateTo(
+                        targetValue = if (isDragging) 1f else 0f,
+                        animationSpec = tween(durationMillis = 180),
+                    )
+                }
+        }
+        val drawerDragProgressProvider: () -> Float =
+            remember(drawerDragAnimatable) { { drawerDragAnimatable.value } }
         ChatForeground(topBar = {
             CompositionLocalProvider(LocalLiquidGlassBackdrop provides backgroundLiquidBackdrop) {
                 chatTopBar?.invoke()
@@ -1302,6 +1326,7 @@ private fun AIChatScreenContent(
                             LocalWaterGlassState provides bubbleWaterGlassState,
                         ) {
                         ChatScreenContent(
+                            registerShortcutReveal = { revealShortcuts.value = it },
                             modifier = Modifier.fillMaxSize(),
                             paddingValues =
                                     PaddingValues(), // Padding is already handled by the parent Box
@@ -1440,28 +1465,6 @@ private fun AIChatScreenContent(
                         }
                     }
 
-                    val conversationDragController = rememberConversationDragController { payload ->
-                        actualViewModel.attachConversationReference(payload.chatId, payload.title)
-                        actualViewModel.showChatHistorySelector(false)
-                    }
-                    LaunchedEffect(showChatHistorySelector, currentChatId) {
-                        conversationDragController.cancelDrag()
-                    }
-                    // 用 Animatable + snapshotFlow 将抽屉拖拽进度隔离在绘制层，拖拽时零重组聊天视口与输入栏。
-                    val drawerDragAnimatable = remember(conversationDragController) { Animatable(0f) }
-                    LaunchedEffect(conversationDragController) {
-                        snapshotFlow { conversationDragController.isDragging }
-                            .distinctUntilChanged()
-                            .collectLatest { isDragging ->
-                                drawerDragAnimatable.animateTo(
-                                    targetValue = if (isDragging) 1f else 0f,
-                                    animationSpec = tween(durationMillis = 180),
-                                )
-                            }
-                    }
-                    val drawerDragProgressProvider: () -> Float =
-                        remember(drawerDragAnimatable) { { drawerDragAnimatable.value } }
-
                     Box(
                         modifier =
                             Modifier
@@ -1533,60 +1536,60 @@ private fun AIChatScreenContent(
                         onOpenCharacterSettings = onNavigateToModelPrompts
                     )
 
-                    // 统一复用 KiyoriModalSideDrawer（全高 edge-to-edge 材质、深浅色统一遮罩、
-                    // 折叠屏避让、RTL 感知跟手拖动关闭、协同对话拖放引用及前台 Back 边界），
-                    // 彻底消除会话历史抽屉与 AI 功能抽屉的独立容器/投影/动画差异。
-                    val historyScrimDescription = stringResource(R.string.chat_history_collapse)
-                    val hostAiDrawerOpen = com.kiyori.ui.components.LocalKiyoriAiDrawerOpen.current
-                    LaunchedEffect(hostAiDrawerOpen, showChatHistorySelector) {
-                        if (hostAiDrawerOpen && showChatHistorySelector) {
-                            actualViewModel.showChatHistorySelector(false)
-                        }
-                    }
-                    val chatHistorySearchQuery by actualViewModel.chatHistorySearchQuery.collectAsState()
-                    com.kiyori.ui.components.KiyoriModalSideDrawer(
-                        isOpen = showChatHistorySelector,
-                        onDismiss = { actualViewModel.showChatHistorySelector(false) },
-                        modifier = Modifier.matchParentSize(),
-                        backHandlerEnabled = aiHostSystemBackEnabled,
-                        dismissLabel = historyScrimDescription,
-                        swipeToDismissEnabled = true,
-                        applyInternalStatusBarPadding = true,
-                        externalDragProgressProvider = drawerDragProgressProvider,
-                    ) {
-                        CompositionLocalProvider(
-                            LocalConversationDragController provides conversationDragController,
-                        ) {
-                            ChatHistorySelectorPanel(
-                                actualViewModel = actualViewModel,
-                                chatHistories = displayedChatHistories,
-                                currentChatId = currentChatId ?: "",
-                                showChatHistorySelector = showChatHistorySelector,
-                                historyListState = historyListState,
-                                onChatScreenGestureConsumed = onChatScreenGestureConsumedChange,
-                                searchQuery = chatHistorySearchQuery,
-                                onSearchQueryChange = actualViewModel::onChatHistorySearchQueryChange,
-                                activePrompt = activePrompt,
-                                historyDisplayMode = historyDisplayMode,
-                                onDisplayModeChange = { historyDisplayMode = it },
-                                autoSwitchCharacterCard = autoSwitchCharacterCard,
-                                onAutoSwitchCharacterCardChange = { autoSwitchCharacterCard = it },
-                                autoSwitchChatOnCharacterSelect = autoSwitchChatOnCharacterSelect,
-                                onAutoSwitchChatOnCharacterSelectChange = {
-                                    autoSwitchChatOnCharacterSelect = it
-                                },
-                            )
-                        }
-                    }
-
-                    ConversationDragGhostOverlay(
-                        controller = conversationDragController,
-                        modifier = Modifier.matchParentSize(),
-                    )
                 }
             }
         }
-        // 同窗轻量浮层宿主作为背景与消息层的兄弟节点挂载，为顶栏三点菜单与角色选择提供 L1 真液态玻璃折射。
+        // 统一复用 KiyoriModalSideDrawer（全高 edge-to-edge 材质、深浅色统一遮罩、
+        // 折叠屏避让、RTL 感知跟手拖动关闭、协同对话拖放引用及前台 Back 边界），
+        // 彻底消除会话历史抽屉与 AI 功能抽屉的独立容器/投影/动画差异。
+        val historyScrimDescription = stringResource(R.string.chat_history_collapse)
+        val hostAiDrawerOpen = com.kiyori.ui.components.LocalKiyoriAiDrawerOpen.current
+        LaunchedEffect(hostAiDrawerOpen, showChatHistorySelector) {
+            if (hostAiDrawerOpen && showChatHistorySelector) {
+                actualViewModel.showChatHistorySelector(false)
+            }
+        }
+        val chatHistorySearchQuery by actualViewModel.chatHistorySearchQuery.collectAsState()
+        com.kiyori.ui.components.KiyoriModalSideDrawer(
+            isOpen = showChatHistorySelector,
+            onDismiss = { actualViewModel.showChatHistorySelector(false) },
+            modifier = Modifier.matchParentSize(),
+            backHandlerEnabled = aiHostSystemBackEnabled,
+            dismissLabel = historyScrimDescription,
+            swipeToDismissEnabled = true,
+            applyInternalStatusBarPadding = true,
+            externalDragProgressProvider = drawerDragProgressProvider,
+        ) {
+            CompositionLocalProvider(
+                LocalConversationDragController provides conversationDragController,
+            ) {
+                ChatHistorySelectorPanel(
+                    actualViewModel = actualViewModel,
+                    chatHistories = displayedChatHistories,
+                    currentChatId = currentChatId ?: "",
+                    showChatHistorySelector = showChatHistorySelector,
+                    historyListState = historyListState,
+                    onChatScreenGestureConsumed = onChatScreenGestureConsumedChange,
+                    searchQuery = chatHistorySearchQuery,
+                    onSearchQueryChange = actualViewModel::onChatHistorySearchQueryChange,
+                    activePrompt = activePrompt,
+                    historyDisplayMode = historyDisplayMode,
+                    onDisplayModeChange = { historyDisplayMode = it },
+                    autoSwitchCharacterCard = autoSwitchCharacterCard,
+                    onAutoSwitchCharacterCardChange = { autoSwitchCharacterCard = it },
+                    autoSwitchChatOnCharacterSelect = autoSwitchChatOnCharacterSelect,
+                    onAutoSwitchChatOnCharacterSelectChange = {
+                        autoSwitchChatOnCharacterSelect = it
+                    },
+                )
+            }
+        }
+
+        ConversationDragGhostOverlay(
+            controller = conversationDragController,
+            modifier = Modifier.matchParentSize(),
+        )
+        // 同窗轻量浮层宿主与全高历史抽屉共享当前聊天窗口。
         CompositionLocalProvider(
             LocalLiquidGlassBackdrop provides (inputLiquidBackdrop ?: backgroundLiquidBackdrop),
         ) {

@@ -10,8 +10,6 @@ import androidx.navigation.NavController
 import com.ai.assistance.operit.terminal.TerminalManager
 import com.ai.assistance.operit.terminal.main.TerminalScreen as TerminalViewScreen
 import com.ai.assistance.operit.terminal.rememberTerminalEnv
-import com.kiyori.design.theme.kiyoriMistBackdrop
-import com.kiyori.design.theme.kiyoriMistBackdropColors
 import com.kiyori.feature.files.FileManagerScreen
 import com.kiyori.integration.ai.ProvideTerminalDrawers
 import com.kiyori.feature.toolbox.screens.apppermissions.AppPermissionsScreen
@@ -43,7 +41,7 @@ fun FileManagerToolScreen(navController: NavController, onOpenSettings: () -> Un
 
 /** 显示终端工具屏幕 */
 @Composable
-fun TerminalToolScreen(navController: NavController, forceShowSetup: Boolean = false,
+fun TerminalToolScreen(onGoBack: () -> Unit, forceShowSetup: Boolean = false,
     request: com.ai.assistance.operit.terminal.ui.EnvironmentRequest = com.ai.assistance.operit.terminal.ui.EnvironmentRequest(),
 ) {
     val context = LocalContext.current
@@ -57,7 +55,11 @@ fun TerminalToolScreen(navController: NavController, forceShowSetup: Boolean = f
     terminalEnv.environmentRequest = request
     ToolboxToolBody {
         ProvideTerminalDrawers {
-            TerminalViewScreen(env = terminalEnv, onClose = { navController.popBackStack() })
+            TerminalViewScreen(
+                env = terminalEnv,
+                systemBackEnabled = com.kiyori.ui.components.LocalIsCurrentScreen.current,
+                onClose = onGoBack,
+            )
         }
     }
 }

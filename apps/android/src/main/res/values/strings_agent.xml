@@ -309,6 +309,11 @@
     <string name="workbench_planned_by_ai">AI 规划</string>
     <string name="task_status_pending">待处理</string>
     <string name="task_status_in_progress">进行中</string>
+    <string name="chat_tool_running">工具执行中</string>
+    <string name="kiyori_full_title">查看完整标题</string>
+    <string name="chat_reveal_shortcuts">展开对话快捷栏</string>
+    <string name="chat_running_conversations">%1$d 个对话执行中</string>
+    <string name="chat_tool_results">正在整理工具结果</string>
     <string name="task_status_done">已完成</string>
     <string name="task_status_blocked">受阻</string>
     <string name="task_status_skipped">已跳过</string>
