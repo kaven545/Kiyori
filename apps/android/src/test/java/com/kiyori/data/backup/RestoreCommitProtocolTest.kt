@@ -30,8 +30,8 @@ class RestoreCommitProtocolTest {
     fun setUp() {
         DataMaintenanceCoordinator.resetForTesting()
         live = temporary.newFolder("live")
-        rollback = temporary.newFolder("rollback")
-        journal = File(temporary.root, "pending.json")
+        rollback = temporary.newFolder("rollback_test")
+        journal = File(temporary.root, RestoreTransactionRecovery.RAW_SNAPSHOT_JOURNAL_FILE_NAME)
     }
 
     @After
@@ -389,6 +389,30 @@ class RestoreCommitProtocolTest {
             RestoreTransactionJournal.PHASE_NEEDS_RECOVERY,
             RestoreTransactionRecovery.readJournal(failure.journalFile)?.phase
         )
+    }
+
+    @Test
+    fun `committed journal cannot select another transaction for cleanup`() {
+        val other = temporary.newFolder("rollback_other")
+        val original = File(other, "data").apply { writeText("unrelated") }
+        record(RestoreTransactionJournal.PHASE_COMMITTED, entry("a"))
+        val valid = checkNotNull(RestoreTransactionRecovery.readJournal(journal))
+        RestoreTransactionRecovery.writeJournalDurably(journal, valid.copy(rollbackDirPath = other.absolutePath))
+        assertTrue(RestoreTransactionRecovery.recoverPendingJournalStrict(journal) is StartupRecoveryResult.CorruptedJournal)
+        assertEquals("unrelated", original.readText())
+        assertTrue(journal.isFile)
+        assertEquals("old-a", File(rollback, "a").readText())
+    }
+
+    @Test
+    fun `cleanup preserves unexpected directories and keeps the committed journal for retry`() {
+        record(RestoreTransactionJournal.PHASE_COMMITTED, entry("a"))
+        val child = File(rollback, "unexpected").apply { mkdir() }
+        val original = File(child, "data").apply { writeText("unrelated") }
+        assertFalse(RestoreTransactionRecovery.cleanupCommittedArtifacts(journal, rollback))
+        assertEquals("unrelated", original.readText())
+        assertTrue(journal.isFile)
+        assertEquals("old-a", File(rollback, "a").readText())
     }
 
     @Test

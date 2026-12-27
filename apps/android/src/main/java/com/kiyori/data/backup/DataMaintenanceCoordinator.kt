@@ -9,6 +9,7 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.UUID
@@ -464,9 +465,28 @@ object RestoreTransactionRecovery {
         data class Corrupted(val reason: String, val cause: Throwable? = null) : JournalReadResult()
     }
 
+    // 事务目录由写入端按类型和事务 ID 唯一指定，不能把日志内的任意路径当作可清理目录。
+    private fun ownsRollbackDirectory(journalFile: File, journal: RestoreTransactionJournal): Boolean {
+        if (!journal.txId.matches(Regex("[A-Za-z0-9_-]+"))) return false
+        val expected = when (journal.kind) {
+            RestoreTransactionJournal.KIND_ROOM_DB -> {
+                if (journalFile.name != ROOM_JOURNAL_FILE_NAME) return false
+                ".restore_rollback_${journal.txId}"
+            }
+            RestoreTransactionJournal.KIND_RAW_SNAPSHOT -> {
+                if (journalFile.name != RAW_SNAPSHOT_JOURNAL_FILE_NAME) return false
+                "rollback_${journal.txId}"
+            }
+            else -> return false
+        }
+        val directory = File(journal.rollbackDirPath)
+        return directory == File(journalFile.absoluteFile.parentFile, expected) &&
+            (Files.notExists(directory.toPath(), NOFOLLOW_LINKS) || Files.isDirectory(directory.toPath(), NOFOLLOW_LINKS))
+    }
+
     internal fun readJournalStrict(journalFile: File): JournalReadResult {
-        if (!journalFile.exists()) return JournalReadResult.Absent
-        if (!journalFile.isFile) {
+        if (Files.notExists(journalFile.toPath(), NOFOLLOW_LINKS)) return JournalReadResult.Absent
+        if (!Files.isRegularFile(journalFile.toPath(), NOFOLLOW_LINKS)) {
             return JournalReadResult.Corrupted("Recovery journal path is not a regular file: ${journalFile.absolutePath}")
         }
         return try {
@@ -476,6 +496,8 @@ object RestoreTransactionRecovery {
             )
             if (parsed.txId.isBlank() || parsed.rollbackDirPath.isBlank() || parsed.phase.isBlank()) {
                 JournalReadResult.Corrupted("Recovery journal is missing required metadata fields")
+            } else if (!ownsRollbackDirectory(journalFile, parsed)) {
+                JournalReadResult.Corrupted("Recovery directory does not belong to this transaction")
             } else if (parsed.phase == RestoreTransactionJournal.PHASE_PREPARING &&
                 parsed.entries.any { it.placedSha256 != null || it.placedSizeBytes != null }
             ) {
@@ -641,8 +663,17 @@ object RestoreTransactionRecovery {
     }
 
     internal fun cleanupCommittedArtifacts(journalFile: File, rollbackDir: File): Boolean {
-        val dirRemoved = !rollbackDir.exists() || rollbackDir.deleteRecursively()
-        val journalRemoved = !journalFile.exists() || journalFile.delete()
+        // 两个写入端只创建一层普通副本。发现子目录或链接则保留已提交日志供重试。
+        val directory = rollbackDir.toPath()
+        val dirRemoved = when {
+            Files.notExists(directory, NOFOLLOW_LINKS) -> true
+            !Files.isDirectory(directory, NOFOLLOW_LINKS) -> false
+            else -> rollbackDir.listFiles()?.let { files ->
+                files.all { Files.isRegularFile(it.toPath(), NOFOLLOW_LINKS) } &&
+                    files.all { it.delete() } && rollbackDir.delete()
+            } == true
+        }
+        val journalRemoved = dirRemoved && (Files.notExists(journalFile.toPath(), NOFOLLOW_LINKS) || journalFile.delete())
         if (!dirRemoved || !journalRemoved) {
             KiyoriLogger.w(
                 TAG,

@@ -1329,8 +1329,15 @@ class WorkspaceBackupManager internal constructor(
                 writeFile = { _, objectPath, expected ->
                     val snapshot = readVerifiedSnapshot(objectPath, expected, workspaceEnv)
                     currentCoroutineContext().ensureActive()
-                    val parent = targetPath.substringBeforeLast('/', "")
-                    if (parent.isNotBlank()) ensureDirectory(parent, workspaceEnv)
+                    // 清单记录的是会话最后确认的状态。备份对象完好并不表示磁盘文件仍属于本次还原。
+                    if (currentHash != null) {
+                        check(restoreFileExists(targetPath, workspaceEnv)) { "Workspace file was removed outside this session" }
+                        readVerifiedSnapshot(targetPath, currentHash, workspaceEnv)
+                    } else {
+                        val parent = targetPath.substringBeforeLast('/', "")
+                        if (parent.isNotBlank()) ensureDirectory(parent, workspaceEnv)
+                        check(!restoreFileExists(targetPath, workspaceEnv)) { "Workspace file was created outside this session" }
+                    }
                     currentCoroutineContext().ensureActive()
                     attempted = true
                     writeBinaryBase64(targetPath, snapshot.base64, workspaceEnv)

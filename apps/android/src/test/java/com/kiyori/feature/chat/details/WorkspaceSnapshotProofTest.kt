@@ -85,8 +85,13 @@ class WorkspaceSnapshotProofTest {
                     val bytes = when (path) {
                         objectPath -> archive
                         target -> {
-                            events += "read-target"
-                            readBack()
+                            if (original != null && "write" !in events) {
+                                events += "read-before"
+                                disk
+                            } else {
+                                events += "read-target"
+                                readBack()
+                            }
                         }
                         else -> error("Unexpected read")
                     } ?: return ToolResult(tool.name, false, StringResultData(""))
@@ -146,7 +151,7 @@ class WorkspaceSnapshotProofTest {
             assertTrue(fixture.restore())
             assertArrayEquals(text.toByteArray(), fixture.disk)
             assertEquals(WorkspaceGrantStore.sha256Hex(text.toByteArray()), fixture.current.files["note.txt"])
-            assertEquals(listOf("mkdir", "write", "read-target", "manifest", "refresh"), fixture.events)
+            assertEquals(listOf("read-before", "write", "read-target", "manifest", "refresh"), fixture.events)
         }
     }
 
@@ -174,13 +179,32 @@ class WorkspaceSnapshotProofTest {
         }
     }
 
+    @Test fun externalWritesAndDeletionsAreNotReplacedBySessionSnapshots() = runTest {
+        for (externallyChanged in listOf("ext".toByteArray(), null)) {
+            val fixture = Fixture().apply { disk = externallyChanged }
+            val before = fixture.current
+            assertTrue(runCatching { fixture.restore() }.exceptionOrNull() is IllegalStateException)
+            assertArrayEquals(externallyChanged, fixture.disk)
+            assertEquals(before, fixture.current)
+            assertTrue(fixture.events.all { it == "read-before" })
+        }
+        val recreated = Fixture().apply { current = BackupManifest(2L, emptyMap()) }
+        assertTrue(runCatching { recreated.restore() }.exceptionOrNull() is IllegalStateException)
+        assertArrayEquals("new".toByteArray(), recreated.disk)
+        assertEquals(listOf("mkdir"), recreated.events)
+        val removed = Fixture().apply { current = BackupManifest(2L, emptyMap()); disk = null }
+        assertTrue(removed.restore())
+        assertArrayEquals(removed.original, removed.disk)
+        assertEquals(listOf("mkdir", "write", "read-target", "manifest", "refresh"), removed.events)
+    }
+
     @Test fun failedOrDifferentReadBackIsUnconfirmedAndNeverRetried() = runTest {
         for (actual in listOf(null, "new".toByteArray(), "bad".toByteArray())) {
             val fixture = Fixture().apply { readBack = { actual } }
             val previous = fixture.current
             val error = runCatching { fixture.restore() }.exceptionOrNull()
             assertTrue(error is IllegalStateException && error.message.orEmpty().contains("无法确认"))
-            assertEquals(listOf("mkdir", "write", "read-target"), fixture.events)
+            assertEquals(listOf("read-before", "write", "read-target"), fixture.events)
             assertEquals(previous, fixture.current)
             assertArrayEquals(fixture.original, fixture.archive)
         }
@@ -189,7 +213,7 @@ class WorkspaceSnapshotProofTest {
     @Test fun cancellationAfterWriteDoesNotPublishSuccess() = runTest {
         val fixture = Fixture().apply { readBack = { throw CancellationException("cancel") } }
         assertTrue(runCatching { fixture.restore() }.exceptionOrNull() is CancellationException)
-        assertEquals(listOf("mkdir", "write", "read-target"), fixture.events)
+        assertEquals(listOf("read-before", "write", "read-target"), fixture.events)
     }
 
     @Test fun changedManifestDuringReadBackCannotBeOverwritten() = runTest {
@@ -202,7 +226,7 @@ class WorkspaceSnapshotProofTest {
         }
         assertTrue(runCatching { fixture.restore() }.exceptionOrNull() is IllegalStateException)
         assertEquals(newer, fixture.current)
-        assertEquals(listOf("mkdir", "write", "read-target"), fixture.events)
+        assertEquals(listOf("read-before", "write", "read-target"), fixture.events)
     }
 
     @Test fun onlyTrackedUnchangedAdditionsAreRemovedAndAbsenceMustBeConfirmed() = runTest {

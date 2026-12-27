@@ -235,8 +235,8 @@ class Round3AuditVerificationTest {
 
         // Case B: missing backup while live target contains NEW_GENERATION (digest mismatch / no digest)
         val target = File(dir, "app_database").apply { writeText("NEW_GENERATION") }
-        val rollback = File(dir, "rollback").apply { mkdirs() }
-        val journal = File(dir, "recovery.json")
+        val rollback = File(dir, ".restore_rollback_tx-missing-backup").apply { mkdirs() }
+        val journal = File(dir, RestoreTransactionRecovery.ROOM_JOURNAL_FILE_NAME)
         RestoreTransactionRecovery.writeJournalDurably(
             journal,
             RestoreTransactionJournal(
