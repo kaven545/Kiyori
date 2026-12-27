@@ -16,8 +16,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -121,7 +121,8 @@ internal fun WebSessionUserscriptEditorPage(
         Box(
             modifier = modifier.fillMaxSize().kiyoriMistBackdrop(mist),
         ) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        // 背景铺满窗口，编辑区和符号栏共用剩余安全区，顶栏与页脚不再重复扣边。
+        Column(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
             UserscriptEditorHeader(
                 title =
                     script?.name
