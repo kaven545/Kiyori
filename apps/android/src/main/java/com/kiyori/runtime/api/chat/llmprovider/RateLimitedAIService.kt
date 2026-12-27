@@ -7,7 +7,31 @@ import com.ai.assistance.operit.data.model.ToolPrompt
 import com.kiyori.platform.util.stream.Stream
 import com.kiyori.platform.util.stream.TextStreamEventCarrier
 import com.kiyori.platform.util.stream.withEventChannel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Semaphore
+
+internal suspend fun <T> withRequestAdmission(
+    rateLimiter: SlidingWindowRateLimiter?,
+    concurrency: Semaphore?,
+    collect: suspend () -> T,
+): T {
+    while (true) {
+        // 先由原 FIFO 信号量预约并发。等到窗口再开时需要重新排队，不能提前扣除分钟额度。
+        concurrency?.acquire()
+        val waitMs = try {
+            currentCoroutineContext().ensureActive()
+            val remaining = rateLimiter?.tryAcquire() ?: 0L
+            if (remaining == 0L) return collect()
+            remaining
+        } finally {
+            // 只释放已取得的许可。窗口未开时先释放再等待，收集开始后的取消不退款。
+            concurrency?.release()
+        }
+        delay(waitMs)
+    }
+}
 
 class RateLimitedAIService(
     private val delegate: AIService,
@@ -57,19 +81,9 @@ class RateLimitedAIService(
             enableRetry = enableRetry
         )
         val limitedStream = com.kiyori.platform.util.stream.stream {
-            var semaphoreAcquired = false
-            try {
-                rateLimiter?.acquire()
-                concurrencySemaphore?.acquire()
-                semaphoreAcquired = true
-
+            withRequestAdmission(rateLimiter, concurrencySemaphore) {
                 delegateStream.collect { chunk ->
                     emit(chunk)
-                }
-            } finally {
-                // 等待信号量时被取消不能释放从未取得的许可，否则会放大并发额度。
-                if (semaphoreAcquired) {
-                    concurrencySemaphore?.release()
                 }
             }
         }
