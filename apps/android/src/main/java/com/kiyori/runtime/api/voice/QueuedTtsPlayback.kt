@@ -11,10 +11,9 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.api.speech.SpeechVoiceCallAudioPolicy
 import java.io.File
-import java.util.concurrent.CopyOnWriteArraySet
-import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
@@ -24,6 +23,15 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+
+/** Media3 缓冲、短暂失焦或用户暂停均保留当前句。拔线和永久失焦不允许后续句自动外放。 */
+internal fun shouldStopQueuedTts(playWhenReady: Boolean, reason: Int, suppression: Int): Boolean =
+    !playWhenReady && when (reason) {
+        Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY -> true
+        Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS ->
+            suppression != Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS
+        else -> false
+    }
 
 /**
  * 并发预取 + 严格保序播放的单一语音队列。
@@ -53,38 +61,38 @@ internal class QueuedTtsPlayback(
     data class Audio(val file: File, val stream: TtsStreamingAudio? = null, val onClose: () -> Unit = {}) {
         fun close() { try { stream?.close() } finally { onClose() } }
     }
-    private data class PreparedTask(
-        val request: Request,
-        val audioDeferred: Deferred<Audio?>,
-    ) {
-        fun cancelAndClose(scope: CoroutineScope) {
-            audioDeferred.cancel()
-            if (audioDeferred.isCompleted && !audioDeferred.isCancelled) {
-                runCatching { audioDeferred.getCompleted() }.getOrNull()?.let { ready ->
-                    scope.launch(Dispatchers.IO) { ready.close() }
-                }
-            }
+    private class PreparedTask(val request: Request) {
+        val ready = CompletableDeferred<Audio?>()
+        val released = CompletableDeferred<Unit>()
+        var preparation: Job? = null
+
+        fun cancel() {
+            preparation?.cancel()
+            // 即使旧合成暂不响应取消，也不能阻塞播放循环等待新一代。
+            ready.complete(null)
+            released.complete(Unit)
         }
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val prefetchSemaphore = Semaphore(prefetchConcurrency.coerceIn(1, 4))
-    private val requests = Channel<Request>(Channel.UNLIMITED)
-    private val prepared = Channel<PreparedTask>(
-        PREPARED_BUFFER_CAPACITY,
-        onUndeliveredElement = { task ->
-            task.cancelAndClose(scope)
-            completeRequest(task.request, false)
-        },
-    )
+    private val requests = Channel<PreparedTask>(Channel.UNLIMITED)
+    private val prepared = Channel<PreparedTask>(PREPARED_BUFFER_CAPACITY)
     private val generation = AtomicLong(0)
-    private val activeRequestCount = AtomicInteger(0)
+    // 由主线程从入队到终态持有，包括调度器已取走、尚未放入 prepared 的句子。
+    private val pending = linkedSetOf<PreparedTask>()
+    private var closed = false
     private val speaking = MutableStateFlow(false)
     private val pendingOrPlaying = MutableStateFlow(false)
-    private val activePreparations = CopyOnWriteArraySet<Deferred<Audio?>>()
     private var player: ExoPlayer? = null
     private var playerVoiceCallMode: Boolean? = null
-    private var completion: CompletableDeferred<Boolean>? = null
+
+    private class Playback(
+        val engine: ExoPlayer,
+        val listener: Player.Listener,
+        val done: CompletableDeferred<Boolean>,
+    )
+    private var playback: Playback? = null
     private var paused = false
 
     val speakingStateFlow: Flow<Boolean> = speaking.asStateFlow()
@@ -93,72 +101,66 @@ internal class QueuedTtsPlayback(
     val hasPendingOrPlaying: Boolean get() = pendingOrPlaying.value || speaking.value
 
     private fun refreshPendingState() {
-        pendingOrPlaying.value = activeRequestCount.get() > 0 || speaking.value
+        pendingOrPlaying.value = pending.isNotEmpty() || speaking.value
     }
 
-    private fun completeRequest(request: Request, played: Boolean) {
-        if (request.completion.complete(played)) {
-            val remaining = activeRequestCount.decrementAndGet().coerceAtLeast(0)
-            if (remaining == 0) activeRequestCount.set(0)
-            refreshPendingState()
+    private fun terminate(failed: PreparedTask? = null, error: Exception? = null) {
+        if (failed != null && failed !in pending) return
+        generation.incrementAndGet()
+        val abandoned = pending.toList()
+        pending.clear()
+        val active = playback
+        paused = false
+        // 先摘除所有旧状态，再唤醒等待者。完成回调中可能立即提交新句。
+        while (requests.tryReceive().isSuccess) { /* 已由 abandoned 接管 */ }
+        while (prepared.tryReceive().isSuccess) { /* 同上 */ }
+        if (active != null) detach(active)
+        refreshPendingState()
+        active?.done?.complete(false)
+        abandoned.forEach { it.cancel() }
+        abandoned.forEach { task ->
+            if (task === failed && error != null) task.request.completion.completeExceptionally(error)
+            else task.request.completion.complete(false)
         }
     }
 
-    private fun failRequest(request: Request, failure: Throwable) {
-        if (request.completion.completeExceptionally(failure)) {
-            val remaining = activeRequestCount.decrementAndGet().coerceAtLeast(0)
-            if (remaining == 0) activeRequestCount.set(0)
-            refreshPendingState()
+    // 创建音频的 IO 协程始终拥有关闭责任。移交与取消相遇、未送达、停播和关闭都只走一次 finally。
+    private suspend fun prepare(task: PreparedTask) {
+        var audio: Audio? = null
+        try {
+            prefetchSemaphore.withPermit {
+                if (isCurrent(task.request)) audio = prepareAudio(task.request)
+            }
+            if (isCurrent(task.request) && task.ready.complete(audio) && audio != null) {
+                task.released.await()
+            }
+        } catch (cancelled: CancellationException) {
+            task.ready.cancel(cancelled)
+            throw cancelled
+        } catch (error: Exception) {
+            task.ready.completeExceptionally(error)
+        } finally {
+            try {
+                audio?.close()
+            } catch (error: Exception) {
+                AppLogger.w("QueuedTtsPlayback", "Audio cleanup failed (${error.javaClass.simpleName})")
+            }
         }
     }
 
     init {
         // 调度协程：按提交顺序为每条请求派生有界并发合成任务，立即按序投入 prepared 管道。
-        scope.launch(Dispatchers.IO) {
-            for (request in requests) {
+        scope.launch {
+            for (task in requests) {
+                if (task !in pending) continue
                 try {
-                    if (!isCurrent(request)) {
-                        completeRequest(request, false)
-                        continue
-                    }
-                    // 与 stop 在同一线程登记任务，消除“stop 后才登记旧下载”的竞态窗口。
-                    val task: Deferred<Audio?>? = withContext(Dispatchers.Main.immediate) {
-                        if (!isCurrent(request)) {
-                            null
-                        } else {
-                            scope.async(Dispatchers.IO, start = CoroutineStart.LAZY) {
-                                prefetchSemaphore.withPermit {
-                                    if (!isCurrent(request)) return@withPermit null
-                                    var created: Audio? = null
-                                    try {
-                                        created = prepareAudio(request)
-                                        if (created != null && !isCurrent(request)) {
-                                            created.close()
-                                            return@withPermit null
-                                        }
-                                        created
-                                    } catch (cancelled: CancellationException) {
-                                        created?.close()
-                                        throw cancelled
-                                    }
-                                }
-                            }.also { deferred ->
-                                activePreparations.add(deferred)
-                                deferred.invokeOnCompletion { activePreparations.remove(deferred) }
-                                deferred.start()
-                            }
-                        }
-                    }
-                    if (task == null) {
-                        completeRequest(request, false)
-                        continue
-                    }
-                    prepared.send(PreparedTask(request, task))
+                    task.preparation = scope.launch(Dispatchers.IO) { prepare(task) }
+                    prepared.send(task)
                 } catch (cancelled: CancellationException) {
-                    completeRequest(request, false)
-                    if (!currentCoroutineContext().isActive) throw cancelled
+                    terminate(task, cancelled)
+                    throw cancelled
                 } catch (failure: Exception) {
-                    failRequest(request, failure)
+                    terminate(task, failure)
                 }
             }
         }
@@ -166,33 +168,23 @@ internal class QueuedTtsPlayback(
         // 播放协程：严格按 FIFO 顺序等待就绪音频并播放，保证顺序不乱、句间衔接最短。
         scope.launch {
             for (task in prepared) {
-                var readyAudio: Audio? = null
+                if (task !in pending) continue
                 try {
-                    if (!isCurrent(task.request)) {
-                        task.cancelAndClose(scope)
-                        completeRequest(task.request, false)
-                        continue
-                    }
-                    readyAudio = try {
-                        task.audioDeferred.await()
-                    } catch (cancelled: CancellationException) {
-                        if (!currentCoroutineContext().isActive) throw cancelled
-                        null
-                    }
-                    if (readyAudio == null || !isCurrent(task.request)) {
-                        completeRequest(task.request, false)
-                    } else {
-                        completeRequest(task.request, play(task.request, readyAudio))
+                    val audio = task.ready.await()
+                    if (task !in pending) continue
+                    if (audio == null || !play(task.request, audio)) {
+                        terminate(task)
+                    } else if (pending.remove(task)) {
+                        refreshPendingState()
+                        task.request.completion.complete(true)
                     }
                 } catch (cancelled: CancellationException) {
-                    completeRequest(task.request, false)
-                    throw cancelled
+                    terminate(task, cancelled)
+                    currentCoroutineContext().ensureActive()
                 } catch (failure: Exception) {
-                    failRequest(task.request, failure)
+                    terminate(task, failure)
                 } finally {
-                    readyAudio?.let { audio ->
-                        withContext(NonCancellable + Dispatchers.IO) { audio.close() }
-                    }
+                    task.released.complete(Unit)
                 }
             }
         }
@@ -210,10 +202,9 @@ internal class QueuedTtsPlayback(
     ): CompletableDeferred<Boolean> =
         withContext(Dispatchers.Main.immediate) {
             if (interrupt) stop()
+            if (closed) return@withContext CompletableDeferred(false)
             val deferred = CompletableDeferred<Boolean>()
-            activeRequestCount.incrementAndGet()
-            refreshPendingState()
-            requests.send(
+            val task = PreparedTask(
                 Request(
                     text = text,
                     rate = rate,
@@ -226,6 +217,9 @@ internal class QueuedTtsPlayback(
                     onStarted = onStarted,
                 )
             )
+            pending.add(task)
+            if (requests.trySend(task).isFailure) terminate(task)
+            refreshPendingState()
             deferred
         }
 
@@ -240,51 +234,41 @@ internal class QueuedTtsPlayback(
     fun isCurrent(request: Request): Boolean = request.generation == generation.get()
 
     suspend fun stop(): Boolean = withContext(Dispatchers.Main.immediate) {
-        generation.incrementAndGet()
-        activePreparations.toList().forEach { it.cancel() }
-        activePreparations.clear()
-        paused = false
-        while (true) {
-            val pendingReq = requests.tryReceive().getOrNull() ?: break
-            completeRequest(pendingReq, false)
-        }
-        while (true) {
-            val task = prepared.tryReceive().getOrNull() ?: break
-            task.cancelAndClose(scope)
-            completeRequest(task.request, false)
-        }
-        completion?.complete(false)
-        player?.stop()
-        player?.clearMediaItems()
-        speaking.value = false
-        activeRequestCount.set(0)
-        pendingOrPlaying.value = false
+        terminate()
         true
     }
 
     // 准备阶段也保留暂停意图；下一句就绪后不能自行恢复播放。
     suspend fun pause(): Boolean = withContext(Dispatchers.Main.immediate) {
+        if (closed) return@withContext false
         paused = true
-        player?.pause()
+        playback?.engine?.pause()
         speaking.value = false
         true
     }
 
     suspend fun resume(): Boolean = withContext(Dispatchers.Main.immediate) {
+        if (closed) return@withContext false
+        if (!paused) return@withContext true
         paused = false
-        player?.play()
+        playback?.takeIf { it.done.isActive }?.engine?.play()
         true
     }
 
     fun shutdown() {
         scope.launch {
+            if (closed) return@launch
+            closed = true
             stop()
-            player?.release()
-            player = null
-            playerVoiceCallMode = null
-            requests.close()
-            prepared.cancel()
-            scope.cancel()
+            try {
+                player?.release()
+            } finally {
+                player = null
+                playerVoiceCallMode = null
+                requests.close()
+                prepared.cancel()
+                scope.cancel()
+            }
         }
     }
 
@@ -296,59 +280,90 @@ internal class QueuedTtsPlayback(
         }
         if (playerVoiceCallMode != voiceCallActive) {
             val usage = if (voiceCallActive) C.USAGE_VOICE_COMMUNICATION else C.USAGE_MEDIA
-            engine.setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
-                    .setUsage(usage)
-                    .build(),
-                true,
-            )
+            try {
+                engine.setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
+                        .setUsage(usage)
+                        .build(),
+                    true,
+                )
+            } catch (unsupported: IllegalArgumentException) {
+                // 设备或 Media3 不接受通话用途与自动焦点的组合时，不能偷换为媒体外放。
+                player = null
+                playerVoiceCallMode = null
+                runCatching { engine.release() }.onFailure { unsupported.addSuppressed(it) }
+                if (voiceCallActive) throw IllegalStateException("当前播放器不支持通话语音的自动焦点", unsupported)
+                throw unsupported
+            }
             playerVoiceCallMode = voiceCallActive
         }
         return engine
     }
 
+    private fun detach(active: Playback) {
+        if (playback !== active) return
+        playback = null
+        speaking.value = false
+        try {
+            active.engine.removeListener(active.listener)
+            active.engine.stop()
+            active.engine.clearMediaItems()
+        } catch (error: Exception) {
+            player = null
+            playerVoiceCallMode = null
+            runCatching { active.engine.release() }
+            AppLogger.w("QueuedTtsPlayback", "Player cleanup failed (${error.javaClass.simpleName})")
+        }
+    }
+
     private suspend fun play(request: Request, audio: Audio): Boolean {
         val engine = ensurePlayer()
+        if (!isCurrent(request)) return false
         val done = CompletableDeferred<Boolean>()
-        completion = done
+        fun current() = playback?.done === done && done.isActive && isCurrent(request)
         var started = false
         val listener = object : Player.Listener {
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (current() && shouldStopQueuedTts(playWhenReady, reason, engine.playbackSuppressionReason)) {
+                    done.complete(false)
+                }
+            }
+
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (!current()) return
                 speaking.value = isPlaying
                 refreshPendingState()
-                if (isPlaying && !started && isCurrent(request)) {
+                if (isPlaying && !started && current()) {
                     started = true
                     request.onStarted?.invoke()
                 }
             }
 
             override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_ENDED) done.complete(true)
+                if (state == Player.STATE_ENDED && current()) done.complete(true)
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                done.completeExceptionally(error)
+                if (current()) done.completeExceptionally(error)
             }
         }
-        engine.addListener(listener)
+        val active = Playback(engine, listener, done)
+        playback = active
         try {
+            engine.addListener(listener)
             val factory = audio.stream?.factory() ?: DefaultDataSource.Factory(context)
             val source = ProgressiveMediaSource.Factory(factory)
                 // 合成请求不允许播放器隐式重新 POST；失败直接交还现有语音错误通道。
                 .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(0))
                 .createMediaSource(MediaItem.fromUri(Uri.fromFile(audio.file)))
-            engine.skipSilenceEnabled = request.skipSilence
-            engine.setMediaSource(source)
-            engine.playWhenReady = !paused
-            engine.prepare()
+            if (current()) engine.skipSilenceEnabled = request.skipSilence
+            if (current()) engine.setMediaSource(source)
+            if (current()) engine.playWhenReady = !paused
+            if (current()) engine.prepare()
             return done.await() && isCurrent(request)
         } finally {
-            engine.removeListener(listener)
-            engine.stop()
-            engine.clearMediaItems()
-            completion = null
-            speaking.value = false
+            detach(active)
             refreshPendingState()
         }
     }
