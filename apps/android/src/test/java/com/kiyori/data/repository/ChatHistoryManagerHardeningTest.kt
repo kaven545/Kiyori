@@ -21,14 +21,17 @@ import com.kiyori.runtime.chat.ConversationCompactionUsage
 import com.kiyori.runtime.chat.ConversationToolResultPruningReport
 import java.io.ByteArrayInputStream
 import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
+import java.io.OutputStream
 import java.lang.reflect.InvocationTargetException
+import java.nio.file.Files
+import java.nio.file.attribute.BasicFileAttributes
 import java.security.KeyPairGenerator
 import java.security.Signature
 import java.util.Base64
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -187,14 +190,14 @@ class ChatHistoryManagerHardeningTest {
         }
         val partial = File(temporary.root, "cancel.json")
         expectCancellation { invoke(manager, "exportOperitArchiveJsonStream", partial, listOf(history())) }
-        assertFalse(partial.exists())
+        assertFailedExportDisposition(partial)
     }
 
-    @Test fun writerFailureClosesRealHandleAndDeletesPartialTarget() = withManager { manager, _ ->
-        val target = File(temporary.root, "broken.zip")
-        var opened: FileOutputStream? = null
+    @Test fun writerFailureClosesRealHandleAndDeletesPartialTarget() = runBlocking {
+        var opened: OutputStream? = null
         for (cancel in listOf(true, false)) {
-            val write: suspend (FileOutputStream) -> Unit = { output ->
+            val target = File(temporary.root, "broken-$cancel.zip")
+            val write: suspend (OutputStream) -> Unit = { output ->
                 opened = output
                 ZipOutputStream(output).use { zip ->
                     zip.putNextEntry(ZipEntry("chat.md"))
@@ -204,14 +207,49 @@ class ChatHistoryManagerHardeningTest {
                 }
             }
             try {
-                invoke(manager, "writeExportFile", target, write)
+                writeChatExportFile(target, write = write)
                 fail("write failure was swallowed")
             } catch (expected: Exception) {
                 if (cancel) assertTrue(expected is CancellationException) else assertEquals("write-failed", expected.message)
             }
-            assertFalse(target.exists())
+            assertFailedExportDisposition(target)
             try { requireNotNull(opened).write(1); fail("stream is still open") }
             catch (_: IOException) { /* 底层句柄已关闭。 */ }
+        }
+    }
+
+    @Test fun bothExportEntrancesReturnReadableFilesAndKeepZipEntriesDistinct() = withManager { manager, db ->
+        db.chatDao().insertChat(ChatEntity(id = "one", title = "a/b"))
+        db.chatDao().insertChat(ChatEntity(id = "two", title = "a:b"))
+        db.chatDao().insertChat(ChatEntity(id = "member", title = "child", isSubagent = true))
+        val selected = setOf("one", "two", "member")
+        for (format in ExportFormat.values()) {
+            val all = File(requireNotNull(manager.exportChatHistoriesToDownloads(format)))
+            val original = all.readBytes()
+            val result = requireNotNull(manager.exportChatHistoriesToDownloads(selected, format, null))
+            val subset = File(result.filePath)
+            assertEquals(2, result.chatCount)
+            assertNotEquals(all, subset)
+            assertArrayEquals(original, all.readBytes())
+            assertTrue(original.isNotEmpty())
+            when (format) {
+                ExportFormat.JSON, ExportFormat.CSV -> {
+                    assertEquals("json", subset.extension)
+                    val chats = org.json.JSONObject(subset.readText()).getJSONArray("chats")
+                    assertEquals(2, chats.length())
+                    assertEquals(setOf("one", "two"), (0..1).map { chats.getJSONObject(it).getString("id") }.toSet())
+                }
+                ExportFormat.MARKDOWN -> ZipFile(subset).use { zip ->
+                    assertEquals(2, zip.size())
+                    assertEquals(setOf("a_b.md", "a_b (1).md"), zip.entries().asSequence().map { it.name }.toSet())
+                }
+                ExportFormat.HTML, ExportFormat.TXT -> {
+                    val text = subset.readText()
+                    assertTrue(text.contains("a/b"))
+                    assertTrue(text.contains("a:b"))
+                    assertFalse(text.contains("fixture"))
+                }
+            }
         }
     }
 
@@ -235,7 +273,7 @@ class ChatHistoryManagerHardeningTest {
                     if (cancel) assertTrue(expected is CancellationException) else assertTrue(expected is IOException)
                 }
                 assertTrue(interrupted)
-                assertFalse(target.exists())
+                assertFailedExportDisposition(target)
             }
         }
     }
@@ -285,19 +323,18 @@ class ChatHistoryManagerHardeningTest {
             }
         }
         assertTrue(cancelledDuringWrite)
-        assertFalse(target.exists())
+        assertFailedExportDisposition(target)
     }
 
     @Test fun publicDownloadsExportCleansFailureAndPreservesNullVersusCancellation() = withManager { manager, database ->
         database.messageDao().insertMessage(MessageEntity(chatId = "chat", sender = "user", content = "长".repeat(4_000_000), timestamp = 2L, orderIndex = 0))
         val directory = KiyoriBackupPaths.chatDir()
-        val originalFiles = directory.listFiles().orEmpty().map { it.name }.toSet()
         for (cancel in listOf(true, false)) {
-            var failedAfterCreation = false
+            val originalFiles = directory.listFiles().orEmpty().map { it.name }.toSet()
+            var partial: File? = null
             val callback: (ChatExportProgress) -> Unit = {
                 if (it.processedCharacters > 0) {
-                    assertTrue(directory.listFiles().orEmpty().any { file -> file.name !in originalFiles })
-                    failedAfterCreation = true
+                    partial = directory.listFiles().orEmpty().single { file -> file.name !in originalFiles }
                     if (cancel) throw CancellationException("public-export-cancel") else throw IOException("public-export-io")
                 }
             }
@@ -306,8 +343,20 @@ class ChatHistoryManagerHardeningTest {
             } else {
                 assertNull(manager.exportChatHistoriesToDownloads(setOf("chat"), ExportFormat.TXT, callback))
             }
-            assertTrue(failedAfterCreation)
-            assertEquals(originalFiles, directory.listFiles().orEmpty().map { it.name }.toSet())
+            val target = requireNotNull(partial)
+            assertFailedExportDisposition(target)
+            val remaining = directory.listFiles().orEmpty().map { it.name }.toSet()
+            assertEquals(originalFiles, remaining - target.name)
+        }
+    }
+
+    private fun assertFailedExportDisposition(target: File) {
+        // 同一测试文件系统若不提供文件键，不能凭名称或时间删除候选。
+        val parent = requireNotNull(target.parentFile)
+        if (Files.readAttributes(parent.toPath(), BasicFileAttributes::class.java).fileKey() == null) {
+            assertTrue(target.isFile)
+        } else {
+            assertFalse(target.exists())
         }
     }
 

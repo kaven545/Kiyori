@@ -68,12 +68,18 @@ import java.io.BufferedOutputStream
 import java.io.BufferedWriter
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.io.FileOutputStream
+import java.io.FilterOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.InputStreamReader
+import java.io.OutputStream
 import java.io.OutputStreamWriter
 import java.nio.charset.StandardCharsets
+import java.nio.file.FileAlreadyExistsException
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.StandardOpenOption
+import java.nio.file.attribute.BasicFileAttributes
 import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.time.Instant
@@ -122,6 +128,75 @@ data class ChatExportResult(
     val filePath: String,
     val chatCount: Int,
 )
+
+private fun chatExportAttributes(file: File): BasicFileAttributes {
+    val attrs = Files.readAttributes(file.toPath(), BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+    check(attrs.isRegularFile) { "Chat export target is no longer a regular file" }
+    return attrs
+}
+
+private class ChatExportCleanupException(cause: Throwable? = null) :
+    IOException("Could not confirm chat export cleanup; an incomplete file may remain", cause)
+
+internal suspend fun writeChatExportFile(
+    requested: File,
+    attributes: (File) -> BasicFileAttributes = ::chatExportAttributes,
+    write: suspend (OutputStream) -> Unit,
+): File {
+    var candidate = requested
+    var suffix = 0
+    while (true) {
+        currentCoroutineContext().ensureActive()
+        // 只有打开目标时的重名才换名。写入期间的异常不能触发重试或重放导出。
+        val output = try {
+            Files.newOutputStream(candidate.toPath(), StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)
+        } catch (_: FileAlreadyExistsException) {
+            suffix++
+            val extension = requested.extension.let { if (it.isEmpty()) "" else ".$it" }
+            candidate = File(requested.parentFile, "${requested.nameWithoutExtension}_$suffix$extension")
+            continue
+        }
+        // CREATE_NEW 隔离并发导出。长度只能排除异常，不能证明路径归属或防止跨进程换名。
+        var createdKey: Any? = null
+        var written = 0L
+        try {
+            val counted = object : FilterOutputStream(output) {
+                override fun write(b: Int) {
+                    out.write(b)
+                    written++
+                }
+
+                override fun write(b: ByteArray, off: Int, len: Int) {
+                    out.write(b, off, len)
+                    written += len
+                }
+            }
+            counted.use {
+                val initial = attributes(candidate)
+                check(initial.size() == 0L) { "Chat export target was replaced" }
+                createdKey = initial.fileKey()
+                currentCoroutineContext().ensureActive()
+                write(it)
+            }
+            currentCoroutineContext().ensureActive()
+            val finished = attributes(candidate)
+            check(finished.fileKey() == createdKey && finished.size() == written) { "Chat export target was replaced" }
+            return candidate
+        } catch (failure: Throwable) {
+            try {
+                val current = attributes(candidate)
+                if (createdKey != null && createdKey == current.fileKey() && written == current.size()) {
+                    Files.deleteIfExists(candidate.toPath())
+                } else {
+                    failure.addSuppressed(ChatExportCleanupException())
+                }
+            } catch (cleanup: Exception) {
+                failure.addSuppressed(ChatExportCleanupException(cleanup))
+            }
+            throw failure
+        }
+    }
+}
 
 internal fun selectChatHistoriesForExport(
     chatHistories: List<ChatHistory>,
@@ -314,28 +389,12 @@ class ChatHistoryManager private constructor(private val context: Context) {
         return auditSnapshot.toOperitArchivedChat(includeAudit = true)
     }
 
-    private suspend fun <T> writeExportFile(file: File, write: suspend (FileOutputStream) -> T): T {
-        currentCoroutineContext().ensureActive()
-        try {
-            return FileOutputStream(file).use { output ->
-                val result = write(output)
-                currentCoroutineContext().ensureActive()
-                result
-            }
-        } catch (failure: Throwable) {
-            if (file.exists() && !file.delete()) {
-                AppLogger.w(TAG, "无法删除未完成的聊天导出文件: ${file.absolutePath}")
-            }
-            throw failure
-        }
-    }
-
     private suspend fun exportOperitArchiveJsonStream(
         file: File,
         chatHistories: List<ChatHistory>,
-    ) {
-        AppLogger.d(TAG, "开始流式导出 Operit 聊天记录，共 ${chatHistories.size} 个会话，目标=${file.absolutePath}")
-        writeExportFile(file) { output ->
+    ): File {
+        AppLogger.d(TAG, "开始流式导出 Operit 聊天记录，共 ${chatHistories.size} 个会话")
+        val exported = writeChatExportFile(file) { output ->
             OutputStreamWriter(output, StandardCharsets.UTF_8).use { streamWriter ->
                 BufferedWriter(streamWriter).use { writer ->
                     writer.append("{\n")
@@ -372,7 +431,8 @@ class ChatHistoryManager private constructor(private val context: Context) {
                 }
             }
         }
-        AppLogger.d(TAG, "流式导出 Operit 聊天记录完成，共 ${chatHistories.size} 个会话，目标=${file.absolutePath}")
+        AppLogger.d(TAG, "流式导出 Operit 聊天记录完成，共 ${chatHistories.size} 个会话")
+        return exported
     }
 
     private fun <T> decodeStreamElement(
@@ -3715,7 +3775,6 @@ class ChatHistoryManager private constructor(private val context: Context) {
         onProgress: ((ChatExportProgress) -> Unit)?,
     ): ChatExportResult? =
         withContext(Dispatchers.IO) {
-            var pendingExportFile: File? = null
             try {
                 // 直接从 Room 读取快照，避免惰性 StateFlow 尚未发出首帧时误读初始空列表。
                 val allChatHistories = chatDao.getAllChats().first().map { it.toChatHistory() }
@@ -3760,9 +3819,8 @@ class ChatHistoryManager private constructor(private val context: Context) {
                     ExportFormat.MARKDOWN -> {
                         val completeHistories = loadDisplayHistories(chatHistoriesBasic)
                         val zipFile = File(exportDir, "chat_backup_$timestamp.zip")
-                        pendingExportFile = zipFile
                         val usedNames = HashSet<String>()
-                        writeExportFile(zipFile) { output ->
+                        writeChatExportFile(zipFile) { output ->
                             BufferedOutputStream(output).use { buffered ->
                                 ZipOutputStream(buffered).use { zos ->
                                     for (history in completeHistories) {
@@ -3792,19 +3850,14 @@ class ChatHistoryManager private constructor(private val context: Context) {
                                 }
                             }
                         }
-                        zipFile
                     }
 
-                    ExportFormat.JSON -> {
-                        val file = File(exportDir, "chat_backup_$timestamp.json")
-                        pendingExportFile = file
-                        exportOperitArchiveJsonStream(file, chatHistoriesBasic)
-                        file
-                    }
+                    ExportFormat.JSON, ExportFormat.CSV ->
+                        exportOperitArchiveJsonStream(File(exportDir, "chat_backup_$timestamp.json"), chatHistoriesBasic)
 
-                    ExportFormat.HTML -> {
-                        val file = File(exportDir, "chat_backup_$timestamp.html")
-                        pendingExportFile = file
+                    ExportFormat.HTML, ExportFormat.TXT -> {
+                        val extension = if (format == ExportFormat.HTML) "html" else "txt"
+                        val file = File(exportDir, "chat_backup_$timestamp.$extension")
                         if (useStreamingTextExport) {
                             exportLongTextHistories(
                                 file = file,
@@ -3818,53 +3871,25 @@ class ChatHistoryManager private constructor(private val context: Context) {
                             )
                         } else {
                             val completeHistories = loadDisplayHistories(chatHistoriesBasic)
-                            file.writeText(HtmlExporter.exportMultiple(context, completeHistories))
+                            val text = if (format == ExportFormat.HTML) {
+                                HtmlExporter.exportMultiple(context, completeHistories)
+                            } else {
+                                TextExporter.exportMultiple(context, completeHistories)
+                            }
+                            writeChatExportFile(file) { output ->
+                                output.writer(StandardCharsets.UTF_8).use { it.write(text) }
+                            }
                         }
-                        file
-                    }
-
-                    ExportFormat.TXT -> {
-                        val file = File(exportDir, "chat_backup_$timestamp.txt")
-                        pendingExportFile = file
-                        if (useStreamingTextExport) {
-                            exportLongTextHistories(
-                                file = file,
-                                format = format,
-                                chatHistories = chatHistoriesBasic,
-                                totalMessageCount = messageDao.getMessageCountsByChatId()
-                                    .filter { it.chatId in exportedChatIds }
-                                    .sumOf { it.count },
-                                totalTextCharacters = totalTextCharacters,
-                                onProgress = onProgress,
-                            )
-                        } else {
-                            val completeHistories = loadDisplayHistories(chatHistoriesBasic)
-                            file.writeText(TextExporter.exportMultiple(context, completeHistories))
-                        }
-                        file
-                    }
-
-                    ExportFormat.CSV -> {
-                        val file = File(exportDir, "chat_backup_$timestamp.json")
-                        pendingExportFile = file
-                        exportOperitArchiveJsonStream(file, chatHistoriesBasic)
-                        file
                     }
                 }
 
-                pendingExportFile = null
                 ChatExportResult(
                     filePath = exportFile.absolutePath,
                     chatCount = chatHistoriesBasic.size,
                 )
             } catch (e: Exception) {
-                pendingExportFile?.let { incompleteFile ->
-                    if (incompleteFile.exists() && !incompleteFile.delete()) {
-                        AppLogger.w(
-                            TAG,
-                            "无法删除未完成的聊天导出文件: ${incompleteFile.absolutePath}"
-                        )
-                    }
+                if (e.suppressed.any { it is ChatExportCleanupException }) {
+                    AppLogger.w(TAG, "无法确认聊天导出文件已清理，备份目录可能留有未完成的文件")
                 }
                 if (e is CancellationException) throw e
                 AppLogger.e(TAG, "导出聊天记录失败", e)
@@ -3879,14 +3904,14 @@ class ChatHistoryManager private constructor(private val context: Context) {
         totalMessageCount: Int,
         totalTextCharacters: Long,
         onProgress: ((ChatExportProgress) -> Unit)?,
-    ) {
+    ): File {
         check(format == ExportFormat.HTML || format == ExportFormat.TXT)
 
         val progressReporter = ChatExportProgressReporter(totalTextCharacters, onProgress)
         progressReporter.report(force = true)
 
         val exportContext = currentCoroutineContext()
-        writeExportFile(file) { output ->
+        return writeChatExportFile(file) { output ->
             OutputStreamWriter(output, StandardCharsets.UTF_8).use { streamWriter ->
                 BufferedWriter(streamWriter, TEXT_EXPORT_WRITER_BUFFER_SIZE).use { writer ->
                     when (format) {
