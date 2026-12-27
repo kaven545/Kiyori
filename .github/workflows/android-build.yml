@@ -78,6 +78,7 @@ on:
       - crates/**
       - tools/mihomo_runtime/**
       - tools/mihomo_parent_launcher/**
+      - tools/shell_identity_launcher/**
       - tools/mcp_bridge/**
       - tools/example_packages/packages_whitelist.txt
       - tools/example_packages/sync_example_packages.py

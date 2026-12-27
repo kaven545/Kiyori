@@ -103,6 +103,12 @@ ctest --test-dir work/quickjs-host --output-on-failure
 - 翻译资源：运行 AAPT2 resource compile 检查资源语法，不执行 resource link 或完整 Android 构建
 - Kotlin/Java 和普通 Android 资源：运行 JVM unit tests 与 Android lint
 - Native、Gradle 和构建输入：运行 assemble、JVM unit tests 与 Android lint
+- `tools/shell_identity_launcher/**` 与 `tools/mihomo_parent_launcher/**` 分别生成 APK 的
+  `assets/operit_shell_exec` 和 `lib/arm64-v8a/libkiyori_mihomo_launcher.so`。两个目录的变更
+  都选择 PR 完整 Android 检查和已有的 main push Debug 构建。用项目虚拟环境运行
+  `python -B -m unittest ci.test.test_pr_check ci.test.test_route_coverage`，对照
+  [真实输入与待核路径](../config/ci/routes.toml)、工作流任务和 Gradle 接线。
+  离线检查不执行 Actions 或 Gradle，真实触发、构建结果和 APK 内容仍需分别验收。
 - 阅读模块与共享 Gradle 输入变更时，完整 PR 检查追加 `:reader:testDebugUnitTest`。Android Build 的 JVM 步骤也覆盖阅读模块。全量结果需合并 `testDebugPureJvmUnitTest` 与 `testDebugUnitTest` 两份 XML 目录，定向 `--tests` 只读后者。
 - `buildSrc/**`：进入完整 Android lane；任务行为测试由 `:buildSrc:test` 执行，应用注册和 Variant 接线由 APK 构建验证
 - `tools/mcp_bridge/**`：进入完整 Android lane；先按 lockfile 构建并同步 bridge 资产，运行本地

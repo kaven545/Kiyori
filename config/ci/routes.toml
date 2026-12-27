@@ -1,0 +1,35 @@
+# 原生启动器的两份投影由 ci/test/test_route_coverage.py 校验。
+# tools/<目录>/** 在 PR 进入 android_full，在 main push 进入 Android Build。
+# 该表只供离线对照，不参与授予工作流权限或选择发布制品。
+[launcher.shell_identity_launcher]
+task = "buildShellIdentityLauncher"
+source_set = "assets"
+output = "operit_shell_exec"
+
+[launcher.mihomo_parent_launcher]
+task = "buildMihomoParentDeathLauncher"
+source_set = "jniLibs"
+output = "arm64-v8a/libkiyori_mihomo_launcher.so"
+
+# 真实对照样本。值为 PR 完整检查在宿主任务之外追加的模块任务。
+[full_and_push]
+"tools/mcp_bridge/package-lock.json" = []
+"libraries/reader/app/src/main/java/io/legado/app/data/AppDatabase.kt" = [":reader:testDebugUnitTest"]
+"build.gradle.kts" = [":reader:testDebugUnitTest"]
+
+# 这些输入已进入 PR 完整检查，main 的路径过滤仍待专项确认。
+# 后续补齐 push 时移至 full_and_push，测试不要求缺口永久存在。
+[full_pending_push]
+"tools/office_native_build/source_lock.json" = []
+"tools/realsr_runtime/source.properties" = []
+"apps/codex-runtime/build.gradle.kts" = [":codex-runtime:testDebugUnitTest", ":codex-runtime:assembleDebug"]
+"apps/antigravity-runtime/build.gradle.kts" = [":antigravity-runtime:testDebugUnitTest"]
+"libraries/agent-runtime-contract/src/main/aidl/com/kiyori/engine/ipc/RuntimeHello.aidl" = [
+    ":codex-runtime:testDebugUnitTest",
+    ":codex-runtime:assembleDebug",
+    ":antigravity-runtime:testDebugUnitTest",
+]
+
+# FFmpeg 输出合同由 prepare_mpv_player_dependency.py 消费，PR 和 push 路由均待确认。
+[pending_both]
+"tools/ffmpegkit_native_build/closure_manifest.json" = []
