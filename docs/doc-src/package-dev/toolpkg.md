@@ -414,6 +414,11 @@ interface PromptTurn {
 - `{ action: 'consume', message?: string, clearInput?: boolean }`
 - 或对应的 `Promise`
 
+同一次提交中，各包按加载顺序处理，包内按注册 ID 排序。每次替换后，后续钩子收到新正文，
+选区折叠到正文末尾。`allow`、空返回或缺失字符串正文的替换请求保留此前的替换。
+显式传入 `{ action: "replace", text: "" }` 可以清空正文。普通发送和排队发送都将最后一次替换
+交给后续宿主钩子。若遇到 `block` 或 `consume`，立即停止处理，本次不向模型发送消息。
+
 ### 聊天消息持久化返回
 
 `message_persisted` 的返回值会被忽略。

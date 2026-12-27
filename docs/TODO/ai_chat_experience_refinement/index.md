@@ -4,6 +4,15 @@ status: verification_pending
 
 # AI 对话全界面与交互优化
 
+## 2026-12-27 输入插件改写与发送
+
+状态为 `verification_pending`。普通发送和排队发送共用[输入钩子契约](../../doc-src/package-dev/toolpkg.md#聊天输入框返回chatinputhookreturn)。
+本轮只处理 ToolPkg 到宿主提交链的最终文本交接，保留原有提交回执、取消、超时和队列恢复规则。
+
+1. 先核对包间加载顺序、包内注册 ID 顺序与后续钩子的正文和光标位置。
+2. 用 `HookInput73Test` 和 `ChatInputHookSubmissionTest` 复核替换后放行、阻断及消费。普通和排队入口应各只接收一次最终正文。
+3. 主机另验真实插件、附件快照、超时提示与切换聊天后的取消。本轮未运行测试、构建或设备验收。
+
 ## 2026-12-21 对话执行过程与滚动稳定性
 
 状态为 `verification_pending`。从 `fa9fbe2ef993a657bebcafcc15a313ed31e525ac` 的原生 Android 光标、气泡两套入口开始。

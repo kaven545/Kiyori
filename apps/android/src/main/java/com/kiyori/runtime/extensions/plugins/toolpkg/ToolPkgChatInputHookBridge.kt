@@ -27,14 +27,6 @@ internal object ToolPkgChatInputHookBridge {
             syncToolPkgRegistrations(activeContainers)
         }
 
-    private object Bridge : ChatInputHook {
-        override val id: String = "builtin.toolpkg.chat-input-hook-bridge"
-
-        override suspend fun onEvent(context: ChatInputHookContext): ChatInputHookResult? {
-            return dispatchChatInputHooks(context)
-        }
-    }
-
     fun register() {
         if (!installed.compareAndSet(false, true)) {
             return
@@ -46,18 +38,37 @@ internal object ToolPkgChatInputHookBridge {
         syncToolPkgRegistrations(manager.getEnabledToolPkgContainerRuntimes())
     }
 
-    private suspend fun dispatchChatInputHooks(
-        context: ChatInputHookContext
-    ): ChatInputHookResult? {
-        val activeHooks = hooks
-        if (activeHooks.isEmpty()) {
-            return null
+    internal object Bridge : ChatInputHook {
+        override val id: String = "builtin.toolpkg.chat-input-hook-bridge"
+
+        override suspend fun onEvent(context: ChatInputHookContext): ChatInputHookResult? {
+            val activeHooks = hooks
+            if (activeHooks.isEmpty()) return null
+            return withContext(Dispatchers.IO) {
+                val manager = toolPkgPackageManager()
+                dispatch(context, activeHooks, ToolPkgHookExecutionBudget.create()) { hook, current, timeoutMillis ->
+                    manager.runToolPkgMainHook(
+                        containerPackageName = hook.containerPackageName,
+                        functionName = hook.functionName,
+                        event = TOOLPKG_EVENT_CHAT_INPUT,
+                        eventName = current.eventName,
+                        pluginId = hook.hookId,
+                        inlineFunctionSource = hook.functionSource,
+                        eventPayload = buildChatInputEventPayload(current),
+                        timeoutMillis = timeoutMillis
+                    )
+                }
+            }
         }
 
-        return withContext(Dispatchers.IO) {
-            val manager = toolPkgPackageManager()
-            val budget = ToolPkgHookExecutionBudget.create()
+        fun dispatch(
+            context: ChatInputHookContext,
+            activeHooks: List<ToolPkgChatInputHookRegistration>,
+            budget: ToolPkgHookExecutionBudget,
+            runHook: (ToolPkgChatInputHookRegistration, ChatInputHookContext, Long) -> Result<Any?>
+        ): ChatInputHookResult? {
             var current = context
+            var replaced = false
             var timeoutNoticeMessage: String? = null
             for (hook in activeHooks) {
                 val timeoutMillis = budget.remainingMillis()
@@ -77,17 +88,7 @@ internal object ToolPkgChatInputHookBridge {
                     }
                     break
                 }
-                val result =
-                    manager.runToolPkgMainHook(
-                        containerPackageName = hook.containerPackageName,
-                        functionName = hook.functionName,
-                        event = TOOLPKG_EVENT_CHAT_INPUT,
-                        eventName = current.eventName,
-                        pluginId = hook.hookId,
-                        inlineFunctionSource = hook.functionSource,
-                        eventPayload = buildChatInputEventPayload(current),
-                        timeoutMillis = timeoutMillis
-                    )
+                val result = runHook(hook, current, timeoutMillis)
                 if (
                     budget.logTimeoutIfPresent(
                         result = result,
@@ -135,9 +136,10 @@ internal object ToolPkgChatInputHookBridge {
                 }
                 when (parsed.action) {
                     ChatInputSubmitActions.BLOCK,
-                    ChatInputSubmitActions.CONSUME -> return@withContext parsed
+                    ChatInputSubmitActions.CONSUME -> return parsed
                     ChatInputSubmitActions.REPLACE -> {
-                        val replacement = parsed.text ?: current.text
+                        val replacement = parsed.text ?: continue
+                        replaced = true
                         current =
                             current.copy(
                                 text = replacement,
@@ -148,35 +150,37 @@ internal object ToolPkgChatInputHookBridge {
                 }
             }
 
-            if (current.eventName == ChatInputEvents.SUBMIT_REQUESTED) {
-                ChatInputHookResult(
-                    action = ChatInputSubmitActions.ALLOW,
-                    text = current.text,
-                    noticeMessage = timeoutNoticeMessage
-                )
-            } else {
-                null
-            }
+            if (current.eventName != ChatInputEvents.SUBMIT_REQUESTED) return null
+            // 外层注册表只采纳 REPLACE。后续插件放行不能撤销前面已接受的改写。
+            return ChatInputHookResult(
+                action = if (replaced) ChatInputSubmitActions.REPLACE else ChatInputSubmitActions.ALLOW,
+                text = current.text,
+                noticeMessage = timeoutNoticeMessage
+            )
         }
     }
 
     private fun syncToolPkgRegistrations(activeContainers: List<ToolPkgContainerRuntime>) {
-        hooks =
-            activeContainers.flatMap { runtime ->
-                runtime.chatInputHooks.map { hook ->
-                    ToolPkgChatInputHookRegistration(
-                        containerPackageName = runtime.packageName,
-                        hookId = hook.id,
-                        functionName = hook.function,
-                        functionSource = hook.functionSource
-                    )
-                }
-            }.sortedByToolPkgLoadOrder(
-                activeContainers = activeContainers,
-                containerPackageName = ToolPkgChatInputHookRegistration::containerPackageName,
-                registrationId = ToolPkgChatInputHookRegistration::hookId
-            )
+        hooks = orderedHooks(activeContainers)
     }
+
+    internal fun orderedHooks(
+        activeContainers: List<ToolPkgContainerRuntime>
+    ): List<ToolPkgChatInputHookRegistration> =
+        activeContainers.flatMap { runtime ->
+            runtime.chatInputHooks.map { hook ->
+                ToolPkgChatInputHookRegistration(
+                    containerPackageName = runtime.packageName,
+                    hookId = hook.id,
+                    functionName = hook.function,
+                    functionSource = hook.functionSource
+                )
+            }
+        }.sortedByToolPkgLoadOrder(
+            activeContainers = activeContainers,
+            containerPackageName = ToolPkgChatInputHookRegistration::containerPackageName,
+            registrationId = ToolPkgChatInputHookRegistration::hookId
+        )
 
     private fun buildChatInputEventPayload(context: ChatInputHookContext): Map<String, Any?> =
         mapOf(
@@ -208,7 +212,7 @@ internal object ToolPkgChatInputHookBridge {
             is JSONObject -> parseChatInputHookResult(jsonObjectToMap(decoded))
             is Map<*, *> -> {
                 val actionValue = decoded["action"]?.toString()?.trim()?.lowercase()
-                val textValue = decoded["text"]?.toString()
+                val textValue = decoded["text"] as? String
                 val action =
                     when (actionValue) {
                         ChatInputSubmitActions.BLOCK -> ChatInputSubmitActions.BLOCK
