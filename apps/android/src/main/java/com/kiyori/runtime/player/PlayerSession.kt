@@ -55,6 +55,56 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
+/** 队列条目跨重排保留身份，每一次显式播放另有独立的运行时请求。两者仅在本次加载内绑定。 */
+internal class MusicPositionOwner(
+    private val entryId: String,
+    private val playbackId: String,
+    private val loadGeneration: Long,
+    private val revision: Long,
+) {
+    fun matches(state: PlayerSessionState, music: MusicPlaybackState, currentRevision: Long): Boolean {
+        val entry = music.queue.getOrNull(music.index) ?: return false
+        val request = state.request ?: return false
+        return revision == currentRevision && state.loadGeneration == loadGeneration &&
+            entry.requestId == entryId && request.requestId == playbackId &&
+            state.presentation == PlayerPresentation.AUDIO_ONLY && state.error == null &&
+            !entry.isVideoListening && !request.isVideoListening && !music.resolving && !music.suspended
+    }
+}
+
+internal fun canRequestMusicPlayback(
+    state: PlayerSessionState,
+    music: MusicPlaybackState,
+    owner: MusicPositionOwner?,
+    revision: Long,
+): Boolean {
+    if (state.runtimeState == PlayerRuntimeState.CLOSING) return false
+    val request = state.request ?: return false
+    if (!request.isVideoListening) return owner?.matches(state, music, revision) == true
+    // 听视频直接借用同一请求，不分配音乐加载身份，也不参与音乐进度保存。
+    val entry = music.queue.getOrNull(music.index) ?: return false
+    return state.presentation == PlayerPresentation.AUDIO_ONLY && state.error == null &&
+        !music.resolving && !music.suspended && entry.isVideoListening && entry.requestId == request.requestId
+}
+
+internal fun resolveMusicSnapshot(
+    music: MusicPlaybackState,
+    state: PlayerSessionState,
+    owner: MusicPositionOwner?,
+    revision: Long,
+    loadPermitted: Boolean,
+    interrupt: Boolean,
+): MusicPlaybackState {
+    // 先用打断前的事实判定位置。解析下一首时，运行时可能仍在上报上一首的进度。
+    val useRuntime = loadPermitted && !state.loading && owner?.matches(state, music, revision) == true &&
+        state.positionSeconds.isFinite() && state.positionSeconds >= 0.0
+    return music.copy(
+        positionSeconds = if (useRuntime) state.positionSeconds else music.positionSeconds,
+        resolving = music.resolving && !interrupt,
+        suspended = music.suspended || interrupt,
+    )
+}
+
 internal class PlayerSession private constructor(context: Context) {
     private val appContext = context.applicationContext
     private val settingsStore = PlayerSettingsStore.getInstance(appContext)
@@ -88,6 +138,7 @@ internal class PlayerSession private constructor(context: Context) {
     private var musicInitialPosition = 0.0
     private val musicSnapshotStore = MusicSnapshotStore(appContext)
     private var musicRevision = 0L
+    private var musicPositionOwner: MusicPositionOwner? = null
     private var musicResolveJob: kotlinx.coroutines.Job? = null
     private val musicSnapshotMutex = Mutex()
 
@@ -874,6 +925,7 @@ internal class PlayerSession private constructor(context: Context) {
         if (_state.value.presentation == PlayerPresentation.AUDIO_ONLY) setPaused(true)
         val ticket = ++musicRevision
         musicPlaybackGate.invalidate()
+        musicPositionOwner = null
         _music.value = MusicPlaybackState(queue.toList(), index, positionSeconds, repeat, volume, resolving = true)
         musicResolveJob = mainScope.launch {
             try {
@@ -927,7 +979,11 @@ internal class PlayerSession private constructor(context: Context) {
         activeQueue = queue.toList()
         activeQueueIndex = index
         // 每次显式播放都生成加载身份，重复同一曲目也必须从请求位置开始。
-        openInternal(queue[index].copy(requestId = java.util.UUID.randomUUID().toString()), PlayerPresentation.AUDIO_ONLY, true)
+        val playback = queue[index].copy(requestId = java.util.UUID.randomUUID().toString())
+        openInternal(playback, PlayerPresentation.AUDIO_ONLY, true)
+        musicPositionOwner = MusicPositionOwner(
+            queue[index].requestId, playback.requestId, _state.value.loadGeneration, musicRevision,
+        )
         if (finishVideoActivity) {
             // AI 可在全屏视频上直接请求音乐；释放画面后关闭旧 Activity，避免遗留空白视频页。
             _state.value = _state.value.copy(surfaceLease = requestFullscreenActivityFinish(_state.value.surfaceLease))
@@ -949,7 +1005,8 @@ internal class PlayerSession private constructor(context: Context) {
         }
         if (saved.resolving) return
         if (saved.ended) playMusic(saved.queue, saved.index, saved.repeat, saved.volume)
-        else if (canResumeMusicRuntime(_state.value, saved)) requestMusicPlayback()
+        else if (canResumeMusicRuntime(_state.value, saved) &&
+            musicPositionOwner?.matches(_state.value, saved, musicRevision) == true) requestMusicPlayback()
         else playMusic(saved.queue, saved.index, saved.repeat, saved.volume, saved.positionSeconds)
     }
 
@@ -957,11 +1014,7 @@ internal class PlayerSession private constructor(context: Context) {
     fun pauseMusic() {
         requireMainThread()
         if (_music.value.resolving && _state.value.presentation != PlayerPresentation.AUDIO_ONLY) {
-            musicResolveJob?.cancel()
-            musicRevision++
-            musicPlaybackGate.invalidate()
-            _music.value = _music.value.copy(resolving = false, suspended = true)
-            saveMusicSnapshot()
+            interruptMusic()
         } else if (_state.value.presentation == PlayerPresentation.AUDIO_ONLY) setPaused(true)
     }
 
@@ -1038,7 +1091,7 @@ internal class PlayerSession private constructor(context: Context) {
 
     private fun requestMusicPlayback() {
         // 同步准备失败后不能再申请播放许可，否则服务回调会清掉错误并恢复旧媒体。
-        if (_state.value.presentation != PlayerPresentation.AUDIO_ONLY || _state.value.error != null) return
+        if (!canRequestMusicPlayback(_state.value, _music.value, musicPositionOwner, musicRevision)) return
         try {
             MusicPlaybackService.requestPlayback(appContext, musicPlaybackGate.request())
         } catch (error: Exception) {
@@ -1047,8 +1100,8 @@ internal class PlayerSession private constructor(context: Context) {
     }
 
     internal fun acceptsMusicPlayRequest(request: Long): Boolean =
-        _state.value.presentation == PlayerPresentation.AUDIO_ONLY && _state.value.error == null &&
-            musicPlaybackGate.accepts(request)
+        musicPlaybackGate.accepts(request) &&
+            canRequestMusicPlayback(_state.value, _music.value, musicPositionOwner, musicRevision)
 
     internal fun onMusicServiceReady(request: Long) {
         requireMainThread()
@@ -1065,20 +1118,29 @@ internal class PlayerSession private constructor(context: Context) {
     }
 
     private fun suspendMusicForVideo(presentation: PlayerPresentation) {
-        musicResolveJob?.cancel()
-        musicRevision++
-        _music.value = _music.value.copy(resolving = false)
-        if (presentation == PlayerPresentation.AUDIO_ONLY || _state.value.presentation != PlayerPresentation.AUDIO_ONLY) return
-        _music.value = _music.value.copy(positionSeconds = _state.value.positionSeconds, suspended = true)
-        setPaused(true)
-        saveMusicSnapshot()
+        interruptMusic()
+        if (presentation != PlayerPresentation.AUDIO_ONLY && _state.value.presentation == PlayerPresentation.AUDIO_ONLY) {
+            setPaused(true)
+        }
     }
 
-    private fun saveMusicSnapshot() {
-        val saved = _music.value.let { music ->
-            if (_state.value.presentation == PlayerPresentation.AUDIO_ONLY && !music.suspended && !music.resolving && music.queue.isNotEmpty())
-                music.copy(positionSeconds = _state.value.positionSeconds) else music
+    private fun interruptMusic() {
+        if (_music.value.resolving ||
+            (_state.value.presentation == PlayerPresentation.AUDIO_ONLY && _music.value.queue.isNotEmpty())) {
+            saveMusicSnapshot(interrupt = true)
         }
+        musicResolveJob?.cancel()
+        musicRevision++
+        musicPositionOwner = null
+        musicPlaybackGate.invalidate()
+    }
+
+    private fun saveMusicSnapshot(interrupt: Boolean = false) {
+        val saved = resolveMusicSnapshot(
+            _music.value, _state.value, musicPositionOwner, musicRevision,
+            loadPermitted = musicPlaybackGate.allowed && pendingMediaLoad == null && lastLoadCommandId != null,
+            interrupt = interrupt,
+        )
         _music.value = saved
         // 浏览器 Cookie、导入字幕和分离音轨只在原会话有效，不能写成丢失授权的普通音乐直链。
         if (saved.queue.any { it.isVideoListening }) return
@@ -1562,17 +1624,14 @@ internal class PlayerSession private constructor(context: Context) {
 
     fun setPaused(paused: Boolean) {
         requireMainThread()
-        if (paused && _music.value.resolving) {
-            musicResolveJob?.cancel(); musicRevision++
-            _music.value = _music.value.copy(resolving = false, suspended = true)
-        }
+        if (paused && _music.value.resolving) interruptMusic()
         if (_state.value.presentation == PlayerPresentation.AUDIO_ONLY && !paused) {
             requestMusicPlayback()
             return
         }
         if (_state.value.presentation == PlayerPresentation.AUDIO_ONLY && paused) {
+            if (!_music.value.suspended) saveMusicSnapshot()
             musicPlaybackGate.invalidate()
-            saveMusicSnapshot()
         }
         if (_state.value.hasMedia && (pendingMediaLoad != null || _state.value.runtimeState == PlayerRuntimeState.BINDING)) {
             _state.value = _state.value.copy(paused = paused)
@@ -1591,11 +1650,19 @@ internal class PlayerSession private constructor(context: Context) {
         }
     }
 
+    private fun rememberMusicSeek(target: Double) {
+        // 暂停时许可已撤销。只记录用户对本次加载明确指定的目标，拒绝其后的旧进度回报。
+        if (musicPositionOwner?.matches(_state.value, _music.value, musicRevision) == true) {
+            _music.value = _music.value.copy(positionSeconds = target)
+        }
+    }
+
     fun seekTo(positionSeconds: Double) {
         requireMainThread()
         require(positionSeconds.isFinite() && positionSeconds >= 0.0)
         if (_state.value.presentation == PlayerPresentation.AUDIO_ONLY && pendingMediaLoad != null) {
             musicInitialPosition = positionSeconds
+            rememberMusicSeek(positionSeconds)
             _state.value = _state.value.copy(positionSeconds = positionSeconds)
             return
         }
@@ -1613,6 +1680,7 @@ internal class PlayerSession private constructor(context: Context) {
         ) {
             // mpv 的 SEEK/PLAYBACK_RESTART 事件不携带命令 ID。同一媒体只保留一个运行时
             // seek 在途，后续交互合并为最新目标，避免旧重启事件提前确认并拉回新目标。
+            rememberMusicSeek(target)
             _state.value =
                 _state.value.copy(
                     positionSeconds = target,
@@ -1636,6 +1704,7 @@ internal class PlayerSession private constructor(context: Context) {
         pendingUserSeekCommandId = commandId
         pendingUserSeekLoadCommandId = lastLoadCommandId
         pendingUserSeekCommandTargetSeconds = target
+        rememberMusicSeek(target)
         _state.value =
             _state.value.copy(
                 positionSeconds = target,
@@ -2365,14 +2434,8 @@ internal class PlayerSession private constructor(context: Context) {
         subtitleRevision++; subtitleJob?.cancel()
         setSleepTimer(null)
         cancelQueueResolution()
-        musicResolveJob?.cancel(); musicRevision++
-        _music.value = _music.value.copy(resolving = false)
+        interruptMusic()
         val snapshot = _state.value
-        if (snapshot.presentation == PlayerPresentation.AUDIO_ONLY && _music.value.queue.isNotEmpty()) {
-            _music.value = _music.value.copy(positionSeconds = snapshot.positionSeconds, suspended = true)
-            musicPlaybackGate.invalidate()
-            saveMusicSnapshot()
-        }
         if (
             snapshot.runtimeState == PlayerRuntimeState.STOPPED &&
                 !snapshot.hasMedia
@@ -2798,8 +2861,9 @@ internal class PlayerSession private constructor(context: Context) {
         listeningCommand = null
         cancelCompanionWork()
         cancelQueueResolution()
-        musicPlaybackGate.invalidate()
         val snapshot = _state.value
+        if (snapshot.presentation == PlayerPresentation.AUDIO_ONLY) interruptMusic()
+        else musicPlaybackGate.invalidate()
         val processId = snapshot.runtimeProcessId
         snapshot.request?.let { request ->
             failedSession =
@@ -2879,7 +2943,8 @@ internal class PlayerSession private constructor(context: Context) {
         val snapshot = _state.value
         if (failed.presentation == PlayerPresentation.AUDIO_ONLY && !failed.request.isVideoListening) {
             val music = _music.value
-            playMusic(music.queue, music.index, music.repeat, music.volume, failed.positionSeconds)
+            if (music.queue.isEmpty()) return null
+            playMusic(music.queue, music.index, music.repeat, music.volume, music.positionSeconds)
             return PlayerPresentation.AUDIO_ONLY
         }
         _state.value =

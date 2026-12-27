@@ -12,6 +12,13 @@
 - **同窗口零闪烁底部抽屉**：`MusicPlayerPage` 内置 `MusicOverlaySheetHost`（基于共享 `KiyoriDraggableBottomDrawer` 在同一 Window 渲染队列、菜单、下载、评论、音质、定时、设置、词句摘录与去重抽屉），支持返回键拦截与 `closeThen` 抽屉衔接，`MusicPlayerSettingsDrawer` 内部子页（桌面歌词）通过单抽屉 `AnimatedContent` 切换；同时 `KiyoriDialogOwnsScrim` 清除系统 `FLAG_DIM_BEHIND` 并关闭默认窗口淡入淡出动画，彻底消除底部抽屉唤起与回退时的页面闪烁。
 - **AI `music` 工具包 2.0**：`extensions/music.ts` 保持既有全部动作向后兼容，`capabilities` 暴露默认搜索音源、当前倍速、睡眠定时与曲库计数；`search` 省略 `platform` 时遵循用户默认搜索音源并支持 `all` 聚合及 `song/playlist/album/artist` 四类型；新增 `discover`（榜单/榜单曲目/发现歌单/热搜/展开有界 `catalog_ref`）、`comments`（公开热评/最新评论）与受控 `manage_library`（收藏/取消收藏、新建/重命名歌单、增删歌单曲目，不删除本地文件或歌单）；`lyrics` 新增 `romanized` 轨道；`control` 新增 `speed`、`sleep_timer`、`move` 命令。设备端出声、真实音源解析与全交互视觉仍需真机验收。
 
+## 切歌与进度恢复
+
+选曲后先保留这次请求的起点。只有当前队列条目、本次播放请求和加载代次都匹配，且已取得播放许可并完成加载时，
+运行时进度才会更新音乐快照。移动队列条目不影响进度，同一地址再次播放也有独立的起点。
+例如上一首已播放 90 秒，下一首从头播放，解析期间若打开视频或关闭播放器，下一首仍从 0 秒恢复。
+暂停后手动拖动的目标会保留。视频退出后需手动恢复音乐并重新取得音频焦点。
+
 ## 视频收听与字幕投影
 
 视频耳机入口复用 `PlayerSession` 和 `MusicSongPage`，不创建第二播放器或音乐曲库记录。
