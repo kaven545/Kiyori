@@ -826,6 +826,44 @@ class MangaTranslationRepositoryTest {
         assertEquals("艾莉丝", repository.glossary(page.bookUrl)["Alice"])
     }
 
+    @Test fun `duplicate suggestion cannot evict the oldest of 500 terms`() = runBlocking {
+        val existing = (1..500).associate { "k$it" to "v$it" }
+        repository.setGlossary(page.bookUrl, existing)
+        responseText = responseText.replace("""{"Alice":"爱丽丝"}""", """{"k1":"other","k501":"new"}""")
+        assertTrue(responseText.contains("k501"))
+        repository.translate(page, progress = {})
+        assertEquals(1, calls)
+        assertEquals(existing, reopen().glossary(page.bookUrl))
+    }
+
+    @Test fun `stale draft keeps learned names and only explicit deletion blocks learning`() = runBlocking {
+        val baseline = mapOf("Bob" to "B")
+        repository.setGlossary(page.bookUrl, baseline)
+        repository.translate(page, progress = {})
+        val edited = mapOf("Bob" to "Bobbie")
+        val saved = repository.editGlossary(page.bookUrl, baseline, edited)
+        assertEquals(edited + ("Alice" to "爱丽丝"), saved)
+        assertEquals(saved, reopen().glossary(page.bookUrl))
+        repository.editGlossary(page.bookUrl, saved, edited)
+        repository.translate(page, force = true, progress = {})
+        assertEquals(edited, reopen().glossary(page.bookUrl))
+        repository.editGlossary(page.bookUrl, edited, saved)
+        assertEquals(saved, reopen().glossary(page.bookUrl))
+    }
+
+    @Test fun `same key conflict rejects the whole draft including a rename`() = runBlocking {
+        val baseline = mapOf("A" to "old", "B" to "keep")
+        val changed = baseline + ("B" to "other")
+        repository.setGlossary(page.bookUrl, changed)
+        try {
+            repository.editGlossary(page.bookUrl, baseline, mapOf("A" to "edited", "C" to "renamed"))
+            fail("Expected a glossary conflict")
+        } catch (expected: IllegalStateException) {
+            assertTrue(expected.message.orEmpty().contains("Glossary changed"))
+        }
+        assertEquals(changed, reopen().glossary(page.bookUrl))
+    }
+
     @Test fun `changing the target font size re-renders locally without another analysis request`() = runBlocking {
         val first = repository.translate(page, progress = {})
         assertEquals(1, calls)

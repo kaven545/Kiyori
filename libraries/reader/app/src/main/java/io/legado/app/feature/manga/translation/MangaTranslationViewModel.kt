@@ -56,6 +56,13 @@ class MangaTranslationViewModel(
     private var cloudConfigJob: Job? = null
     private var cloudSaveJob: Job? = null
     private var cloudBaseline: MangaCloudOcrConfig? = null
+    private class GlossaryDraft {
+        var baseline: Map<String, String> = emptyMap()
+        var revision = 0L
+        var edited = false
+    }
+    private var glossary = GlossaryDraft()
+    private var glossarySave: Job? = null
     private var permissionBlocked = false
     private val failedAutomatic = mutableSetOf<String>()
 
@@ -93,12 +100,11 @@ class MangaTranslationViewModel(
                 viewModelScope.launch { attempt { gateway.setUseGlobalSettings(book, intent.enabled) } }
             }
             is MangaTranslationIntent.Bind -> bind(intent)
-            MangaTranslationIntent.Open -> {
-                _state.update { it.copy(open = true) }
-                val book = bookUrl
-                if (!_state.value.globalMode) viewModelScope.launch { attempt { val terms = gateway.glossary(book); if (book == bookUrl) _state.update { it.copy(glossaryDraft = terms.entries.joinToString("\n") { e -> "${e.key}=${e.value}" }) } } }
+            MangaTranslationIntent.Open -> openSettings()
+            MangaTranslationIntent.Close -> {
+                glossary = GlossaryDraft()
+                _state.update { it.copy(open = false) }
             }
-            MangaTranslationIntent.Close -> _state.update { it.copy(open = false) }
             is MangaTranslationIntent.EditCloudOcr -> if (!_state.value.cloudLoading && !_state.value.cloudSaving) {
                 _state.update { it.copy(cloudDraft = intent.transform(it.cloudDraft), cloudSaved = false) }
             }
@@ -133,21 +139,12 @@ class MangaTranslationViewModel(
             is MangaTranslationIntent.ChangeGlobalSettings -> {
                 viewModelScope.launch { attempt { gateway.updateGlobal(intent.transform) } }
             }
-            is MangaTranslationIntent.EditGlossary -> _state.update { it.copy(glossaryDraft = intent.text) }
-            MangaTranslationIntent.SaveGlossary -> if (!_state.value.globalMode) {
-                stop()
-                val book = bookUrl
-                val draft = _state.value.glossaryDraft
-                viewModelScope.launch { attempt {
-                    val terms = draft.lineSequence().filter { it.isNotBlank() }.associate { line ->
-                        val separator = line.indexOf('=')
-                        require(separator > 0 && separator < line.lastIndex) { "Use original=translation on each line" }
-                        line.substring(0, separator).trim() to line.substring(separator + 1).trim()
-                    }
-                    gateway.setGlossary(book, terms)
-                    if (book == bookUrl) { _state.update { it.copy(error = null) }; resetAutomaticFailures(); refresh() }
-                } }
+            is MangaTranslationIntent.EditGlossary -> if (!_state.value.globalMode) {
+                glossary.revision++
+                glossary.edited = true
+                _state.update { it.copy(glossaryDraft = intent.text) }
             }
+            MangaTranslationIntent.SaveGlossary -> saveGlossary()
             is MangaTranslationIntent.Translate -> start(targets(intent.chapter, intent.page), intent.force)
             is MangaTranslationIntent.Recompose -> start(targets(intent.chapter, intent.page), recompose = true)
             MangaTranslationIntent.Cancel -> { automaticPaused = true; stop() }
@@ -213,8 +210,69 @@ class MangaTranslationViewModel(
         }
     }
 
+    private fun openSettings() {
+        val owner = GlossaryDraft()
+        glossary = owner
+        _state.update { it.copy(open = true, glossaryDraft = "") }
+        val book = bookUrl
+        if (_state.value.globalMode || book.isBlank()) return
+        val previous = glossarySave
+        val current = { glossary === owner && owner.revision == 0L }
+        viewModelScope.launch {
+            attempt(current) {
+                previous?.join()
+                if (!current()) return@attempt
+                val terms = gateway.glossary(book)
+                if (current()) showGlossary(owner, terms)
+            }
+        }
+    }
+
+    private fun showGlossary(owner: GlossaryDraft, terms: Map<String, String>) {
+        // 旧编辑器是逐行的 original=translation。无法无损表达的历史词保留在仓库中，不参与差量。
+        owner.baseline = terms.filter { (key, value) ->
+            '=' !in key && '\n' !in key && '\r' !in key && '\n' !in value && '\r' !in value
+        }
+        val text = owner.baseline.entries.joinToString("\n") { "${it.key}=${it.value}" }
+        _state.update { it.copy(glossaryDraft = text) }
+    }
+
+    private fun saveGlossary() {
+        val owner = glossary
+        val book = bookUrl
+        if (_state.value.globalMode || book.isBlank() || !owner.edited) return
+        owner.edited = false
+        stop()
+        val revision = owner.revision
+        val current = { glossary === owner && owner.revision == revision }
+        val draft = _state.value.glossaryDraft
+        val previous = glossarySave
+        glossarySave = viewModelScope.launch {
+            attempt(current, onFailure = { owner.edited = true }) {
+                previous?.join()
+                val edited = linkedMapOf<String, String>()
+                for (line in draft.lineSequence().filter { it.isNotBlank() }) {
+                    val separator = line.indexOf('=')
+                    require(separator > 0 && separator < line.lastIndex) { "Use original=translation on each line" }
+                    val key = line.substring(0, separator)
+                    require(edited.put(key, line.substring(separator + 1)) == null) { "Duplicate glossary term" }
+                }
+                val saved = gateway.editGlossary(book, owner.baseline, edited)
+                // 后续编辑仍基于当时展示的草稿，不能把保存时刚学到的新词当成下次删除。
+                owner.baseline = edited
+                if (current()) {
+                    showGlossary(owner, saved)
+                    _state.update { it.copy(error = null) }
+                    resetAutomaticFailures()
+                    refresh()
+                }
+            }
+        }
+    }
+
     private fun bindGlobal() {
         if (_state.value.globalMode) return
+        glossary = GlossaryDraft()
         stop(); settingsJob?.cancel(); cloudConfigJob?.cancel(); cloudSaveJob?.cancel(); cloudBaseline = null
         bookUrl = ""; pages = emptyList(); currentKey = null; active = false
         loadedPages.clear(); observedPages.clear(); checkedPages.clear(); failedAutomatic.clear()
@@ -233,6 +291,7 @@ class MangaTranslationViewModel(
         val changedBook = bookUrl != intent.bookUrl || _state.value.globalMode
         val changedPage = currentKey != intent.currentKey
         if (changedBook) {
+            glossary = GlossaryDraft()
             stop(); settingsJob?.cancel(); cloudConfigJob?.cancel(); cloudSaveJob?.cancel(); cloudBaseline = null; failedAutomatic.clear()
             loadedPages.clear(); observedPages.clear(); checkedPages.clear(); automaticPaused = false; permissionBlocked = false
             bookUrl = intent.bookUrl
@@ -409,9 +468,18 @@ class MangaTranslationViewModel(
         _state.update { it.copy(busy = false, ai = it.ai?.copy(running = false, thinking = false)) }
     }
 
-    private suspend fun attempt(block: suspend () -> Unit) {
+    private suspend fun attempt(
+        current: () -> Boolean = { true },
+        onFailure: () -> Unit = {},
+        block: suspend () -> Unit,
+    ) {
         try { block() }
         catch (cancelled: CancellationException) { throw cancelled }
-        catch (error: Exception) { _state.update { it.copy(error = error.message?.take(400) ?: error.javaClass.simpleName) } }
+        catch (error: Exception) {
+            if (current()) {
+                onFailure()
+                _state.update { it.copy(error = error.message?.take(400) ?: error.javaClass.simpleName) }
+            }
+        }
     }
 }

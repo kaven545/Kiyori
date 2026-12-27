@@ -3,6 +3,7 @@ package io.legado.app.feature.manga.translation
 import androidx.lifecycle.ViewModelStore
 import io.legado.app.domain.gateway.AiProfileGateway
 import io.legado.app.domain.gateway.MangaTranslationGateway
+import io.legado.app.domain.gateway.mergeGlossaryEdits
 import io.legado.app.domain.gateway.MangaOcrModelGateway
 import io.legado.app.domain.gateway.MangaCloudOcrGateway
 import io.legado.app.domain.gateway.MangaInpaintModelGateway
@@ -14,6 +15,7 @@ import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
+import java.io.IOException
 import java.lang.reflect.Proxy
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -53,8 +55,28 @@ class MangaTranslationViewModelTest {
         override fun settings(bookUrl: String) = config
         override suspend fun storedSettings(bookUrl: String) = config.value
         override suspend fun update(bookUrl: String, transform: (MangaTranslationSettings) -> MangaTranslationSettings) { config.value = transform(config.value) }
-        override suspend fun glossary(bookUrl: String) = emptyMap<String, String>()
-        override suspend fun setGlossary(bookUrl: String, terms: Map<String, String>) = Unit
+        var terms = emptyMap<String, String>()
+        var readWait: CompletableDeferred<Unit>? = null
+        val saveWaits = mutableListOf<CompletableDeferred<Unit>>()
+        var saves = 0
+        var failNextSave = false
+        override suspend fun glossary(bookUrl: String) = terms.toMap().also { readWait?.await() }
+        override suspend fun setGlossary(bookUrl: String, terms: Map<String, String>) {
+            this.terms = terms
+        }
+        override suspend fun editGlossary(
+            bookUrl: String,
+            baseline: Map<String, String>,
+            edited: Map<String, String>,
+        ): Map<String, String> {
+            saveWaits.getOrNull(saves++)?.await()
+            if (failNextSave) {
+                failNextSave = false
+                throw IOException("Glossary write failed")
+            }
+            terms = mergeGlossaryEdits(terms, baseline, edited)
+            return terms
+        }
         override suspend fun cached(page: MangaTranslationPage): MangaTranslationResult? {
             cacheWait?.await()
             if (page.key in failedCacheKeys) error("Cannot read cache")
@@ -161,6 +183,124 @@ class MangaTranslationViewModelTest {
         vm.onIntent(MangaTranslationIntent.Bind("book", listOf(page), page.key, true)); runCurrent()
         assertFalse(vm.uiState.value.globalMode)
         assertEquals(gateway.config.value, vm.uiState.value.settings)
+    }
+
+    @Test fun `late glossary read cannot replace a new edit`() = runTest(dispatcher) {
+        val delayedRead = CompletableDeferred<Unit>()
+        val gateway = Gateway().apply { terms = mapOf("A" to "original"); readWait = delayedRead }
+        val vm = model(gateway)
+        vm.onIntent(MangaTranslationIntent.Bind("book", listOf(page), page.key, true))
+        vm.onIntent(MangaTranslationIntent.Open)
+        runCurrent()
+        vm.onIntent(MangaTranslationIntent.EditGlossary("B=new"))
+        delayedRead.complete(Unit)
+        runCurrent()
+        assertEquals("B=new", vm.uiState.value.glossaryDraft)
+        vm.onIntent(MangaTranslationIntent.SaveGlossary)
+        advanceUntilIdle()
+        assertEquals(mapOf("A" to "original", "B" to "new"), gateway.terms)
+    }
+
+    @Test fun `failed glossary save allows an unchanged draft to retry once`() = runTest(dispatcher) {
+        val gateway = Gateway().apply { terms = mapOf("A" to "one"); failNextSave = true }
+        val vm = model(gateway)
+        vm.onIntent(MangaTranslationIntent.Bind("book", listOf(page), page.key, true))
+        vm.onIntent(MangaTranslationIntent.Open)
+        runCurrent()
+        vm.onIntent(MangaTranslationIntent.EditGlossary("A=two"))
+        vm.onIntent(MangaTranslationIntent.SaveGlossary)
+        advanceUntilIdle()
+        assertEquals(mapOf("A" to "one"), gateway.terms)
+        assertEquals("A=two", vm.uiState.value.glossaryDraft)
+        assertEquals("Glossary write failed", vm.uiState.value.error)
+        vm.onIntent(MangaTranslationIntent.SaveGlossary)
+        advanceUntilIdle()
+        vm.onIntent(MangaTranslationIntent.SaveGlossary)
+        advanceUntilIdle()
+        assertEquals(2, gateway.saves)
+        assertEquals(mapOf("A" to "two"), gateway.terms)
+        assertNull(vm.uiState.value.error)
+    }
+
+    @Test fun `closing the draft discards a late save failure and its retry flag`() = runTest(dispatcher) {
+        val gateway = Gateway().apply {
+            terms = mapOf("A" to "one")
+            failNextSave = true
+            saveWaits.add(CompletableDeferred())
+        }
+        val vm = model(gateway)
+        vm.onIntent(MangaTranslationIntent.Bind("book", listOf(page), page.key, true))
+        vm.onIntent(MangaTranslationIntent.Open)
+        runCurrent()
+        vm.onIntent(MangaTranslationIntent.EditGlossary("A=two"))
+        vm.onIntent(MangaTranslationIntent.SaveGlossary)
+        runCurrent()
+        vm.onIntent(MangaTranslationIntent.Close)
+        vm.onIntent(MangaTranslationIntent.Open)
+        gateway.saveWaits.single().complete(Unit)
+        advanceUntilIdle()
+        vm.onIntent(MangaTranslationIntent.SaveGlossary)
+        advanceUntilIdle()
+        assertEquals(1, gateway.saves)
+        assertEquals("A=one", vm.uiState.value.glossaryDraft)
+        assertNull(vm.uiState.value.error)
+    }
+
+    @Test fun `two delayed saves preserve concurrent learning and the latest draft`() = runTest(dispatcher) {
+        val gateway = Gateway().apply {
+            terms = mapOf("A" to "one")
+            repeat(2) { saveWaits.add(CompletableDeferred()) }
+        }
+        val vm = model(gateway)
+        vm.onIntent(MangaTranslationIntent.Bind("book", listOf(page), page.key, true))
+        vm.onIntent(MangaTranslationIntent.Open)
+        runCurrent()
+        for (value in listOf("two", "three")) {
+            vm.onIntent(MangaTranslationIntent.EditGlossary("A=$value"))
+            vm.onIntent(MangaTranslationIntent.SaveGlossary)
+            runCurrent()
+        }
+        assertEquals(1, gateway.saves)
+        gateway.terms = gateway.terms + ("B" to "learned")
+        gateway.saveWaits.first().complete(Unit)
+        runCurrent()
+        assertEquals(2, gateway.saves)
+        assertEquals("A=three", vm.uiState.value.glossaryDraft)
+        assertEquals(mapOf("A" to "two", "B" to "learned"), gateway.terms)
+        gateway.saveWaits.last().complete(Unit)
+        advanceUntilIdle()
+        assertEquals(mapOf("A" to "three", "B" to "learned"), gateway.terms)
+        assertEquals("A=three\nB=learned", vm.uiState.value.glossaryDraft)
+        assertNull(vm.uiState.value.error)
+        assertEquals(0, gateway.calls)
+    }
+
+    @Test fun `conflict is visible and cannot remove a newer value`() = runTest(dispatcher) {
+        val gateway = Gateway().apply { terms = mapOf("A" to "one") }
+        val vm = model(gateway)
+        vm.onIntent(MangaTranslationIntent.Bind("book", listOf(page), page.key, true))
+        vm.onIntent(MangaTranslationIntent.Open)
+        runCurrent()
+        gateway.terms = mapOf("A" to "two")
+        vm.onIntent(MangaTranslationIntent.EditGlossary(""))
+        vm.onIntent(MangaTranslationIntent.SaveGlossary)
+        advanceUntilIdle()
+        assertEquals(mapOf("A" to "two"), gateway.terms)
+        assertTrue(vm.uiState.value.error.orEmpty().contains("Glossary changed"))
+    }
+
+    @Test fun `legacy terms outside the line format survive editing a different term`() = runTest(dispatcher) {
+        val legacy = mapOf("a=b" to "c", "a" to "x\ny")
+        val gateway = Gateway().apply { terms = legacy + ("B" to "old") }
+        val vm = model(gateway)
+        vm.onIntent(MangaTranslationIntent.Bind("book", listOf(page), page.key, true))
+        vm.onIntent(MangaTranslationIntent.Open)
+        runCurrent()
+        assertEquals("B=old", vm.uiState.value.glossaryDraft)
+        vm.onIntent(MangaTranslationIntent.EditGlossary("B=new"))
+        vm.onIntent(MangaTranslationIntent.SaveGlossary)
+        advanceUntilIdle()
+        assertEquals(legacy + ("B" to "new"), gateway.terms)
     }
 
     @Test fun `reader inheritance switch observes and updates its own book setting`() = runTest(dispatcher) {

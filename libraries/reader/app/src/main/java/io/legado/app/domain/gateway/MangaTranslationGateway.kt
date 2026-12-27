@@ -21,6 +21,12 @@ interface MangaTranslationGateway {
     suspend fun update(bookUrl: String, transform: (MangaTranslationSettings) -> MangaTranslationSettings)
     suspend fun glossary(bookUrl: String): Map<String, String>
     suspend fun setGlossary(bookUrl: String, terms: Map<String, String>)
+    /** 在最新词表上只应用草稿中实际变更的键，返回提交后的词表。 */
+    suspend fun editGlossary(
+        bookUrl: String,
+        baseline: Map<String, String>,
+        edited: Map<String, String>,
+    ): Map<String, String>
     suspend fun cached(page: MangaTranslationPage): MangaTranslationResult?
     suspend fun translate(page: MangaTranslationPage, force: Boolean = false, progress: (MangaTranslationProgress) -> Unit): MangaTranslationResult
     /** Uses saved text/anchors with SMART or PATCH composition; never invokes an AI service. */
@@ -29,4 +35,19 @@ interface MangaTranslationGateway {
     suspend fun clear(bookUrl: String)
     /** Removes every book's translated rasters and intermediates; settings and glossaries are kept. */
     suspend fun clearAll()
+}
+
+internal fun mergeGlossaryEdits(
+    current: Map<String, String>,
+    baseline: Map<String, String>,
+    edited: Map<String, String>,
+): Map<String, String> {
+    val merged = current.toMutableMap()
+    for (key in baseline.keys + edited.keys) {
+        val next = edited[key]
+        if (next == baseline[key]) continue
+        check(current[key] == baseline[key]) { "Glossary changed. Reopen translation settings before editing this term." }
+        if (next == null) merged.remove(key) else merged[key] = next
+    }
+    return merged
 }

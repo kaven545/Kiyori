@@ -18,6 +18,7 @@ import io.legado.app.domain.gateway.AiProfileGateway
 import io.legado.app.domain.gateway.AiTextGateway
 import io.legado.app.domain.gateway.MangaTranslationGateway
 import io.legado.app.domain.gateway.TranslationSettingsGateway
+import io.legado.app.domain.gateway.mergeGlossaryEdits
 import io.legado.app.domain.model.AiCapability
 import io.legado.app.domain.model.AiImageModels
 import io.legado.app.domain.model.AiGenerateRequest
@@ -174,11 +175,17 @@ class MangaTranslationRepository internal constructor(
         }
     }
     private suspend fun mutate(bookUrl: String, transform: (BookState) -> BookState) {
+        mutateAndGet(bookUrl, transform)
+    }
+
+    private suspend fun mutateAndGet(bookUrl: String, transform: (BookState) -> BookState): BookState {
         val state = book(bookUrl)
-        storage.withLock {
+        return storage.withLock {
             val updated = transform(state.value)
+            if (updated === state.value) return@withLock updated
             write(File(directory(bookUrl), "book.json"), json.encodeToString(updated))
             state.value = updated
+            updated
         }
     }
 
@@ -274,9 +281,25 @@ class MangaTranslationRepository internal constructor(
     override suspend fun glossary(bookUrl: String): Map<String, String> = withContext(Dispatchers.IO) { book(bookUrl).value.terms }
 
     override suspend fun setGlossary(bookUrl: String, terms: Map<String, String>) = withContext(Dispatchers.IO) {
-        require(terms.size <= 500 && terms.all { it.key.isNotBlank() && it.key.length <= 80 && it.value.isNotBlank() && it.value.length <= 80 })
-        mutate(bookUrl) { it.copy(terms = terms.toMap(), termRevision = it.termRevision + 1,
-            blockedTerms = (it.blockedTerms + (it.terms.keys - terms.keys)) - terms.keys) }
+        mutate(bookUrl) { it.withGlossary(terms) }
+    }
+
+    override suspend fun editGlossary(
+        bookUrl: String,
+        baseline: Map<String, String>,
+        edited: Map<String, String>,
+    ): Map<String, String> = withContext(Dispatchers.IO) {
+        mutateAndGet(bookUrl) { state ->
+            val merged = mergeGlossaryEdits(state.terms, baseline, edited)
+            if (merged == state.terms) state else state.withGlossary(merged)
+        }.terms.toMap()
+    }
+
+    private fun BookState.withGlossary(next: Map<String, String>): BookState {
+        require(next.size <= 500) { "Glossary is limited to 500 terms" }
+        require(next.all { it.key.isNotBlank() && it.key.length <= 80 && it.value.isNotBlank() && it.value.length <= 80 })
+        return copy(terms = next.toMap(), termRevision = termRevision + 1,
+            blockedTerms = (blockedTerms + (terms.keys - next.keys)) - next.keys)
     }
 
     /** Concrete text engine: [MangaTranslateEngine.FOLLOW_SETTINGS] reads the global translation setting. */
@@ -1095,10 +1118,13 @@ class MangaTranslationRepository internal constructor(
 
     private suspend fun mergeTerms(bookUrl: String, terms: Map<String, String>) {
         if (terms.isEmpty()) return
-        val current = book(bookUrl).value
-        if (terms.keys.none { it !in current.terms && it !in current.blockedTerms }) return
         mutate(bookUrl) { state ->
-            state.copy(terms = (terms.filterKeys { it !in state.blockedTerms } + state.terms).entries.toList().takeLast(500).associate { it.toPair() })
+            // 旧键优先占位，重复建议不能通过迭代顺序挤掉已有词。
+            val additions = terms.asSequence()
+                .filter { it.key !in state.terms && it.key !in state.blockedTerms }
+                .take((500 - state.terms.size).coerceAtLeast(0))
+                .associate { it.toPair() }
+            if (additions.isEmpty()) state else state.copy(terms = state.terms + additions)
         }
     }
 

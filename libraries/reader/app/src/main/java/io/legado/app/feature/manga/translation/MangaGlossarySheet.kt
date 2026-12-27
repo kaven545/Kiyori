@@ -9,7 +9,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -42,10 +41,13 @@ internal fun MangaGlossarySheet(
         draft.lineSequence().filter { '=' in it }
             .map { it.substringBefore('=') to it.substringAfter('=') }.toList().toImmutableList()
     }
-    var editing by rememberSaveable { mutableStateOf(false) }
-    var index by rememberSaveable { mutableIntStateOf(-1) }
+    var editing by rememberSaveable(show) { mutableStateOf(false) }
+    var original by rememberSaveable { mutableStateOf<String?>(null) }
+    var originalValue by rememberSaveable { mutableStateOf("") }
     var source by rememberSaveable { mutableStateOf("") }
     var target by rememberSaveable { mutableStateOf("") }
+    val index = entries.indexOfFirst { it.first == original && it.second == originalValue }
+    val stillCurrent = original == null || index >= 0
 
     /** 没有保存按钮：每次增删改都立刻落库，界面上的草稿只是同一次写入的回显。 */
     fun publish(next: List<Pair<String, String>>) {
@@ -60,7 +62,7 @@ internal fun MangaGlossarySheet(
         onDismissRequest = onDismiss,
         endAction = {
             MediumTonalButton(
-                onClick = { index = -1; source = ""; target = ""; editing = true },
+                onClick = { original = null; source = ""; target = ""; editing = true },
                 enabled = enabled,
                 icon = AppIcons.Add,
                 contentDescription = stringResource(R.string.manga_glossary_add),
@@ -78,14 +80,18 @@ internal fun MangaGlossarySheet(
                 style = LegadoTheme.typography.bodyMedium,
                 modifier = Modifier.padding(vertical = 8.dp),
             )
-            entries.forEachIndexed { i, entry ->
+            entries.forEach { entry ->
                 TinyClickableSettingItem(
                     title = entry.first,
                     description = entry.second,
                     color = LegadoTheme.colorScheme.onSheetContent,
                     onClick = {
                         if (enabled) {
-                            index = i; source = entry.first; target = entry.second; editing = true
+                            original = entry.first
+                            originalValue = entry.second
+                            source = entry.first
+                            target = entry.second
+                            editing = true
                         }
                     },
                 )
@@ -98,10 +104,11 @@ internal fun MangaGlossarySheet(
         onDismissRequest = { editing = false },
         confirmText = stringResource(R.string.manga_glossary_apply),
         dismissText = stringResource(R.string.legado_md3_cancel),
-        confirmEnabled = enabled && source.isNotBlank() && target.isNotBlank() && '=' !in source &&
-            '\n' !in source && '\n' !in target && entries.withIndex()
+        confirmEnabled = enabled && stillCurrent && source.isNotBlank() && target.isNotBlank() && '=' !in source &&
+            '\n' !in source && '\r' !in source && '\n' !in target && '\r' !in target && entries.withIndex()
             .none { it.index != index && it.value.first == source.trim() },
         onConfirm = {
+            if (!stillCurrent) return@AppAlertDialog
             val next = entries.toMutableList()
             val entry = source.trim() to target.trim()
             if (index in next.indices) next[index] = entry else next.add(entry)
