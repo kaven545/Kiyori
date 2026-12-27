@@ -17,6 +17,7 @@ import com.kiyori.platform.util.TtsCleaner
 import com.kiyori.runtime.api.speech.SpeechPrerollStore
 import com.kiyori.runtime.api.speech.SpeechServiceFactory
 import com.kiyori.runtime.api.speech.SpeechService
+import com.kiyori.runtime.api.speech.SpeechService.RecognitionResult
 import com.kiyori.runtime.api.speech.SttTranscriptPostProcessor
 import com.kiyori.runtime.api.speech.WakePhraseSnapshot
 import com.kiyori.runtime.api.voice.QueuedSpeechService
@@ -27,6 +28,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -83,7 +85,11 @@ class SpeechInteractionManager(
     private var silenceTimeoutJob: Job? = null
     private var volumeSilenceJob: Job? = null
     private var stopCompleted = false
-    private var lastHandledResult: Pair<String, Boolean>? = null
+    private var captureEpoch = 0L
+    private var captureReady = false
+    private var lastOffered: RecognitionResult? = null
+    private var delivering: RecognitionResult? = null
+    private var lastAccepted: RecognitionResult? = null
     private var serviceStateJob: Job? = null
     private var postProcessPrefsJob: Job? = null
     @Volatile
@@ -96,7 +102,24 @@ class SpeechInteractionManager(
 
     // 暴露 Flow 给外部使用
     val volumeLevelFlow get() = speechService.volumeLevelFlow
-    val recognitionResultFlow get() = speechService.recognitionResultFlow
+    // 全屏收集者同步检查外放、耳机、尾音及指纹。只有它在本次分发内交回帧才算准入。
+    // 按服务快照实例只交付一次，重订阅不得在尾窗过后再审同一个被拒终帧。
+    val recognitionResultFlow = flow<RecognitionResult> {
+        speechService.recognitionResultFlow.collect { frame ->
+            val epoch = captureEpoch
+            if (!captureReady || !ownsCapture(epoch) || lastOffered === frame) return@collect
+            lastOffered = frame
+            delivering = frame
+            try {
+                emit(frame)
+            } finally {
+                if (epoch == captureEpoch) delivering = null
+            }
+        }
+    }
+
+    private fun ownsCapture(epoch: Long): Boolean =
+        epoch == captureEpoch && captureOperations.owns(captureOwner) && (isRecording || isProcessingSpeech)
 
     // ===== 初始化与清理 =====
     suspend fun initialize() {
@@ -133,12 +156,16 @@ class SpeechInteractionManager(
     }
 
     private fun resetState() {
+        captureEpoch++
+        captureReady = false
         isRecording = false
         isProcessingSpeech = false
         userMessage = ""
         transcript.clear()
         stopCompleted = false
-        lastHandledResult = null
+        lastOffered = null
+        delivering = null
+        lastAccepted = null
         wakePhraseSnapshot = null
         timeoutJob?.cancel()
         silenceTimeoutJob?.cancel()
@@ -176,27 +203,17 @@ class SpeechInteractionManager(
     fun startListening(
         onStartFailure: ((String) -> Unit)? = null,
         autoEndOnSilence: Boolean = false,
-    ) {
-        if (isRecording) return
-
-        // 重置超时
-        timeoutJob?.cancel()
-        silenceTimeoutJob?.cancel()
-        volumeSilenceJob?.cancel()
-        
-        // 重置文本状态
+    ): Boolean {
+        if (isRecording || isProcessingSpeech) return false
+        resetState()
+        val epoch = captureEpoch
         isRecording = true
-        isProcessingSpeech = false
-        userMessage = ""
-        transcript.clear()
-        stopCompleted = false
-        lastHandledResult = null
         wakePhraseSnapshot = SpeechPrerollStore.consumePendingWakePhrase()
         onStateChange(context.getString(R.string.speech_stt_preparing))
 
         // 启动监听
         captureOperations.start(captureOwner, coroutineScope, releasePrevious = {
-            releaseRecognition(cancel = true)
+            releaseRecognition(cancel = true, epoch = epoch)
         }) {
             try {
                 prepareMicrophone()
@@ -207,6 +224,7 @@ class SpeechInteractionManager(
                     if (attempt > 0) {
                         delay(160)
                     }
+                    if (!ownsCapture(epoch) || !isRecording) return@start
                     ok = speechService.startRecognition(
                         languageCode = "zh-CN",
                         continuousMode = true,
@@ -215,24 +233,26 @@ class SpeechInteractionManager(
                     attempt++
                 }
 
+                if (!ownsCapture(epoch) || !isRecording) return@start
                 if (!ok) {
                     val errorMsg = readServiceErrorMessage()
-                    isRecording = false
-                    isProcessingSpeech = false
+                    resetState()
                     onStateChange(errorMsg)
                     onStartFailure?.invoke(errorMsg)
                     onError?.invoke(errorMsg)
                 } else {
-                    serviceStateJob?.cancel()
+                    // 提供方启动时重置结果。准备期间已留在 StateFlow 中的帧无法证明属于本轮。
+                    lastOffered = speechService.recognitionResultFlow.value
+                    captureReady = true
                     serviceStateJob = coroutineScope.launch {
                         speechService.recognitionStateFlow.collect { state ->
-                            if (captureOperations.owns(captureOwner) && (isRecording || isProcessingSpeech)) {
+                            if (ownsCapture(epoch)) {
                                 when (state) {
                                     SpeechService.RecognitionState.PREPARING -> onStateChange(context.getString(R.string.speech_stt_preparing))
                                     SpeechService.RecognitionState.RECOGNIZING -> {
                                         onStateChange(context.getString(R.string.floating_listening))
-                                        if (autoEndOnSilence) {
-                                            startVolumeSilenceMonitor()
+                                        if (autoEndOnSilence && isRecording) {
+                                            startVolumeSilenceMonitor(epoch)
                                         }
                                     }
                                     SpeechService.RecognitionState.PROCESSING -> {
@@ -243,23 +263,15 @@ class SpeechInteractionManager(
                                         }
                                     }
                                     SpeechService.RecognitionState.IDLE -> {
-                                        // 兼容 OpenAI / Deepgram 内置 Silero VAD 自动结束并产出最终结果的场景：
-                                        // 避免仍留在 isRecording 态白等静默超时。
+                                        // 自动端点也只确认采集已结束，不替屏幕接纳服务快照。
                                         if (isRecording) {
-                                            val final = runCatching { speechService.recognitionResultFlow?.value }.getOrNull()
-                                            if (final != null && final.isFinal) {
-                                                isRecording = false
-                                                isProcessingSpeech = true
-                                                stopCompleted = true
-                                                volumeSilenceJob?.cancel()
-                                                silenceTimeoutJob?.cancel()
-                                                if (lastHandledResult != (final.text to true)) {
-                                                    handleRecognitionResult(final.text, true)
-                                                } else {
-                                                    finalizeSpeechInput()
-                                                }
-                                            }
+                                            isRecording = false
+                                            isProcessingSpeech = true
+                                            stopCompleted = true
+                                            volumeSilenceJob?.cancel()
+                                            silenceTimeoutJob?.cancel()
                                         }
+                                        if (stopCompleted) awaitFinalFrame(epoch)
                                     }
                                     SpeechService.RecognitionState.ERROR -> {
                                         val errorMsg = readServiceErrorMessage()
@@ -276,21 +288,22 @@ class SpeechInteractionManager(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                if (!ownsCapture(epoch)) return@start
                 val errorMsg = e.message?.trim().orEmpty().ifBlank { readServiceErrorMessage() }
-                isRecording = false
-                isProcessingSpeech = false
+                resetState()
                 onStateChange(errorMsg)
                 onStartFailure?.invoke(errorMsg)
                 onError?.invoke(errorMsg)
             }
         }
+        return true
     }
 
     /**
      * 免提语音通话模式下，结合音量电平与实时转写文本监测语句结束静音。
      * 这样即便使用非流式录音转写引擎（无中间 partial 回调），说完后也能稳定自动停录并发送。
      */
-    private fun startVolumeSilenceMonitor() {
+    private fun startVolumeSilenceMonitor(epoch: Long) {
         volumeSilenceJob?.cancel()
         val volumeFlow = runCatching { speechService.volumeLevelFlow }.getOrNull() ?: return
         volumeSilenceJob = coroutineScope.launch {
@@ -298,7 +311,7 @@ class SpeechInteractionManager(
             var hasHeardSpeech = false
             var lastVoiceActiveAtMs = 0L
             volumeFlow.collect { level ->
-                if (!captureOperations.owns(captureOwner) || !isRecording) return@collect
+                if (!ownsCapture(epoch) || !isRecording) return@collect
                 val now = System.currentTimeMillis()
                 if (userMessage.isNotBlank()) {
                     hasHeardSpeech = true
@@ -345,19 +358,20 @@ class SpeechInteractionManager(
                 releaseRecognition(cancel = true)
             }
         } else {
+            val epoch = captureEpoch
             isProcessingSpeech = true
             onStateChange(context.getString(R.string.floating_recognizing))
             val stopJob = captureOperations.stop(captureOwner, coroutineScope, releaseOwner = false, nonCancellableRelease = false) {
-                try { releaseRecognition(cancel = false) }
+                try { releaseRecognition(cancel = false, epoch = epoch) }
                 catch (cancelled: CancellationException) {
                     // 等最终网络结果可取消，释放资源不可取消，避免取消按钮排队等待整次转写。
-                    withContext(NonCancellable) { releaseRecognition(cancel = true) }
+                    withContext(NonCancellable) { releaseRecognition(cancel = true, epoch = epoch) }
                     throw cancelled
                 }
             }
             coroutineScope.launch {
                 stopJob?.join()
-                if (captureOperations.owns(captureOwner) && isProcessingSpeech) {
+                if (ownsCapture(epoch) && isProcessingSpeech) {
                     stopCompleted = true
                     // 结果 collector 可能先于 stop 返回运行；只在停止真正完成后提交已确认文字。
                     // 不能在 stop 挂起时把上一个分句的 final 当作整次录音结束。
@@ -367,18 +381,14 @@ class SpeechInteractionManager(
                         onStateChange(errorMsg)
                         onError?.invoke(errorMsg)
                     } else {
-                        val final = speechService.recognitionResultFlow.value
-                        if (speechService.currentState == SpeechService.RecognitionState.IDLE && final.isFinal) {
-                            if (lastHandledResult != (final.text to true)) handleRecognitionResult(final.text, true)
-                            else finalizeSpeechInput()
-                        } else startFallbackTimeout()
+                        awaitFinalFrame(epoch)
                     }
                 }
             }
         }
     }
 
-    private suspend fun releaseRecognition(cancel: Boolean): Boolean {
+    private suspend fun releaseRecognition(cancel: Boolean, epoch: Long? = null): Boolean {
         return try {
             if (cancel) speechService.cancelRecognition() else speechService.stopRecognition()
             true
@@ -386,7 +396,7 @@ class SpeechInteractionManager(
             throw error
         } catch (error: Exception) {
             AppLogger.e(TAG, "Failed to release speech capture", error)
-            if (captureOperations.owns(captureOwner)) {
+            if (epoch != null && ownsCapture(epoch)) {
                 resetState()
                 onStateChange(context.getString(R.string.floating_start_recording_failed))
             }
@@ -396,10 +406,12 @@ class SpeechInteractionManager(
 
     // 处理识别结果
     fun handleRecognitionResult(resultText: String, isFinal: Boolean, autoSendSilence: Boolean = false) {
-        if (!captureOperations.owns(captureOwner)) return
+        val epoch = captureEpoch
+        val frame = delivering ?: return
+        if (!ownsCapture(epoch) || frame.text != resultText || frame.isFinal != isFinal) return
+        delivering = null
+        lastAccepted = frame
         val effectiveText = stripWakePhrasePrefixIfNeeded(resultText)
-        if (!isRecording && !isProcessingSpeech) return
-        lastHandledResult = resultText to isFinal
         transcript.accept(effectiveText, isFinal)
         userMessage = transcript.text
         if (isRecording && autoSendSilence && effectiveText.isNotBlank()) {
@@ -407,11 +419,10 @@ class SpeechInteractionManager(
             silenceTimeoutJob = coroutineScope.launch {
                 delay(PARTIAL_AUTO_SEND_SILENCE_MS)
                 // 静默仅请求停止采集，仍等待 provider 的最终确认，不能直接提交 partial。
-                stopListening(isCancel = false)
+                if (ownsCapture(epoch) && isRecording) stopListening(isCancel = false)
             }
         } else if (isProcessingSpeech && isFinal && stopCompleted) {
-            timeoutJob?.cancel()
-            finalizeSpeechInput()
+            awaitFinalFrame(epoch)
         }
     }
 
@@ -450,27 +461,30 @@ class SpeechInteractionManager(
         }
     }
 
-    private fun startFallbackTimeout() {
+    // IDLE、主动停止和实时收集可任意先到。服务末值仅供核对，不得重读成新分句。
+    private fun finishIfConfirmed(epoch: Long): Boolean {
+        if (!ownsCapture(epoch) || !isProcessingSpeech || !stopCompleted) return false
+        val accepted = lastAccepted ?: return false
+        if (!accepted.isFinal || speechService.currentState != SpeechService.RecognitionState.IDLE ||
+            speechService.recognitionResultFlow.value !== accepted
+        ) return false
+        finalizeSpeechInput()
+        return true
+    }
+
+    private fun awaitFinalFrame(epoch: Long) {
+        if (finishIfConfirmed(epoch) || timeoutJob?.isActive == true) return
         timeoutJob = coroutineScope.launch {
             delay(3000)
-            if (isProcessingSpeech) {
-                if (speechService.currentState == SpeechService.RecognitionState.IDLE &&
-                    speechService.recognitionResultFlow.value.isFinal) finalizeSpeechInput()
-                else {
-                    AppLogger.w(TAG, "Final recognition result was not delivered")
-                    resetState()
-                    onStateChange(context.getString(R.string.floating_didnt_hear_clearly))
-                    onNoSpeech?.invoke()
-                }
-            }
+            if (!ownsCapture(epoch) || !isProcessingSpeech || finishIfConfirmed(epoch)) return@launch
+            AppLogger.w(TAG, "Final recognition result was not confirmed")
+            resetState()
+            onStateChange(context.getString(R.string.floating_didnt_hear_clearly))
+            onNoSpeech?.invoke()
         }
     }
 
     private fun finalizeSpeechInput() {
-        isProcessingSpeech = false
-        isRecording = false
-        silenceTimeoutJob?.cancel()
-        volumeSilenceJob?.cancel()
         val rawText = transcript.finalText
         val options = postProcessOptions
         val text = if (options != null && rawText.isNotBlank()) {
@@ -479,18 +493,15 @@ class SpeechInteractionManager(
             rawText
         }
 
+        // 回调可同步发起下一次录音，旧轮不得在回调后清空新轮。
+        resetState()
         if (text.isNotBlank()) {
-            onSpeechResult(text, true)
             onStateChange(context.getString(R.string.floating_thinking_2))
+            onSpeechResult(text, true)
         } else {
             onStateChange(context.getString(R.string.floating_didnt_hear_clearly))
             onNoSpeech?.invoke()
         }
-
-        // 如果不是静默超时触发的，重置文本（静默超时可能意味着这一句结束，准备下一句，或者直接发送）
-        // 这里我们统一重置，因为 onSpeechResult 通常会触发发送
-        userMessage = ""
-        transcript.clear()
     }
     
     // ===== TTS 辅助 =====
