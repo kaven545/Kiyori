@@ -10,8 +10,8 @@ import com.kiyori.runtime.api.chat.llmprovider.MediaLinkParser
  * Key guarantees:
  * 1. Teaching examples inside fenced code blocks (```xml <tool .../> ```) and inline code
  *    (`...`) are NEVER stripped by protocol tag cleanup (fixes B05).
- * 2. `kiyori-viz` fenced blocks are projected into clean, readable prose/Markdown summaries
- *    so raw JSON never leaks into clipboard, TTS speech, reply previews, or conversation summaries.
+ * 2. Only closed, valid backtick `kiyori-viz` blocks produce chart data. Incomplete or
+ *    rejected declarations produce a short status without their payload or parser details.
  * 3. Sensitive secrets (Bearer tokens, API keys, passwords, cookies, query tokens) are redacted
  *    from tool previews and accessibility summaries (fixes B02 / §12.2).
  */
@@ -46,13 +46,13 @@ object VisualAnswerTextExtractor {
             when (part) {
                 is MarkdownSegment.Text -> maskInlineCode(part.text, masked, ::protect)
                 is MarkdownSegment.CodeFence -> {
-                    val value = when (part.language) {
-                        VISUAL_FENCE_LANGUAGE -> formatVisualFenceAsReadableText(part.body, markdownTables)
-                        WIDGET_FENCE_LANGUAGE -> "交互演示"
-                        else -> part.rawBlock.removeSuffix("\n").removeSuffix("\r")
+                    val lineBreak = when {
+                        part.rawBlock.endsWith("\r\n") -> "\r\n"
+                        part.rawBlock.endsWith('\n') -> "\n"
+                        else -> ""
                     }
-                    if (value.isNotEmpty()) protect(value)
-                    if (part.rawBlock.endsWith('\n')) masked.append('\n')
+                    protect(part.project(markdownTables) ?: part.rawBlock.removeSuffix(lineBreak))
+                    masked.append(lineBreak)
                 }
             }
         }
@@ -108,25 +108,25 @@ object VisualAnswerTextExtractor {
             when (segment) {
                 is MarkdownSegment.Text -> out.append(segment.text)
                 is MarkdownSegment.CodeFence -> {
-                    if (segment.language == VISUAL_FENCE_LANGUAGE) {
-                        val spoken = formatVisualFenceAsReadableText(
-                            rawJson = segment.body,
-                            markdownTables = false,
-                        )
-                        if (spoken.isNotBlank()) {
-                            if (out.isNotEmpty() && !out.endsWith("\n")) out.append('\n')
-                            out.append(spoken)
-                            if (!spoken.endsWith("\n")) out.append('\n')
-                        }
-                    } else if (segment.language == WIDGET_FENCE_LANGUAGE) {
-                        out.appendLine("交互演示")
-                    } else {
+                    val spoken = segment.project(markdownTables = false)
+                    if (spoken == null) {
                         out.append(segment.rawBlock)
+                    } else {
+                        out.appendLine(spoken)
                     }
                 }
             }
         }
         return out.toString()
+    }
+
+    // null preserves a literal example. Widget payloads stay private even in tilde fences.
+    // These consumers have no stream state, so a missing closer says nothing about completion.
+    private fun MarkdownSegment.CodeFence.project(markdownTables: Boolean): String? = when {
+        language == WIDGET_FENCE_LANGUAGE -> if (isClosed) "交互演示" else "交互内容不完整"
+        fenceChar != '`' || language != VISUAL_FENCE_LANGUAGE -> null
+        !isClosed -> "图示内容不完整"
+        else -> formatVisualFenceAsReadableText(body, markdownTables)
     }
 
     /**
@@ -137,7 +137,11 @@ object VisualAnswerTextExtractor {
         rawJson: String,
         markdownTables: Boolean = true,
     ): String {
-        val spec = (VisualAnswerParser.parse(rawJson) as? VisualAnswerParseOutcome.Ready)?.spec ?: return ""
+        val spec = when (val outcome = VisualAnswerParser.parse(rawJson)) {
+            is VisualAnswerParseOutcome.Ready -> outcome.spec
+            is VisualAnswerParseOutcome.Invalid -> return "图表数据不完整"
+            is VisualAnswerParseOutcome.UnsupportedVersion -> return "不支持的可视化协议版本"
+        }
         if (!markdownTables) return listOf(spec.title, spec.summary).filter(String::isNotBlank).joinToString("。")
         return buildString {
             appendLine("### ${spec.title}（${spec.basis.zhLabel}）")
@@ -172,6 +176,7 @@ object VisualAnswerTextExtractor {
         data class Text(val text: String) : MarkdownSegment
         data class CodeFence(
             val rawBlock: String,
+            val fenceChar: Char,
             val language: String,
             val body: String,
             val isClosed: Boolean,
@@ -209,7 +214,9 @@ object VisualAnswerTextExtractor {
 
                 while (scanPos <= n) {
                     val scanLineEnd = input.indexOf('\n', scanPos).let { if (it >= 0) it else n }
-                    val scanLine = input.substring(scanPos, scanLineEnd).removeSuffix("\r")
+                    val scanLine = input.substring(scanPos, scanLineEnd).let {
+                        if (scanLineEnd < n) it.removeSuffix("\r") else it
+                    }
                     if (isClosingFence(scanLine, fenceMatch.fenceChar, fenceMatch.fenceLength)) {
                         closed = true
                         bodyEnd = scanPos
@@ -230,6 +237,7 @@ object VisualAnswerTextExtractor {
 
                 result += MarkdownSegment.CodeFence(
                     rawBlock = input.substring(fenceStart, blockEnd),
+                    fenceChar = fenceMatch.fenceChar,
                     language = fenceMatch.language,
                     body = if (bodyStart <= bodyEnd) input.substring(bodyStart, bodyEnd) else "",
                     isClosed = closed,

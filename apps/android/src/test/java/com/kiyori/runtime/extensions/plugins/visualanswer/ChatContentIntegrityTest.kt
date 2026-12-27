@@ -14,7 +14,65 @@ import org.robolectric.annotation.Config
 @Config(manifest = Config.NONE, sdk = [34])
 class ChatContentIntegrityTest {
     private val ticks = "```"
+    private val declaration =
+        """{"v":1,"title":"销量","kind":"callout","summary":"增长","data":{"body":"示例数据"}}"""
     private fun copy(text: String) = VisualAnswerTextExtractor.cleanMessageForCopy(text)
+
+    private fun assertSafeStatus(source: String, status: String) {
+        assertEquals(status, copy(source))
+        assertEquals(status, VisualAnswerTextExtractor.cleanMessageForCopy(source, includeVisualMarkdownTables = false))
+        assertEquals(status, TtsCleaner.cleanForSpeech(source, emptyList()))
+        assertEquals(status, ConversationSummaryTranscriptFormatter.formatMessageForSummary(source))
+        val sanitized = ConversationSummaryTranscriptFormatter.sanitizeSummaryPromptTurns(
+            listOf(PromptTurn(PromptTurnKind.ASSISTANT, source)),
+        )
+        assertEquals(status, sanitized.single().content.trim())
+        assertEquals(sanitized, ConversationSummaryTranscriptFormatter.sanitizeSummaryPromptTurns(sanitized))
+    }
+
+    @Test fun completeJsonOnlyProjectsDataAfterItsOwnFenceCloses() {
+        val open = "${ticks}kiyori-viz\n$declaration"
+        val closed = "$open\n$ticks"
+        assertTrue(copy(closed).contains("### 销量"))
+        assertTrue(copy(closed).contains("示例数据"))
+        assertEquals("销量。增长", TtsCleaner.cleanForSpeech(closed, emptyList()))
+        assertEquals("销量。增长", ConversationSummaryTranscriptFormatter.formatMessageForSummary(closed))
+        for (unclosed in listOf(open, "$open\n~~~", "`$closed", "$closed more", "$closed\r")) {
+            assertSafeStatus(unclosed, "图示内容不完整")
+        }
+        assertEquals("Before\n\nAfter", copy("Before\n<think>\n$closed\n</think>\nAfter"))
+    }
+
+    @Test fun rejectedVisualDeclarationsRetainOnlyTheirStatusAcrossSummaryPasses() {
+        val invalid = declaration.dropLast(1)
+        val unsupported = declaration.replace("\"v\":1", "\"v\":2")
+        assertSafeStatus("${ticks}kiyori-viz\n$invalid\n$ticks", "图表数据不完整")
+        assertSafeStatus("${ticks}kiyori-viz\n$unsupported\n$ticks", "不支持的可视化协议版本")
+        assertSafeStatus("${ticks}kiyori-viz\n$unsupported", "图示内容不完整")
+        val limit = declaration + " ".repeat(49_152 - declaration.toByteArray(Charsets.UTF_8).size)
+        assertTrue(copy("${ticks}kiyori-viz\r\n$limit\r\n$ticks").contains("### 销量"))
+        assertSafeStatus("${ticks}kiyori-viz\r\n$limit \r\n$ticks", "图表数据不完整")
+    }
+
+    @Test fun literalVisualExamplesKeepTheirDelimitersAndLineEndingsWhileWidgetsStayPrivate() {
+        val closed = "${ticks}kiyori-viz\r\n$declaration\r\n$ticks"
+        val tilde = closed.replace(ticks, "~~~")
+        val annotated = closed.replace("kiyori-viz", "kiyori-viz example")
+        val wrapped = "${ticks}`markdown\r\n$closed\r\n${ticks}`"
+        for (literal in listOf(tilde, annotated, wrapped)) {
+            val example = "Before\r\n$literal\r\nAfter"
+            assertEquals(example, copy(example))
+            assertEquals(example, TtsCleaner.cleanForSpeech(example, emptyList()))
+            assertEquals(example, ConversationSummaryTranscriptFormatter.formatMessageForSummary(example))
+        }
+        val xml = tilde.replace(declaration, "<tool>example</tool>")
+        assertEquals(xml, copy(xml))
+        for (marker in listOf("~~~", ticks)) {
+            val widget = "${marker}kiyori-widget\nprivate content"
+            assertSafeStatus(widget, "交互内容不完整")
+            assertSafeStatus("$widget\n$marker", "交互演示")
+        }
+    }
 
     @Test fun protocolEnvelopesStayHiddenAcrossFencedBlocks() {
         val body = "Before\n<think>\n${ticks}xml\nprivate\n$ticks\n</think>\nAfter"
