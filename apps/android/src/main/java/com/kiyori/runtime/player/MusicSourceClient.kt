@@ -14,12 +14,115 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONException
 import org.json.JSONObject
+
+internal class MusicSourceOutcomeUnknown :
+    IllegalStateException("音源操作结果未知，请先核实操作是否已完成，避免重复请求。")
+
+internal fun MusicSourceIpcAssembler.completedState(replyId: Int): String = try {
+    consumeUtf8(replyId)
+} catch (_: IllegalArgumentException) {
+    throw MusicSourceException(MusicSourceFailure.RESPONSE)
+}
+
+internal class MusicSourceStateChunk(
+    val replyId: Int,
+    val index: Int,
+    val total: Int,
+    val bytes: ByteArray,
+)
+
+/** 单片由 MSG_STATE 传递。分片回复必须严格延续第一片，不能用新的第零片重置组装器。 */
+internal suspend fun assembleMusicSourceState(
+    first: MusicSourceStateChunk,
+    pull: suspend (replyId: Int, index: Int) -> MusicSourceStateChunk,
+): String {
+    if (first.replyId <= 0 || first.total !in 2..MusicSourceIpc.MAX_CHUNKS) {
+        throw MusicSourceException(MusicSourceFailure.RESPONSE)
+    }
+    val assembler = MusicSourceIpcAssembler()
+    for (index in 0 until first.total) {
+        currentCoroutineContext().ensureActive()
+        val chunk = if (index == 0) first else pull(first.replyId, index)
+        currentCoroutineContext().ensureActive()
+        val last = index == first.total - 1
+        if (chunk.replyId != first.replyId || chunk.index != index || chunk.total != first.total ||
+            chunk.bytes.size !in 1..MusicSourceIpc.CHUNK_BYTES ||
+            (!last && chunk.bytes.size != MusicSourceIpc.CHUNK_BYTES)
+        ) throw MusicSourceException(MusicSourceFailure.RESPONSE)
+        val complete = assembler.append(chunk.replyId, index, chunk.total, chunk.bytes)
+        if (complete != last) throw MusicSourceException(MusicSourceFailure.RESPONSE)
+    }
+    return assembler.completedState(first.replyId)
+}
+
+/** lx_bridge 为每次网络调用分配独立正整数。重复状态不得再次进入网络回调。 */
+internal class MusicSourceRequestIds {
+    private val seen = HashSet<Int>()
+
+    fun checked(state: JSONObject): JSONObject {
+        if (!state.has("requests")) return state
+        val requests = state.optJSONArray("requests") ?: throw MusicSourceException(MusicSourceFailure.RESPONSE)
+        if (requests.length() > 64 - seen.size) throw MusicSourceException(MusicSourceFailure.RESPONSE)
+        for (index in 0 until requests.length()) {
+            val id = requests.optJSONObject(index)?.opt("id")
+            if (id !is Int || id <= 0 || !seen.add(id)) throw MusicSourceException(MusicSourceFailure.RESPONSE)
+        }
+        return state
+    }
+}
+
+/** 上传分片尚未派发动作。尝试发送 MSG_ACTION 后，即使 send 抛错，也不能认定对端没有执行。 */
+internal suspend fun <S : Any> runMusicSourceOperation(
+    warm: S?,
+    importing: Boolean,
+    bind: suspend () -> S,
+    release: (S) -> Unit,
+    canRetain: (S) -> Boolean,
+    run: suspend (session: S, reused: Boolean, markDispatch: () -> Unit) -> JSONObject,
+): JSONObject {
+    var attempted = false
+    var reuse = warm != null
+    val timeout = if (importing) MusicSourceFailure.INITIALIZATION else MusicSourceFailure.TIMEOUT
+    while (true) {
+        var active = if (reuse) warm else null
+        var retained = false
+        try {
+            val result = musicSourceCallWithin(failure = timeout) {
+                currentCoroutineContext().ensureActive()
+                val target = active ?: bind().also { active = it }
+                currentCoroutineContext().ensureActive()
+                run(target, reuse) {
+                    check(!attempted && !importing) { "音源动作不能重复派发" }
+                    attempted = true
+                }
+            }
+            currentCoroutineContext().ensureActive()
+            retained = !importing && canRetain(requireNotNull(active))
+            return result
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            currentCoroutineContext().ensureActive()
+            val reason = (failure as? MusicSourceException)?.reason
+            val interrupted = reason == MusicSourceFailure.CONNECTION || reason == MusicSourceFailure.RESPONSE
+            if (attempted && (interrupted || reason == MusicSourceFailure.TIMEOUT || failure is JSONException)) {
+                throw MusicSourceOutcomeUnknown()
+            }
+            // 仅旧会话在上传动作前断开或回执无效，可以走一次首次初始化路径。
+            if (!reuse || attempted || !interrupted) throw failure
+            reuse = false
+        } finally {
+            if (!retained) active?.let(release)
+        }
+    }
+}
 
 /**
  * 音源隔离进程客户端：同一脚本在活动期间复用已初始化的 QuickJS 会话，
  * 使需要初始化握手的脚本（如 ikun /lx/init）保持会话态并显著降低切歌延迟；
- * 脚本变更、校验导入或连接中断时自动重建隔离会话。
+ * 脚本变更、校验导入或先前会话已断开时，在新调用中重建隔离会话。
  */
 internal class MusicSourceClient(private val context: Context) {
     private val mutex = Mutex()
@@ -34,19 +137,29 @@ internal class MusicSourceClient(private val context: Context) {
         val connection: ServiceConnection,
         var nextPayloadId: Int = 1,
         @Volatile var alive: Boolean = true,
+        var released: Boolean = false,
     )
 
+    private val sessionLock = Any()
+    private var generation = 0L
     private var session: WarmSession? = null
 
     fun invalidate() {
-        val old = session
-        session = null
+        val old = synchronized(sessionLock) {
+            generation++
+            session.also { session = null }
+        }
         old?.let(::releaseSession)
     }
 
     private fun releaseSession(target: WarmSession) {
-        target.alive = false
-        target.frames.close()
+        synchronized(sessionLock) {
+            if (target.released) return
+            target.released = true
+            target.alive = false
+            if (session === target) session = null
+        }
+        target.frames.close(MusicSourceException(MusicSourceFailure.CONNECTION))
         runCatching { context.unbindService(target.connection) }
     }
 
@@ -69,12 +182,10 @@ internal class MusicSourceClient(private val context: Context) {
                 }
             } else {
                 holder?.alive = false
-                frames.close(
-                    MusicSourceException(
-                        MusicSourceFailure.entries.firstOrNull { it.name == message.data.getString("failure") }
-                            ?: MusicSourceFailure.SCRIPT
-                    )
-                )
+                val failure = if (message.what == MusicSourceIpc.MSG_FAILURE) {
+                    MusicSourceFailure.entries.firstOrNull { it.name == message.data.getString("failure") }
+                } else null
+                frames.close(MusicSourceException(failure ?: MusicSourceFailure.RESPONSE))
             }
             true
         })
@@ -90,7 +201,9 @@ internal class MusicSourceClient(private val context: Context) {
             }
             override fun onNullBinding(name: ComponentName) {
                 holder?.alive = false
-                connected.completeExceptionally(MusicSourceException(MusicSourceFailure.CONNECTION))
+                val failure = MusicSourceException(MusicSourceFailure.CONNECTION)
+                connected.completeExceptionally(failure)
+                frames.close(failure)
             }
             override fun onBindingDied(name: ComponentName) {
                 holder?.alive = false
@@ -101,6 +214,8 @@ internal class MusicSourceClient(private val context: Context) {
         }
         val bound = try {
             context.bindService(Intent(context, MusicSourceService::class.java), connection, Context.BIND_AUTO_CREATE)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (_: Exception) {
             throw MusicSourceException(MusicSourceFailure.CONNECTION)
         }
@@ -116,6 +231,8 @@ internal class MusicSourceClient(private val context: Context) {
     }
 
     private suspend fun transmit(target: WarmSession, kind: Int, data: Bundle): IpcFrame {
+        currentCoroutineContext().ensureActive()
+        if (!target.alive) throw MusicSourceException(MusicSourceFailure.CONNECTION)
         try {
             target.remote.send(Message.obtain(null, kind).apply {
                 this.data = data
@@ -172,6 +289,7 @@ internal class MusicSourceClient(private val context: Context) {
                     target.alive = false
                     throw MusicSourceException(MusicSourceFailure.RESPONSE)
                 }
+                if (bytes.size !in 1..MusicSourceIpc.CHUNK_BYTES) throw MusicSourceException(MusicSourceFailure.RESPONSE)
                 bytes.toString(Charsets.UTF_8)
             }
             MusicSourceIpc.MSG_STATE_CHUNK -> receiveChunkedState(target, first.data)
@@ -180,56 +298,32 @@ internal class MusicSourceClient(private val context: Context) {
                 throw MusicSourceException(MusicSourceFailure.RESPONSE)
             }
         }
-        return runCatching { JSONObject(stateText) }.getOrElse {
+        return try {
+            JSONObject(stateText)
+        } catch (_: JSONException) {
             target.alive = false
             throw MusicSourceException(MusicSourceFailure.RESPONSE)
         }
     }
 
     private suspend fun receiveChunkedState(target: WarmSession, firstChunkData: Bundle): String {
-        val replyId = firstChunkData.getInt("replyId", -1)
-        val total = firstChunkData.getInt("total", -1)
-        val firstIndex = firstChunkData.getInt("index", -1)
-        val firstBytes = firstChunkData.getByteArray("chunk") ?: throw MusicSourceException(MusicSourceFailure.RESPONSE)
-        val assembler = MusicSourceIpcAssembler()
-        val doneFirst = runCatching { assembler.append(replyId, firstIndex, total, firstBytes) }.getOrElse {
-            target.alive = false
-            throw MusicSourceException(MusicSourceFailure.RESPONSE)
-        }
-        if (!doneFirst) {
-            for (index in 1 until total) {
-                val frame = transmit(
-                    target,
-                    MusicSourceIpc.MSG_PULL_STATE_CHUNK,
-                    Bundle().apply {
-                        putInt("replyId", replyId)
-                        putInt("index", index)
-                    },
-                )
-                if (frame.what != MusicSourceIpc.MSG_STATE_CHUNK) {
-                    target.alive = false
-                    throw MusicSourceException(MusicSourceFailure.RESPONSE)
-                }
-                val chunkBytes = frame.data.getByteArray("chunk") ?: run {
-                    target.alive = false
-                    throw MusicSourceException(MusicSourceFailure.RESPONSE)
-                }
-                runCatching {
-                    assembler.append(
-                        frame.data.getInt("replyId", -1),
-                        frame.data.getInt("index", -1),
-                        frame.data.getInt("total", -1),
-                        chunkBytes,
-                    )
-                }.getOrElse {
-                    target.alive = false
-                    throw MusicSourceException(MusicSourceFailure.RESPONSE)
-                }
-            }
-        }
-        return runCatching { assembler.consumeUtf8(replyId) }.getOrElse {
-            target.alive = false
-            throw MusicSourceException(MusicSourceFailure.RESPONSE)
+        fun Bundle.stateChunk() = MusicSourceStateChunk(
+            getInt("replyId", -1),
+            getInt("index", -1),
+            getInt("total", -1),
+            getByteArray("chunk") ?: throw MusicSourceException(MusicSourceFailure.RESPONSE),
+        )
+        return assembleMusicSourceState(firstChunkData.stateChunk()) { replyId, index ->
+            val frame = transmit(
+                target,
+                MusicSourceIpc.MSG_PULL_STATE_CHUNK,
+                Bundle().apply {
+                    putInt("replyId", replyId)
+                    putInt("index", index)
+                },
+            )
+            if (frame.what != MusicSourceIpc.MSG_STATE_CHUNK) throw MusicSourceException(MusicSourceFailure.RESPONSE)
+            frame.data.stateChunk()
         }
     }
 
@@ -239,9 +333,12 @@ internal class MusicSourceClient(private val context: Context) {
         return send(target, MusicSourceIpc.MSG_INIT, bundle)
     }
 
-    private suspend fun sendAction(target: WarmSession, action: JSONObject): JSONObject {
+    private suspend fun sendAction(target: WarmSession, action: JSONObject, markDispatch: () -> Unit): JSONObject {
         val bundle = Bundle()
         attachUtf8Payload(target, bundle, "actionBytes", action.toString())
+        currentCoroutineContext().ensureActive()
+        if (!target.alive) throw MusicSourceException(MusicSourceFailure.CONNECTION)
+        markDispatch()
         return send(target, MusicSourceIpc.MSG_ACTION, bundle)
     }
 
@@ -251,7 +348,11 @@ internal class MusicSourceClient(private val context: Context) {
             if (result == null) putString("error", "音源网络请求失败")
         }
         if (result != null) {
-            attachUtf8Payload(target, bundle, "responseBytes", result.toString())
+            try {
+                attachUtf8Payload(target, bundle, "responseBytes", result.toString())
+            } catch (_: IllegalArgumentException) {
+                throw MusicSourceException(MusicSourceFailure.RESPONSE)
+            }
         }
         return send(target, MusicSourceIpc.MSG_REPLY, bundle)
     }
@@ -259,59 +360,40 @@ internal class MusicSourceClient(private val context: Context) {
     suspend fun execute(script: String, action: JSONObject? = null): JSONObject = mutex.withLock {
         withContext(Dispatchers.IO) {
             val fp = fingerprintOf(script)
-            val reuse = action != null && session?.let { it.alive && it.fingerprint == fp } == true
-            if (reuse) {
-                val active = session!!
-                try {
-                    return@withContext musicSourceCallWithin(failure = MusicSourceFailure.TIMEOUT) {
-                        val initial = sendAction(active, action)
-                        driveMusicSource(
-                            initial = initial,
-                            action = action,
-                            invoke = { sendAction(active, it) },
-                            poll = { send(active, MusicSourceIpc.MSG_POLL) },
-                            network = ::network,
-                            reply = { id, result -> sendReply(active, id, result) },
-                            alreadyInvoked = true,
-                        )
+            val (cached, ticket) = synchronized(sessionLock) { session to generation }
+            val warm = cached?.takeIf { action != null && it.alive && it.fingerprint == fp }
+            if (warm == null) cached?.let(::releaseSession)
+            runMusicSourceOperation(
+                warm = warm,
+                importing = action == null,
+                bind = {
+                    if (synchronized(sessionLock) { generation != ticket }) {
+                        throw MusicSourceException(MusicSourceFailure.CONNECTION)
                     }
-                } catch (cancelled: CancellationException) {
-                    invalidate()
-                    throw cancelled
-                } catch (failure: Exception) {
-                    // 仅当隔离连接失效或超时才自动重建重试一次；业务/权限错误直接返回。
-                    if (failure is MusicSourceException && failure.reason in setOf(MusicSourceFailure.CONNECTION, MusicSourceFailure.RESPONSE)) {
-                        invalidate()
-                    } else {
-                        if (!active.alive) invalidate()
-                        throw failure
-                    }
+                    bindFreshSession(fp)
+                },
+                release = ::releaseSession,
+                canRetain = { active -> synchronized(sessionLock) { session === active && active.alive } },
+            ) { active, reused, markDispatch ->
+                synchronized(sessionLock) {
+                    if (generation != ticket || !active.alive) throw MusicSourceException(MusicSourceFailure.CONNECTION)
+                    session = active
                 }
-            }
-
-            // 全新初始化（导入校验或首次/切换脚本）
-            invalidate()
-            musicSourceCallWithin(failure = if (action == null) MusicSourceFailure.INITIALIZATION else MusicSourceFailure.TIMEOUT) {
-                val fresh = bindFreshSession(fp)
-                try {
-                    val result = driveMusicSource(
-                        initial = sendInit(fresh, script),
-                        action = action,
-                        invoke = { sendAction(fresh, it) },
-                        poll = { send(fresh, MusicSourceIpc.MSG_POLL) },
-                        network = ::network,
-                        reply = { id, result -> sendReply(fresh, id, result) },
-                    )
-                    if (action != null && fresh.alive) {
-                        session = fresh
-                    } else {
-                        releaseSession(fresh)
-                    }
-                    result
-                } catch (t: Throwable) {
-                    releaseSession(fresh)
-                    throw t
+                val initial = if (reused) {
+                    sendAction(active, requireNotNull(action), markDispatch)
+                } else {
+                    sendInit(active, script)
                 }
+                val requests = MusicSourceRequestIds()
+                driveMusicSource(
+                    initial = requests.checked(initial),
+                    action = action,
+                    invoke = { requests.checked(sendAction(active, it, markDispatch)) },
+                    poll = { requests.checked(send(active, MusicSourceIpc.MSG_POLL)) },
+                    network = ::network,
+                    reply = { id, result -> requests.checked(sendReply(active, id, result)) },
+                    alreadyInvoked = reused,
+                )
             }
         }
     }
