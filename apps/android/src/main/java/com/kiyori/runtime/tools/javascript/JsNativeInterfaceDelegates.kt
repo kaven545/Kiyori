@@ -1082,12 +1082,14 @@ internal object JsNativeInterfaceDelegates {
         operation: String,
         argsJson: String,
         binaryDataRegistry: ConcurrentHashMap<String, ByteArray>,
-        bitmapRegistry: ConcurrentHashMap<String, Bitmap>,
+        bitmapRegistry: JsBitmapRegistry<Bitmap>,
+        owner: JsBitmapRegistry.Generation,
         binaryHandlePrefix: String,
         sendToolResult: (callbackId: String, result: String, isError: Boolean) -> Unit
     ) {
         Thread {
             try {
+                if (!bitmapRegistry.isCurrent(owner)) return@Thread
                 val args = Json.decodeFromString(ListSerializer(JsonElement.serializer()), argsJson)
                 val result: Any? =
                     when (operation.lowercase()) {
@@ -1098,9 +1100,11 @@ internal object JsNativeInterfaceDelegates {
                             if (data.startsWith(binaryHandlePrefix)) {
                                 val handle = data.substring(binaryHandlePrefix.length)
                                 AppLogger.d(TAG, "Reading image from binary handle: $handle")
-                                decodedBytes =
+                                decodedBytes = synchronized(bitmapRegistry) {
+                                    if (!bitmapRegistry.isCurrent(owner)) return@Thread
                                     binaryDataRegistry.remove(handle)
                                         ?: throw Exception("Invalid or expired binary handle: $handle")
+                                }
                             } else {
                                 AppLogger.d(TAG, "Reading image from Base64 string.")
                                 decodedBytes = Base64.decode(data, Base64.DEFAULT)
@@ -1129,10 +1133,7 @@ internal object JsNativeInterfaceDelegates {
                                 )
                                 AppLogger.d(TAG, "Bitmap dimensions: ${bitmap.width}x${bitmap.height}")
                                 AppLogger.d(TAG, "Bitmap config: ${bitmap.config}")
-                                val id = UUID.randomUUID().toString()
-                                AppLogger.d(TAG, "Storing bitmap with ID: $id")
-                                bitmapRegistry[id] = bitmap
-                                id
+                                bitmapRegistry.register(owner, bitmap)
                             }
                         }
                         "create" -> {
@@ -1140,9 +1141,7 @@ internal object JsNativeInterfaceDelegates {
                             val height = args[1].jsonPrimitive.int
                             val bitmap =
                                 Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-                            val id = UUID.randomUUID().toString()
-                            bitmapRegistry[id] = bitmap
-                            id
+                            bitmapRegistry.register(owner, bitmap)
                         }
                         "crop" -> {
                             val id = args[0].jsonPrimitive.content
@@ -1151,13 +1150,12 @@ internal object JsNativeInterfaceDelegates {
                             val y = args[2].jsonPrimitive.int
                             val w = args[3].jsonPrimitive.int
                             val h = args[4].jsonPrimitive.int
-                            val originalBitmap =
-                                bitmapRegistry[id]
-                                    ?: throw Exception("Source bitmap not found for crop (ID: $id)")
-                            val croppedBitmap = Bitmap.createBitmap(originalBitmap, x, y, w, h)
-                            val newId = UUID.randomUUID().toString()
-                            bitmapRegistry[newId] = croppedBitmap
-                            newId
+                            bitmapRegistry.withBitmap(owner, id) { source ->
+                                require(x >= 0 && y >= 0 && w > 0 && h > 0 &&
+                                    x <= source.width - w && y <= source.height - h) { "Invalid crop bounds" }
+                                // 全幅裁切可能返回 source，注册新 ID 后才能归还原图。
+                                bitmapRegistry.register(owner, Bitmap.createBitmap(source, x, y, w, h))
+                            }
                         }
                         "composite" -> {
                             val baseId = args[0].jsonPrimitive.content
@@ -1168,57 +1166,49 @@ internal object JsNativeInterfaceDelegates {
                             )
                             val x = args[2].jsonPrimitive.int
                             val y = args[3].jsonPrimitive.int
-                            val baseBitmap =
-                                bitmapRegistry[baseId]
-                                    ?: throw Exception(
-                                        "Base bitmap not found for composite (ID: $baseId)"
-                                    )
-                            val srcBitmap =
-                                bitmapRegistry[srcId]
-                                    ?: throw Exception(
-                                        "Source bitmap not found for composite (ID: $srcId)"
-                                    )
-                            val canvas = Canvas(baseBitmap)
-                            canvas.drawBitmap(srcBitmap, x.toFloat(), y.toFloat(), null)
+                            bitmapRegistry.withBitmap(owner, baseId) { base ->
+                                bitmapRegistry.withBitmap(owner, srcId) { src ->
+                                    Canvas(base).drawBitmap(src, x.toFloat(), y.toFloat(), null)
+                                }
+                            }
                             null
                         }
                         "getwidth" -> {
                             val id = args[0].jsonPrimitive.content
                             AppLogger.d(TAG, "Attempting to getWidth for bitmap with ID: $id")
-                            bitmapRegistry[id]?.width
-                                ?: throw Exception("Bitmap not found for getWidth (ID: $id)")
+                            bitmapRegistry.withBitmap(owner, id) { it.width }
                         }
                         "getheight" -> {
                             val id = args[0].jsonPrimitive.content
                             AppLogger.d(TAG, "Attempting to getHeight for bitmap with ID: $id")
-                            bitmapRegistry[id]?.height
-                                ?: throw Exception("Bitmap not found for getHeight (ID: $id)")
+                            bitmapRegistry.withBitmap(owner, id) { it.height }
                         }
                         "getbase64" -> {
                             val id = args[0].jsonPrimitive.content
                             AppLogger.d(TAG, "Attempting to getBase64 for bitmap with ID: $id")
                             val mime = args.getOrNull(1)?.jsonPrimitive?.content ?: "image/jpeg"
-                            val bitmap =
-                                bitmapRegistry[id]
-                                    ?: throw Exception("Bitmap not found for getBase64 (ID: $id)")
-                            val outputStream = ByteArrayOutputStream()
                             val format =
                                 if (mime == "image/png") {
                                     Bitmap.CompressFormat.PNG
                                 } else {
                                     Bitmap.CompressFormat.JPEG
                                 }
-                            bitmap.compress(format, 90, outputStream)
-                            Base64.encodeToString(outputStream.toByteArray(), Base64.NO_WRAP)
+                            bitmapRegistry.withBitmap(owner, id) { bitmap ->
+                                ByteArrayOutputStream().use { output ->
+                                    check(bitmap.compress(format, 90, output)) { "Image encoding failed" }
+                                    Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
+                                }
+                            }
                         }
                         "release" -> {
                             val id = args[0].jsonPrimitive.content
                             AppLogger.d(TAG, "Attempting to release bitmap with ID: $id")
-                            bitmapRegistry.remove(id)?.recycle()
+                            bitmapRegistry.release(owner, id)
                             null
                         }
                         else -> throw IllegalArgumentException("Unknown image operation: $operation")
                     }
+                if (!bitmapRegistry.isCurrent(owner)) return@Thread
                 val jsonResultElement =
                     when (result) {
                         is String -> JsonPrimitive(result)
@@ -1233,6 +1223,7 @@ internal object JsNativeInterfaceDelegates {
                     false
                 )
             } catch (e: Exception) {
+                if (!bitmapRegistry.isCurrent(owner)) return@Thread
                 AppLogger.e(TAG, "Native image processing failed: ${e.message}", e)
                 sendToolResult(callbackId, e.message ?: "Unknown image processing error", true)
             }

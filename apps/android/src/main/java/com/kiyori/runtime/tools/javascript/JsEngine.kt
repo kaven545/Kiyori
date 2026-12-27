@@ -46,6 +46,7 @@ import com.kiyori.runtime.tools.AIToolHandler
 import com.kiyori.runtime.tools.ArtifactStorageAccess
 import com.kiyori.ui.common.composedsl.ComposeDslFilePickerHostRegistry
 import com.kiyori.ui.common.composedsl.ComposeDslWebViewHostRegistry
+import java.util.IdentityHashMap
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
@@ -71,6 +72,98 @@ import com.kiyori.platform.services.floating.ToolPkgFloatingWindowRuntime
 import org.json.JSONTokener
 
 /**
+ * 一个脚本 ID 持有一个引用，读写像素期间再借一个。全幅裁切可能返回原对象，
+ * 因而记账和最后一次回收都按对象身份进行。锁内只交接所有权，不执行绘制或编码。
+ */
+internal class JsBitmapRegistry<T : Any>(
+    private val allocationBytes: (T) -> Int,
+    private val recycle: (T) -> Unit,
+) {
+    class Generation
+
+    private class Pixels<T>(val bitmap: T, val bytes: Long) {
+        var handles = 0
+        var loans = 0
+    }
+
+    private val handles = mutableMapOf<String, Pixels<T>>()
+    private val pixels = IdentityHashMap<T, Pixels<T>>()
+    private var active: Generation? = Generation()
+
+    @get:Synchronized
+    var allocatedBytes = 0L
+        private set
+
+    @Synchronized
+    fun generation(): Generation? = active
+
+    @Synchronized
+    fun isCurrent(owner: Generation): Boolean = owner === active
+
+    /** 接收解码或裁切结果。若结果已过期，只能回收没有其他所有者的新图。 */
+    @Synchronized
+    fun register(owner: Generation, bitmap: T): String {
+        val existing = pixels[bitmap]
+        if (owner !== active) {
+            if (existing == null) recycle(bitmap)
+            throw CancellationException("Image operation expired")
+        }
+        val id = UUID.randomUUID().toString()
+        val entry = existing ?: Pixels(bitmap, allocationBytes(bitmap).toLong().coerceAtLeast(1L)).also {
+            pixels[bitmap] = it
+            allocatedBytes += it.bytes
+        }
+        entry.handles++
+        handles[id] = entry
+        return id
+    }
+
+    fun <R> withBitmap(owner: Generation, id: String, block: (T) -> R): R {
+        val entry = synchronized(this) {
+            if (owner !== active) throw CancellationException("Image operation expired")
+            val current = handles[id] ?: throw IllegalArgumentException("Bitmap not found (ID: $id)")
+            current.loans++
+            current
+        }
+        return try {
+            block(entry.bitmap)
+        } finally {
+            synchronized(this) {
+                entry.loans--
+                recycleIfUnused(entry)
+            }
+        }
+    }
+
+    @Synchronized
+    fun release(owner: Generation, id: String) {
+        if (owner !== active) return
+        val entry = handles.remove(id) ?: return
+        entry.handles--
+        recycleIfUnused(entry)
+    }
+
+    /** 立即拒绝旧请求，仍被原生编码器借用的像素在 finally 归还时释放。销毁后不可重开。 */
+    @Synchronized
+    fun reset(destroy: Boolean = false) {
+        if (active == null) return
+        active = if (destroy) null else Generation()
+        for (entry in handles.values) {
+            entry.handles--
+            recycleIfUnused(entry)
+        }
+        handles.clear()
+    }
+
+    private fun recycleIfUnused(entry: Pixels<T>) {
+        if (entry.handles != 0 || entry.loans != 0) return
+        pixels.remove(entry.bitmap)
+        allocatedBytes -= entry.bytes
+        recycle(entry.bitmap)
+    }
+}
+
+/**
  * JavaScript 引擎 - 通过 QuickJS 执行 JavaScript 脚本并提供与 Android 原生代码的交互机制
  */
 class JsEngine(
@@ -85,7 +178,7 @@ class JsEngine(
         private const val DIRECT_SCRIPT_EXECUTION_FUNCTION = "__operit_run_inline_code__"
     }
 
-    private val bitmapRegistry = ConcurrentHashMap<String, Bitmap>()
+    private val bitmapRegistry = JsBitmapRegistry<Bitmap>({ it.allocationByteCount }, { it.recycle() })
     private val binaryDataRegistry = ConcurrentHashMap<String, ByteArray>()
     private val javaObjectRegistry = ConcurrentHashMap<String, Any>()
     private val externalJavaCodeLoader = JsExternalJavaCodeLoader(context)
@@ -330,6 +423,7 @@ class JsEngine(
     private fun launchQuickJsEvaluation(
         script: String,
         fileName: String = "<eval>",
+        canDeliver: () -> Boolean = { true },
         onError: ((Exception) -> Unit)? = null
     ) {
         if (!canScheduleQuickJsWork()) {
@@ -339,7 +433,7 @@ class JsEngine(
         try {
             engineScope.launch {
                 try {
-                    if (!canScheduleQuickJsWork()) {
+                    if (!canScheduleQuickJsWork() || !canDeliver()) {
                         return@launch
                     }
                     engine.evaluate<Any?>(script, fileName)
@@ -1637,11 +1731,9 @@ class JsEngine(
 
     /** 重置引擎状态，避免多次调用时的状态干扰 */
     private fun resetState(cancellationMessage: String = "Execution canceled: new execution started") {
+        bitmapRegistry.reset()
         cancelAllExecutionSessions(cancellationMessage)
         clearPendingJsBridgeCallbacks("java bridge callback canceled: $cancellationMessage")
-
-        bitmapRegistry.values.forEach { it.recycle() }
-        bitmapRegistry.clear()
 
         binaryDataRegistry.clear()
         javaObjectRegistry.clear()
@@ -2874,15 +2966,18 @@ class JsEngine(
 
         @JavascriptInterface
         fun image_processing(callbackId: String, operation: String, argsJson: String) {
+            // 在工作线程启动前捕获代次，投递回 QuickJS 的闭包也必须验证同一个代次。
+            val owner = bitmapRegistry.generation() ?: return
             JsNativeInterfaceDelegates.imageProcessing(
                     callbackId = callbackId,
                     operation = operation,
                     argsJson = argsJson,
                     binaryDataRegistry = binaryDataRegistry,
                     bitmapRegistry = bitmapRegistry,
+                    owner = owner,
                     binaryHandlePrefix = BINARY_HANDLE_PREFIX
             ) { callback, result, isError ->
-                sendToolResult(callback, result, isError)
+                sendToolResult(callback, result, isError) { bitmapRegistry.isCurrent(owner) }
             }
         }
 
@@ -3063,8 +3158,13 @@ class JsEngine(
         }
 
         /** 向JavaScript发送工具调用结果 */
-        private fun sendToolResult(callbackId: String, result: String, isError: Boolean) {
-            if (!canScheduleQuickJsWork()) {
+        private fun sendToolResult(
+            callbackId: String,
+            result: String,
+            isError: Boolean,
+            canDeliver: () -> Boolean = { true },
+        ) {
+            if (!canScheduleQuickJsWork() || !canDeliver()) {
                 return
             }
             try {
@@ -3077,6 +3177,7 @@ class JsEngine(
                     )
                 launchQuickJsEvaluation(
                     script = jsCode,
+                    canDeliver = canDeliver,
                     onError = { e ->
                         AppLogger.e(TAG, "Error sending tool result to JavaScript: ${e.message}", e)
                     }
@@ -3335,6 +3436,7 @@ class JsEngine(
         if (!destroyed.compareAndSet(false, true)) {
             return
         }
+        bitmapRegistry.reset(destroy = true)
         suspendBridgeRootJob.cancel(CancellationException("JavaScript engine destroyed"))
         val engine =
             synchronized(quickJsInitLock) {
@@ -3365,10 +3467,6 @@ class JsEngine(
             initializedBilibiliBridge()
                 ?.close("Bilibili bridge closed: Engine destroyed")
             toolCallInterface.detachJavaBridgeLifecycle()
-
-            // 清理Bitmap注册表
-            bitmapRegistry.values.forEach { it.recycle() }
-            bitmapRegistry.clear()
 
             // 清理二进制数据注册表
             binaryDataRegistry.clear()
