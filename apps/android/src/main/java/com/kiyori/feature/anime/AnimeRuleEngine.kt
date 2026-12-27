@@ -14,10 +14,16 @@ import javax.xml.xpath.XPathConstants
 import javax.xml.xpath.XPathFactory
 import java.net.URLEncoder
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okio.utf8Size
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 
-private val animeRuleParsingDispatcher = kotlinx.coroutines.Dispatchers.Default.limitedParallelism(
+internal val animeRuleParsingDispatcher = kotlinx.coroutines.Dispatchers.Default.limitedParallelism(
     (Runtime.getRuntime().availableProcessors() - 1).coerceIn(2, 4))
+
+internal const val ANIME_VERIFICATION_MAX_BYTES = 8 * 1024 * 1024
 
 internal data class AnimeRuleRequest(
     val url: String, val method: String = "GET", val headers: Map<String, String> = emptyMap(),
@@ -25,8 +31,62 @@ internal data class AnimeRuleRequest(
     val includeCookies: Boolean = true,
     val isAnimeSource: Boolean = false,
 )
-internal class AnimeCaptchaRequired(val rule: AnimeRule, val request: AnimeRuleRequest) :
+internal sealed interface AnimeChallengeAction {
+    data class Search(val keyword: String) : AnimeChallengeAction
+    data class Chapters(val source: String) : AnimeChallengeAction
+}
+
+internal class AnimeCaptchaRequired(
+    val rule: AnimeRule,
+    val request: AnimeRuleRequest,
+    val action: AnimeChallengeAction,
+) :
     IllegalStateException("${rule.name} 需要验证，请打开验证页面完成后重试")
+
+/** 只留在发起页内存。规则同名更新、重试、切换条目后，旧窗口均不能发布结果。 */
+internal class AnimePendingChallenge(
+    val challenge: AnimeCaptchaRequired,
+    private val generation: Int,
+    private val revision: Int,
+    private val subjectId: Long? = null,
+    val history: AnimeHistoryEntry? = null,
+) {
+    fun matches(rule: AnimeRule?, generation: Int, revision: Int, subjectId: Long? = null): Boolean =
+        this.generation == generation && this.revision == revision && this.subjectId == subjectId &&
+            rule?.raw == challenge.rule.raw
+
+    fun reading(generation: Int) = AnimePendingChallenge(challenge, generation, revision, subjectId, history)
+
+    // 页面状态只在调用方线程复查。旧代的解析失败也不能覆盖新来源的错误提示。
+    suspend fun resumeIfCurrent(
+        engine: AnimeRuleEngine, raw: String, current: (AnimePendingChallenge) -> Boolean,
+    ): AnimeVerifiedResult? {
+        currentCoroutineContext().ensureActive()
+        if (!current(this)) return null
+        val result = try {
+            engine.resumeVerified(challenge, raw)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            currentCoroutineContext().ensureActive()
+            if (current(this)) throw failure
+            return null
+        }
+        currentCoroutineContext().ensureActive()
+        return result.takeIf { current(this) }
+    }
+}
+
+internal sealed interface AnimeVerifiedResult {
+    data class Search(val items: List<AnimeSourceItem>) : AnimeVerifiedResult
+    data class Chapters(val source: String, val roads: List<AnimeRoad>) : AnimeVerifiedResult
+}
+
+internal fun AnimeHistoryEntry.requireOriginalEpisode(roads: List<AnimeRoad>) {
+    require(roads.getOrNull(road)?.episodes?.getOrNull(episode)?.name == episodeName) {
+        "原线路或集数已变化，请重新选择"
+    }
+}
 
 /**
  * 将 Kazumi 所用 Dart `xpath_selector` 的 CSS 风格属性谓词（*=、^=、$=、~=）
@@ -234,33 +294,45 @@ internal class AnimeRuleEngine(private val fetch: suspend (AnimeRuleRequest) -> 
         }
         return isCloudflareChallengeHtml(raw)
     }
-    suspend fun search(rule: AnimeRule, keyword: String): List<AnimeSourceItem> {
-        val request = kotlinx.coroutines.withContext(animeRuleParsingDispatcher) { searchRequest(rule, keyword) }
-        val raw = try {
+    private suspend fun fetchForAction(
+        rule: AnimeRule,
+        request: AnimeRuleRequest,
+        action: AnimeChallengeAction,
+    ): String {
+        return try {
             fetch(request)
         } catch (e: AnimeHttpException) {
-            // 与 Kazumi rule_engine.dart 一致：403/429/503 或 cf-mitigated: challenge 响应交由验证流程处理。
-            if (e.cfMitigated || (e.code in setOf(403, 429, 503) && kotlinx.coroutines.withContext(animeRuleParsingDispatcher) {
+            currentCoroutineContext().ensureActive()
+            // 普通拒绝保留原错误，不自动重发请求。
+            if (e.cfMitigated || (e.code in setOf(403, 429, 503) && withContext(animeRuleParsingDispatcher) {
                     matchesCaptchaResponse(rule, e.bodySnippet)
                 })) {
-                throw AnimeCaptchaRequired(rule, request)
+                throw AnimeCaptchaRequired(rule, request, action)
             }
             throw e
         }
+    }
+    suspend fun search(rule: AnimeRule, keyword: String): List<AnimeSourceItem> {
+        val request = withContext(animeRuleParsingDispatcher) { searchRequest(rule, keyword) }
+        val raw = fetchForAction(rule, request, AnimeChallengeAction.Search(keyword))
         // 网络挂起后会恢复调用者线程；DOM/XPath 不能跟着回到 Compose 主线程。
-        return kotlinx.coroutines.withContext(animeRuleParsingDispatcher) {
+        return withContext(animeRuleParsingDispatcher) {
             ensureActive()
-            parseSearch(rule, raw, request)
+            parseSearch(rule, raw, request, keyword)
         }
     }
-    fun parseSearch(rule: AnimeRule, raw: String, request: AnimeRuleRequest = searchRequest(rule, "")): List<AnimeSourceItem> {
+    fun parseSearch(
+        rule: AnimeRule, raw: String, request: AnimeRuleRequest = searchRequest(rule, ""), keyword: String = "",
+        verifiedJson: Any? = null,
+    ): List<AnimeSourceItem> {
         val queries = mutableMapOf<String, javax.xml.xpath.XPathExpression>()
         fun xpath(node: Node, expression: String) = xpath(node, expression, queries)
         val j = rule.json
         if (j.optString("searchMode", "xpath") == "api") {
             val c = j.getJSONObject("searchApiConfig")
             val sourceTemplate = c.optString("sourceTemplate").trim()
-            return animeJsonPath(JSONTokener(raw).nextValue(), c.optString("listPath", "$.data[*]")).mapNotNull { node ->
+            val root = verifiedJson ?: JSONTokener(raw).nextValue()
+            return animeJsonPath(root, c.optString("listPath", "$.data[*]")).mapNotNull { node ->
                 val name = pathText(node, c.optString("namePath", "$.name"))
                 val rawSrc = pathText(node, c.optString("sourcePath", "$.url"))
                 if (name.isEmpty() || rawSrc.isEmpty()) null else {
@@ -271,8 +343,8 @@ internal class AnimeRuleEngine(private val fetch: suspend (AnimeRuleRequest) -> 
                 }
             }.distinctBy { it.source to it.name }
         }
+        if (matchesCaptchaResponse(rule, raw)) throw AnimeCaptchaRequired(rule, request, AnimeChallengeAction.Search(keyword))
         val root = html(raw)
-        if (matchesCaptchaResponse(rule, raw)) throw AnimeCaptchaRequired(rule, request)
         return xpath(root, j.getString("searchList")).mapNotNull { node ->
             val name = xpath(node, j.getString("searchName")).firstOrNull()?.textContent?.trim().orEmpty()
             val result = xpath(node, j.getString("searchResult")).firstOrNull()
@@ -287,23 +359,66 @@ internal class AnimeRuleEngine(private val fetch: suspend (AnimeRuleRequest) -> 
         else AnimeRuleRequest(animeUrl(source, rule.base), headers = rule.requestHeaders, isAnimeSource = true)
     }
     suspend fun chapters(rule: AnimeRule, source: String): List<AnimeRoad> {
-        val request = kotlinx.coroutines.withContext(animeRuleParsingDispatcher) { chapterRequest(rule, source) }
-        val raw = try {
-            fetch(request)
-        } catch (e: AnimeHttpException) {
-            if (e.cfMitigated || (e.code in setOf(403, 429, 503) && kotlinx.coroutines.withContext(animeRuleParsingDispatcher) {
-                    matchesCaptchaResponse(rule, e.bodySnippet)
-                })) {
-                throw AnimeCaptchaRequired(rule, request)
-            }
-            throw e
-        }
-        return kotlinx.coroutines.withContext(animeRuleParsingDispatcher) {
+        val request = withContext(animeRuleParsingDispatcher) { chapterRequest(rule, source) }
+        val action = AnimeChallengeAction.Chapters(source)
+        val raw = fetchForAction(rule, request, action)
+        return withContext(animeRuleParsingDispatcher) {
             ensureActive()
             parseChapters(rule, raw, source)
         }
     }
-    fun parseChapters(rule: AnimeRule, raw: String, source: String): List<AnimeRoad> {
+
+    /** 只解析用户确认的同页内容，不经 fetch、换源或播放。DOM 与编译查询仍按单次调用创建。 */
+    suspend fun resumeVerified(challenge: AnimeCaptchaRequired, raw: String): AnimeVerifiedResult =
+        withContext(animeRuleParsingDispatcher) {
+            ensureActive()
+            require(raw.length <= ANIME_VERIFICATION_MAX_BYTES && raw.utf8Size() <= ANIME_VERIFICATION_MAX_BYTES) {
+                "验证页面超过 8 MiB 限制"
+            }
+            val rule = challenge.rule
+            val action = challenge.action
+            val mode = if (action is AnimeChallengeAction.Search) rule.searchMode else rule.chapterMode
+            val verifiedJson = if (mode == "api") {
+                val mismatch = "验证结果不是规则需要的 JSON 数据"
+                val prefix = raw.firstOrNull { !it.isWhitespace() }
+                require(prefix == '{' || prefix == '[') { mismatch }
+                try {
+                    val reader = JSONTokener(raw)
+                    val root = reader.nextValue()
+                    require((root is JSONObject || root is JSONArray) && reader.nextClean().code == 0) { mismatch }
+                    root
+                } catch (_: org.json.JSONException) {
+                    // 解析异常可能包含原始响应片段，不交给 UI 与日志。
+                    throw IllegalArgumentException(mismatch)
+                }
+            } else {
+                require(raw.firstOrNull { !it.isWhitespace() } == '<') { "验证结果不是规则需要的网页" }
+                null
+            }
+            ensureActive()
+            val result = when (action) {
+                is AnimeChallengeAction.Search -> {
+                    val items = try {
+                        parseSearch(rule, raw, challenge.request, action.keyword, verifiedJson)
+                    } catch (_: AnimeCaptchaRequired) {
+                        error("站点仍要求验证，请重新选择来源")
+                    }
+                    require(items.isNotEmpty()) { "验证页未匹配到搜索结果，请重新检索" }
+                    val key = rule.key
+                    AnimeVerifiedResult.Search(items.map { it.copy(ruleKey = key) })
+                }
+                is AnimeChallengeAction.Chapters -> {
+                    check(mode != "xpath" || !matchesCaptchaResponse(rule, raw)) { "站点仍要求验证，请重新选择来源" }
+                    val roads = parseChapters(rule, raw, action.source, verifiedJson)
+                    require(roads.any { it.episodes.isNotEmpty() }) { "验证页没有可用线路或剧集" }
+                    AnimeVerifiedResult.Chapters(action.source, roads)
+                }
+            }
+            ensureActive()
+            result
+        }
+
+    fun parseChapters(rule: AnimeRule, raw: String, source: String, verifiedJson: Any? = null): List<AnimeRoad> {
         val queries = mutableMapOf<String, javax.xml.xpath.XPathExpression>()
         fun xpath(node: Node, expression: String) = xpath(node, expression, queries)
         val j = rule.json
@@ -315,7 +430,7 @@ internal class AnimeRuleEngine(private val fetch: suspend (AnimeRuleRequest) -> 
             if (episodes.isEmpty()) null else AnimeRoad("播放线路${i+1}", episodes)
         }
         val c = j.getJSONObject("chapterApiConfig")
-        val root = JSONTokener(raw).nextValue()
+        val root = verifiedJson ?: JSONTokener(raw).nextValue()
         val vars = mutableMapOf<String, Any?>("source" to source)
         c.optJSONObject("variables")?.let { captures -> captures.keys().forEach { key ->
             vars[key] = animeJsonPath(root, captures.getString(key)).firstOrNull() ?: error("章节变量 $key 未匹配")

@@ -127,6 +127,49 @@ class AnimeRuleEngineTest {
         assertThrows(AnimeCaptchaRequired::class.java) { runBlocking { bodyEngine.search(rule, "test") } }
         Unit
     }
+
+    @Test fun chapterChallengeKeepsTheSourceAndDoesNotConvertOrdinaryRefusals() {
+        val rule = AnimeRule.parse(xpathRule("cf-site").put("antiCrawlerConfig",
+            JSONObject().put("enabled", true).put("captchaDetectType", 2).put("captchaDetectValue", "gate-answer")))
+        val source = "/show/5/index.html"
+        listOf(
+            AnimeHttpException(403, "blocked", cfMitigated = true),
+            AnimeHttpException(429, "blocked", "<form>gate-answer</form>"),
+            AnimeHttpException(503, "blocked", "<div class='cf-turnstile'></div>"),
+        ).forEach { response ->
+            val caught = assertThrows(AnimeCaptchaRequired::class.java) {
+                runBlocking { AnimeRuleEngine { throw response }.chapters(rule, source) }
+            }
+            assertSame(rule, caught.rule)
+            assertEquals(AnimeChallengeAction.Chapters(source), caught.action)
+            assertEquals("https://example.org/show/5/index.html", caught.request.url)
+        }
+        listOf(AnimeHttpException(403, "forbidden"), AnimeHttpException(404, "missing", "gate-answer")).forEach { response ->
+            val plain = AnimeRuleEngine { throw response }
+            assertSame(response, assertThrows(AnimeHttpException::class.java) { runBlocking { plain.search(rule, "test") } })
+            assertSame(response, assertThrows(AnimeHttpException::class.java) { runBlocking { plain.chapters(rule, source) } })
+        }
+    }
+
+    @Test fun verifiedApiReceivesOnlyOneCompleteJsonResponse() {
+        val rule = AnimeRule.parse(apiRule())
+        val search = AnimeCaptchaRequired(rule, engine.searchRequest(rule, "test"), AnimeChallengeAction.Search("test"))
+        val chapters = AnimeCaptchaRequired(rule, engine.chapterRequest(rule, "12"), AnimeChallengeAction.Chapters("12"))
+        val raw = """{"records":[{"title":"番剧","id":12}]}"""
+        val found = runBlocking { engine.resumeVerified(search, raw) } as AnimeVerifiedResult.Search
+        assertEquals(listOf(AnimeSourceItem("番剧", "12", rule.key)), found.items)
+        val body = """{"videoId":99,"roads":[{"name":"线路","episodes":[{"title":"第一集","id":5}]}]}"""
+        val verified = runBlocking { engine.resumeVerified(chapters, body) } as AnimeVerifiedResult.Chapters
+        assertEquals(engine.parseChapters(rule, body, "12"), verified.roads)
+        listOf("<html>验证页</html>", "{", "null", "$raw trailing").forEach { invalid ->
+            for (challenge in listOf(search, chapters)) {
+                val error = assertThrows(IllegalArgumentException::class.java) {
+                    runBlocking { engine.resumeVerified(challenge, invalid) }
+                }
+                assertEquals("验证结果不是规则需要的 JSON 数据", error.message)
+            }
+        }
+    }
     @Test fun rulesMirrorRewritesOfficialRepositoryOnlyAndNormalizesIndexJson() {
         val officialIndex = "${KAZUMI_RULE_REPOSITORY}index.json"
         assertEquals("https://gh-proxy.org/$officialIndex", AnimeRulesMirror.GH_PROXY.rewrite(officialIndex))

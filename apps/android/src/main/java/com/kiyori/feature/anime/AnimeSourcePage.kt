@@ -77,7 +77,9 @@ internal fun AnimeSourcePage(
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf("") }
-    var captcha by remember { mutableStateOf<AnimeCaptchaRequired?>(null) }
+    var captcha by remember { mutableStateOf<AnimePendingChallenge?>(null) }
+    val verificationActive by rememberUpdatedState(active)
+    val currentRule by rememberUpdatedState(rule)
     var operation by remember { mutableStateOf<Job?>(null) }
     var operationLabel by remember { mutableStateOf("") }
     var generation by remember { mutableIntStateOf(0) }
@@ -90,7 +92,13 @@ internal fun AnimeSourcePage(
         else rule.base
     }
 
-    fun cancel() { generation++; operation?.cancel(); operation = null; operationLabel = "" }
+    fun currentChallenge(pending: AnimePendingChallenge): Boolean =
+        verificationActive && pending.matches(currentRule, generation, revision) &&
+            when (val action = pending.challenge.action) {
+                is AnimeChallengeAction.Search -> itemUrl.isBlank() && submitted == action.keyword
+                is AnimeChallengeAction.Chapters -> itemUrl == action.source
+            }
+    fun cancel() { captcha = null; generation++; operation?.cancel(); operation = null; operationLabel = "" }
     fun run(label: String, block: suspend () -> Unit) {
         cancel(); val current = generation; operationLabel = label; error = null
         operation = scope.launch {
@@ -115,7 +123,9 @@ internal fun AnimeSourcePage(
     BackHandler(active, onBack = back)
     DisposableEffect(Unit) { onDispose { operation?.cancel() } }
     LaunchedEffect(rule.raw, itemUrl, submitted, revision, active) {
-        cancel(); loading = false; error = null; captcha = null
+        cancel(); loading = false; error = null
+        val current = generation
+        val submittedRevision = revision
         if (!active) return@LaunchedEffect
         if (itemUrl.isBlank() && submitted.isBlank()) return@LaunchedEffect
         // 从选集返回时保留该来源已加载的检索，不重复请求，也不丢失列表。
@@ -132,7 +142,11 @@ internal fun AnimeSourcePage(
                 loadedSearch = submitted to revision
             }
         } catch (e: CancellationException) { throw e }
-        catch (e: AnimeCaptchaRequired) { captcha = e }
+        catch (e: AnimeCaptchaRequired) {
+            ensureActive()
+            val pending = AnimePendingChallenge(e, current, submittedRevision)
+            if (currentChallenge(pending)) captcha = pending
+        }
         catch (e: Exception) { error = e.message ?: "来源加载失败"; KiyoriLogger.e("AnimeSourcePage", "读取 ${rule.name}", e) }
         finally { loading = false }
     }
@@ -418,12 +432,24 @@ internal fun AnimeSourcePage(
         text = { CircularProgressIndicator() },
         confirmButton = { TextButton(::cancel) { Text("取消") } },
     )
-    captcha?.let { request ->
-        AnimeVerificationDialog(request, { captcha = null }) { html ->
-            run("读取来源验证结果") {
-                results = withContext(Dispatchers.IO) { engine.parseSearch(rule, html, request.request).map { it.copy(ruleKey = rule.key) }.distinctBy { it.source } }
-                loadedSearch = submitted to revision
-                captcha = null
+    captcha?.takeIf(::currentChallenge)?.let { pending ->
+        key(pending) {
+            AnimeVerificationDialog(pending.challenge, { if (captcha === pending) captcha = null }) { html ->
+                if (captcha !== pending || !currentChallenge(pending)) return@AnimeVerificationDialog
+                run("读取来源验证结果") {
+                    val reading = pending.reading(generation)
+                    val result = reading.resumeIfCurrent(engine, html, ::currentChallenge) ?: return@run
+                    when (result) {
+                        is AnimeVerifiedResult.Search -> {
+                            results = result.items.distinctBy { it.source }
+                            loadedSearch = submitted to revision
+                        }
+                        is AnimeVerifiedResult.Chapters -> {
+                            roads = result.roads
+                            roadIndex = roadIndex.coerceIn(result.roads.indices)
+                        }
+                    }
+                }
             }
         }
     }

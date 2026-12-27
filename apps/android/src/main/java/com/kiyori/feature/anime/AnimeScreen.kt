@@ -185,12 +185,13 @@ internal fun AnimeScreen(offlinePreview: Boolean = false,networkOverride: AnimeN
     var operationModal by remember { mutableStateOf(true) }
     var operationGeneration by remember { mutableIntStateOf(0) }
     var notice by remember { mutableStateOf("") }
-    var captcha by remember { mutableStateOf<AnimeCaptchaRequired?>(null) }
+    var captcha by remember { mutableStateOf<AnimePendingChallenge?>(null) }
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val requester = remember { FocusRequester() }
     val pageStates = rememberSaveableStateHolder()
     val active = LocalIsCurrentScreen.current
+    val verificationActive by rememberUpdatedState(active)
     LaunchedEffect(active,library.loading) { if(active && !library.loading && library.error == null) automaticSync?.trigger() }
     val selected = library.rules.firstOrNull { it.key == selectedRule }
     val enabledRules = remember(library.rules, library.disabled) { library.rules.filter { it.key !in library.disabled } }
@@ -199,6 +200,7 @@ internal fun AnimeScreen(offlinePreview: Boolean = false,networkOverride: AnimeN
         if(!library.loading) { collectionFilter = library.collectionPreferences.filter; sort = library.collectionPreferences.sort }
     }
     fun cancelSources() {
+        captcha = null
         sourceGeneration++; sourceJobs.values.forEach { it.cancel() }; sourceJobs.clear()
         sourceStatuses = sourceStatuses.mapValues { (_,status) -> if(status == "检索中…") "已取消" else status }
     }
@@ -209,12 +211,26 @@ internal fun AnimeScreen(offlinePreview: Boolean = false,networkOverride: AnimeN
         operationGeneration++
         operation?.cancel(); operation = null; operationLabel = ""
     }
-    fun runOperation(label: String,modal: Boolean,block: suspend () -> Unit) {
+    fun currentChallenge(pending: AnimePendingChallenge): Boolean {
+        val key = pending.challenge.rule.key
+        val action = pending.challenge.action
+        return verificationActive && key !in library.disabled && subjectId != null &&
+            (action !is AnimeChallengeAction.Search || sourceKeyword.trim() == action.keyword) &&
+            pending.matches(library.rules.firstOrNull { it.raw == pending.challenge.rule.raw }, operationGeneration, sourceGeneration, subjectId)
+    }
+    fun runOperation(label: String,modal: Boolean,history: AnimeHistoryEntry? = null,block: suspend () -> Unit) {
+        captcha = null
+        val target = subjectId
+        val sources = sourceGeneration
         operation?.cancel(); val generation = ++operationGeneration; operationLabel = label; operationModal = modal; error = null
         operation = scope.launch {
             try { block() }
             catch(e: CancellationException) { throw e }
-            catch(e: AnimeCaptchaRequired) { if(generation == operationGeneration) captcha = e }
+            catch(e: AnimeCaptchaRequired) {
+                ensureActive()
+                val pending = AnimePendingChallenge(e, generation, sources, target, history)
+                if (currentChallenge(pending)) captcha = pending
+            }
             catch(e: Exception) {
                 if(generation == operationGeneration) error = e.message ?: "操作失败，请重试"
                 KiyoriLogger.e("AnimeScreen",label,e)
@@ -222,7 +238,7 @@ internal fun AnimeScreen(offlinePreview: Boolean = false,networkOverride: AnimeN
             finally { if(generation == operationGeneration) operationLabel = "" }
         }
     }
-    fun run(label: String,block: suspend () -> Unit) = runOperation(label,true,block)
+    fun run(label: String,block: suspend () -> Unit) = runOperation(label,true,block = block)
     fun engine() = AnimeRuleEngine { request ->
         val cookies = if(request.includeCookies) browserResolver.cookies(request.url) else ""
         network.request(request.copy(headers = request.headers + if(cookies.isBlank()) emptyMap() else mapOf("Cookie" to cookies)))
@@ -232,11 +248,13 @@ internal fun AnimeScreen(offlinePreview: Boolean = false,networkOverride: AnimeN
         val query = sourceKeyword.trim()
         if(query.isBlank()) return
         val targets = enabledRules.filter { ruleKey == null || it.key == ruleKey }
+        if (captcha?.challenge?.rule?.key == ruleKey) captcha = null
         if(ruleKey == null) {
             cancelSources(); sourceArrival = emptyList(); selectedRule = "all"; sourceItems = emptyList(); roads = null; error = null; notice = ""
             sourceStatuses = targets.associate { it.key to "检索中…" }
         }
         val generation = sourceGeneration
+        val operationAtSearch = operationGeneration
         // 各源并发且独立发布；限制同时请求数量，关闭抽屉/切条目取消真实HTTP请求。
         targets.forEach { rule ->
             sourceJobs[rule.key]?.cancel()
@@ -256,7 +274,12 @@ internal fun AnimeScreen(offlinePreview: Boolean = false,networkOverride: AnimeN
                     }
                 } catch(e: CancellationException) { throw e }
                 catch(e: AnimeCaptchaRequired) {
-                    if(generation == sourceGeneration) { sourceStatuses = sourceStatuses + (rule.key to "需要验证"); if(ruleKey != null) captcha = e }
+                    ensureActive()
+                    if(generation == sourceGeneration) {
+                        sourceStatuses = sourceStatuses + (rule.key to "需要验证")
+                        val pending = AnimePendingChallenge(e, operationAtSearch, generation, subject.id)
+                        if(ruleKey != null && currentChallenge(pending)) captcha = pending
+                    }
                 } catch(e: Exception) {
                     if(generation == sourceGeneration) sourceStatuses = sourceStatuses + (rule.key to "检索失败：${e.message ?: "请求失败"}")
                     KiyoriLogger.e("AnimeScreen","检索来源 ${rule.name}",e)
@@ -430,10 +453,9 @@ internal fun AnimeScreen(offlinePreview: Boolean = false,networkOverride: AnimeN
         else if (history.subject.isSourceSubject) openSubject(history.subject)
         else {
             openSubject(history.subject); selectedRule = rule.key
-            run("恢复观看来源") {
+            runOperation("恢复观看来源", true, history) {
                 val parsed = withContext(Dispatchers.IO) { engine().chapters(rule, history.source) }
-                require(history.road in parsed.indices && history.episode in parsed[history.road].episodes.indices &&
-                    parsed[history.road].episodes[history.episode].name == history.episodeName) { "原线路或集数已变化，请重新选择" }
+                history.requireOriginalEpisode(parsed)
                 source = history.source; roads = parsed; roadIndex = history.road
                 AnimePlayback.getInstance(context).play(history.subject, rule, source, roadIndex, parsed[roadIndex], history.episode, history.position)
             }
@@ -780,15 +802,33 @@ internal fun AnimeScreen(offlinePreview: Boolean = false,networkOverride: AnimeN
         text = { Row(verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             CircularProgressIndicator(Modifier.size(28.dp)); Text("正在处理，请稍候")
         } },confirmButton = { TextButton(::cancelOperation) { Text("取消") } })
-    captcha?.let { request -> AnimeVerificationDialog(request,{ captcha = null }) { html ->
-        run("读取验证结果") {
-            val verified = withContext(Dispatchers.IO) { engine().parseSearch(request.rule,html,request.request).map { it.copy(ruleKey = request.rule.key) } }
-            sourceItems = sourceItems.orEmpty().filterNot { it.ruleKey == request.rule.key } + verified
-            if(verified.isNotEmpty() && request.rule.key !in sourceArrival) sourceArrival = sourceArrival + request.rule.key
-            sourceStatuses = sourceStatuses + (request.rule.key to if(verified.isEmpty()) "无结果" else "${verified.size} 个结果")
-            captcha = null
+    captcha?.takeIf(::currentChallenge)?.let { pending ->
+        androidx.compose.runtime.key(pending) {
+            AnimeVerificationDialog(pending.challenge, { if (captcha === pending) captcha = null }) { html ->
+                if (captcha !== pending || !currentChallenge(pending)) return@AnimeVerificationDialog
+                run("读取验证结果") {
+                    val reading = pending.reading(operationGeneration)
+                    val result = reading.resumeIfCurrent(engine(), html, ::currentChallenge) ?: return@run
+                    val key = pending.challenge.rule.key
+                    when (result) {
+                        is AnimeVerifiedResult.Search -> {
+                            sourceItems = sourceItems.orEmpty().filterNot { it.ruleKey == key } + result.items
+                            verifiedSources = verifiedSources + key
+                            if (key !in sourceArrival) sourceArrival = sourceArrival + key
+                            sourceStatuses = sourceStatuses + (key to "${result.items.size} 个结果")
+                        }
+                        is AnimeVerifiedResult.Chapters -> {
+                            pending.history?.requireOriginalEpisode(result.roads)
+                            selectedRule = key
+                            source = result.source
+                            roads = result.roads
+                            roadIndex = pending.history?.road ?: 0
+                        }
+                    }
+                }
+            }
         }
-    } }
+    }
     character?.let { AnimeCharacterDialog(it,network) { character = null } }
     if(reviewVisible) detail?.let { subject ->
         AnimeReviewDialog(subject,library.library.firstOrNull { it.subject.id == subject.id },{ reviewVisible = false },error,operationLabel.isNotEmpty()) { status,review,publish ->

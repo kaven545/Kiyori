@@ -117,7 +117,7 @@ internal class AnimeBrowserResolver(private val context: Context) {
                     val perfUrls = withContext(Dispatchers.Main.immediate) { performanceMediaUrls(session) }
                     perfUrls.forEach { submit(direct(rule, it, session.currentUrl)) }
                     // iframe播放器依赖可见布局和顶级上下文；仅沿播放页iframe继续解析，保留原页Referer。
-                    val dom = withContext(Dispatchers.Main.immediate) { html(session) }
+                    val dom = withContext(Dispatchers.Main.immediate) { mediaHtml(session) }
                     animePlayerPageMediaCandidates(dom,session.currentUrl).forEach { submit(direct(rule,it,session.currentUrl)) }
                     val frame = animePlayerFrames(dom,session.currentUrl).firstOrNull { it !in visited }
                     if(frame != null && visited.size < 8) {
@@ -165,12 +165,37 @@ internal class AnimeBrowserResolver(private val context: Context) {
     suspend fun cookies(url: String): String = withContext(Dispatchers.Main.immediate) {
         android.webkit.CookieManager.getInstance().getCookie(url).orEmpty()
     }
-    suspend fun html(session: StandardBrowserSessionTools.WebSession): String = withContext(Dispatchers.Main.immediate) {
+    private suspend fun mediaHtml(session: StandardBrowserSessionTools.WebSession): String = withContext(Dispatchers.Main.immediate) {
         suspendCancellableCoroutine { continuation -> session.webView.evaluateJavascript("document.documentElement.outerHTML") { value ->
             if(continuation.isActive) try {
                 continuation.resume(org.json.JSONTokener(value).nextValue().toString())
             } catch(e: Exception) { continuation.resumeWith(Result.failure(e)) }
         } }
+    }
+    // 只给验证窗口加同页返回上限；媒体解析仍读取原 DOM。JSON 响应只取明确标注的正文。
+    suspend fun html(session: StandardBrowserSessionTools.WebSession): String {
+        val script = """
+        (function() {
+            if (!document.documentElement) return null;
+            var json = /^(application\/json|application\/[^;]+\+json)$/i.test(document.contentType);
+            var text = json && document.body ? document.body.textContent : document.documentElement.outerHTML;
+            if (text.length > $ANIME_VERIFICATION_MAX_BYTES ||
+                new Blob([text]).size > $ANIME_VERIFICATION_MAX_BYTES) return false;
+            return text;
+        })()
+        """.trimIndent()
+        val encoded = withContext(Dispatchers.Main.immediate) {
+            suspendCancellableCoroutine<String?> { continuation ->
+                session.webView.evaluateJavascript(script) { value ->
+                    if (continuation.isActive) continuation.resume(value)
+                }
+            }
+        }
+        return withContext(animeRuleParsingDispatcher) {
+            check(encoded != "false") { "验证页面超过 8 MiB 限制" }
+            require(encoded != null && encoded.startsWith('"')) { "无法读取当前站点页面" }
+            org.json.JSONTokener(encoded).nextValue() as String
+        }
     }
     private suspend fun performanceMediaUrls(session: StandardBrowserSessionTools.WebSession): List<String> =
         suspendCancellableCoroutine { continuation ->
