@@ -210,3 +210,10 @@ P3 1 项）、12 项改进建议、42 个源码导航入口、分批实施方案
   - 串行 Debug 构建（`.\gradlew.bat :app:assembleDebug --no-daemon --console=plain`）：**BUILD SUCCESSFUL**（2m 39s，429 任务：42 执行、387 复用）；单 Debug launcher、脚本代理与 player runtime 包装校验通过。
   - 实际 Debug APK：`build/android/app/outputs/apk/debug/app-debug.apk`，`569,038,976 bytes`，`com.kiyori / 0.1.0 / 1`，minSdk 26，SHA-256：`a84f6b0c21dfb4afd41c81a20495e75b3990624fbb015e53f3ed8741766bcf89`。
   - **仍保留 `verification_pending` 的边界**：真机 Room 完整迁移往返与低版 SQLite 引擎实测、真机 WebView 多窗口/历史切换与代理/DNS 实网测试、多 App 广播/OEM 后台生命周期、长流与大题库实机性能压测、Release/R8 与生产安装验收。
+
+## Android 系统备份排除候选（W018 / G178）
+
+- 按[存储契约](../../doc-src/contracts/platform_storage.md#android-系统备份排除)同步旧版、云备份和设备迁移规则。
+  `BackupEntryPolicyTest` 逐渠道核对清单资源、凭据与伴随文件、恢复日志及普通资料对照。仅核声明，不读取用户数据。
+- W003 为验收前置。V23-01、V47-04 及 V23-02 的隔离设备传输仍为 `verification_pending`。
+  原始快照出入、旧凭据迁移和 Room 动态事务目录另验。回退时保留敏感文件排除，不删除已有资料。
