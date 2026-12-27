@@ -5,6 +5,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState as ComposeLazyListState
@@ -18,8 +19,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -29,7 +32,9 @@ import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.feature.chat.components.lazy.LazyListState as ChatLazyListState
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -165,68 +170,49 @@ fun ScrollToBottomButton(
     onRequestLatestMessages: (() -> Unit)? = null,
     reverseLayout: Boolean = false,
     onAutoScrollToBottomChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
-    var showScrollButton by remember { mutableStateOf(false) }
-    val isDragged by scrollState.interactionSource.collectIsDraggedAsState()
+    val following by rememberUpdatedState(autoScrollToBottom)
+    val hasNewer by rememberUpdatedState(hasNewerDisplayHistory)
+    val canResume by rememberUpdatedState(enabled)
+    val changeFollow by rememberUpdatedState(onAutoScrollToBottomChange)
 
-    LaunchedEffect(scrollState) {
-        var lastIndex = scrollState.firstVisibleItemIndex
-        var lastOffset = scrollState.firstVisibleItemScrollOffset
-        snapshotFlow {
-            Triple(
-                scrollState.firstVisibleItemIndex,
-                scrollState.firstVisibleItemScrollOffset,
-                scrollState.canScrollForward,
-            )
-        }
-            .distinctUntilChanged()
-            .collect { (currentIndex, currentOffset, _) ->
-                if (scrollState.isScrollInProgress) {
-                    val movedAwayFromBottom =
-                        if (reverseLayout) {
-                            currentIndex > lastIndex ||
-                                (currentIndex == lastIndex && currentOffset > lastOffset)
-                        } else {
-                            currentIndex < lastIndex ||
-                                (currentIndex == lastIndex && currentOffset < lastOffset)
-                        }
-                    if (movedAwayFromBottom) {
-                        if (autoScrollToBottom && isDragged) {
-                            onAutoScrollToBottomChange(false)
-                            showScrollButton = true
-                        }
-                    } else {
-                        val isAtBottom =
-                            scrollState.isAtBottom(reverseLayout = reverseLayout) &&
-                                !hasNewerDisplayHistory
-                        if (isAtBottom && !autoScrollToBottom) {
-                            onAutoScrollToBottomChange(true)
-                            showScrollButton = false
-                        }
+    LaunchedEffect(scrollState, reverseLayout) {
+        scrollState.interactionSource.interactions.collectLatest { interaction ->
+            when (interaction) {
+                is DragInteraction.Start -> if (following) changeFollow(false)
+                is DragInteraction.Stop -> {
+                    // 等待惯性滚动结束。下次拖动会取消等待，程序对齐和重排不能恢复跟随。
+                    withFrameNanos { }
+                    snapshotFlow { scrollState.isScrollInProgress }.first { !it }
+                    if (canResume && !hasNewer && scrollState.isAtBottom(reverseLayout)) {
+                        changeFollow(true)
                     }
                 }
-                lastIndex = currentIndex
-                lastOffset = currentOffset
+                else -> Unit
             }
+        }
     }
 
     ScrollToBottomButtonContent(
-        visible = showScrollButton,
+        visible = enabled && (!autoScrollToBottom || hasNewerDisplayHistory),
         modifier = modifier,
         onClick = {
-            coroutineScope.launch {
+            if (enabled) {
                 if (hasNewerDisplayHistory) {
                     onRequestLatestMessages?.invoke()
-                }
-                if (reverseLayout) {
-                    scrollState.animateScrollToItem(0)
                 } else {
-                    scrollState.animateScrollToEnd()
+                    onAutoScrollToBottomChange(true)
+                    // 分页宿主持有窗口就绪判据，由宿主完成唯一一次对齐。
+                    if (onRequestLatestMessages == null) {
+                        coroutineScope.launch {
+                            if (reverseLayout) scrollState.animateScrollToItem(0)
+                            else scrollState.animateScrollToEnd()
+                        }
+                    }
                 }
             }
-            onAutoScrollToBottomChange(true)
-            showScrollButton = false
         },
     )
 }

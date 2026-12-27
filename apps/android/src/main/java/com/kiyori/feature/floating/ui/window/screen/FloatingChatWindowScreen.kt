@@ -1,6 +1,5 @@
 package com.kiyori.feature.floating.ui.window.screen
 
-import android.annotation.SuppressLint
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.*
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -89,6 +87,8 @@ import com.kiyori.feature.floating.ui.window.models.boundFloatingWindowDimension
 import com.kiyori.feature.floating.ui.window.viewmodel.*
 import com.kiyori.feature.floating.ui.window.viewmodel.FloatingChatWindowModeViewModel
 import com.kiyori.feature.floating.ui.window.viewmodel.rememberFloatingChatWindowModeViewModel
+import com.kiyori.platform.services.core.ChatWindowLoadFailure
+import com.kiyori.platform.services.core.ChatWindowLoadOperation
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.extensions.plugins.chatview.ChatViewEvent
 import com.kiyori.runtime.extensions.plugins.chatview.ChatViewHookParams
@@ -98,6 +98,7 @@ import java.util.UUID
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -701,7 +702,7 @@ private fun ColumnScope.ChatContentArea(
             }
     ) {
         if (!floatContext.showInputDialog) {
-            ChatMessagesView(floatContext, viewModel)
+            ChatMessagesView(floatContext)
         } else {
             InputDialogView(floatContext, viewModel)
         }
@@ -709,236 +710,272 @@ private fun ColumnScope.ChatContentArea(
 }
 
 /** 聊天消息视图 */
-@SuppressLint("SuspiciousIndentation")
 @Composable
-private fun ChatMessagesView(
-    floatContext: FloatContext,
-    _viewModel: FloatingChatWindowModeViewModel
-) {
-    val chatCore = remember(floatContext.chatService) {
-        floatContext.chatService?.getChatCore()
+private fun ChatMessagesView(floatContext: FloatContext) {
+    val history = remember(floatContext.chatService) {
+        floatContext.chatService?.getChatCore()?.getChatHistoryDelegate()?.let { delegate ->
+            FloatingWindowHistory(
+                chatId = delegate.currentChatId,
+                messages = delegate.chatHistory,
+                older = delegate.hasOlderDisplayHistory,
+                newer = delegate.hasNewerDisplayHistory,
+                loading = delegate.isLoadingDisplayWindow,
+                failure = delegate.chatWindowLoadFailure,
+                loadOlder = delegate::loadOlderMessagesForCurrentChat,
+                loadNewer = delegate::loadNewerMessagesForCurrentChat,
+                loadLatest = delegate::showLatestMessagesForCurrentChat,
+                retry = delegate::retryChatWindowLoad,
+                dismiss = delegate::dismissChatWindowLoadFailure,
+            )
+        }
     }
-    val currentChatIdState =
-        chatCore?.currentChatId?.collectAsState(initial = null)
-            ?: remember { mutableStateOf<String?>(null) }
-    val hasOlderDisplayHistoryState =
-        chatCore?.currentChatHasOlderDisplayHistory?.collectAsState(initial = false)
-            ?: remember { mutableStateOf(false) }
-    val hasNewerDisplayHistoryState =
-        chatCore?.currentChatHasNewerDisplayHistory?.collectAsState(initial = false)
-            ?: remember { mutableStateOf(false) }
-    val isLoadingDisplayWindowState =
-        chatCore?.currentChatIsLoadingDisplayWindow?.collectAsState(initial = false)
-            ?: remember { mutableStateOf(false) }
-    val currentChatId = currentChatIdState.value
-    val hasOlderDisplayHistory = hasOlderDisplayHistoryState.value
-    val hasNewerDisplayHistory = hasNewerDisplayHistoryState.value
-    val isLoadingDisplayWindow = isLoadingDisplayWindowState.value
+    FloatingMessageViewport(
+        history = history,
+        fallbackMessages = if (history == null) floatContext.messages else emptyList(),
+        inputState = floatContext.inputProcessingState.value,
+    ) { chatId, sourceIndex, message, heightMemory ->
+        val hostContext = remember(chatId, message.timestamp, message.selectedVariantIndex) {
+            XmlRenderHostContext(
+                runtimeSlot = "FLOATING",
+                chatId = chatId,
+                messageId = message.timestamp,
+                messageRevision = message.selectedVariantIndex,
+                readOnly = chatId.isBlank(),
+            )
+        }
+
+        CompositionLocalProvider(LocalXmlRenderHostContext provides hostContext) {
+            val colors = MaterialTheme.colorScheme
+            FloatingMessageItem(
+                index = sourceIndex,
+                message = message,
+                userMessageColor = colors.primaryContainer,
+                aiMessageColor = colors.surface,
+                userTextColor = colors.onPrimaryContainer,
+                aiTextColor = colors.onSurface,
+                systemMessageColor = colors.surfaceVariant,
+                systemTextColor = colors.onSurfaceVariant,
+                thinkingBackgroundColor = colors.surfaceVariant.copy(alpha = 0.7f),
+                thinkingTextColor = colors.onSurfaceVariant,
+                heightMemory = heightMemory,
+                onSelectMessageToEdit = null,
+            )
+        }
+    }
+}
+
+// 消息和边界均来自浮窗自己的委托。服务转交给 FloatContext 的消息可能晚一帧。
+internal class FloatingWindowHistory(
+    val chatId: StateFlow<String?>,
+    val messages: StateFlow<List<ChatMessage>>,
+    val older: StateFlow<Boolean>,
+    val newer: StateFlow<Boolean>,
+    val loading: StateFlow<Boolean>,
+    val failure: StateFlow<ChatWindowLoadFailure?>,
+    val loadOlder: suspend () -> Boolean,
+    val loadNewer: suspend () -> Boolean,
+    val loadLatest: suspend () -> Boolean,
+    val retry: suspend (ChatWindowLoadFailure) -> Unit,
+    val dismiss: (ChatWindowLoadFailure) -> Unit,
+)
+
+private data class FloatingMessageRow(val key: String, val sourceIndex: Int, val message: ChatMessage)
+
+// 委托按实例认领失败。回调也必须区分内容相同的两次失败。
+private class FloatingFailure(val event: ChatWindowLoadFailure)
+
+private fun floatingRows(chatId: String?, messages: List<ChatMessage>): List<FloatingMessageRow> {
+    val occurrences = mutableMapOf<Long, Int>()
+    return messages.mapIndexedNotNull { index, message ->
+        val timestamp = message.timestamp
+        val occurrence = occurrences[timestamp] ?: 0
+        occurrences[timestamp] = occurrence + 1
+        if (message.sender == "think") return@mapIndexedNotNull null
+        // 同戳序号只区分当前投影中的行，不用于持久化定位。
+        FloatingMessageRow("message:$chatId:$timestamp:$occurrence", index, message)
+    }.asReversed()
+}
+
+@Composable
+internal fun FloatingMessageViewport(
+    history: FloatingWindowHistory?,
+    fallbackMessages: List<ChatMessage>,
+    inputState: InputProcessingState,
+    messageContent: @Composable (String, Int, ChatMessage, ChatMessageHeightMemory) -> Unit,
+) {
+    key(history) {
+        val chatId = history?.chatId?.collectAsState()?.value
+        key(chatId) {
+            FloatingMessageList(history, chatId, fallbackMessages, inputState, messageContent)
+        }
+    }
+}
+
+@Composable
+private fun FloatingMessageList(
+    history: FloatingWindowHistory?,
+    chatId: String?,
+    fallbackMessages: List<ChatMessage>,
+    inputState: InputProcessingState,
+    messageContent: @Composable (String, Int, ChatMessage, ChatMessageHeightMemory) -> Unit,
+) {
+    val messages = history?.messages?.collectAsState()?.value ?: fallbackMessages
+    val older = history?.older?.collectAsState()?.value == true
+    val newer = history?.newer?.collectAsState()?.value == true
+    val loading = history?.loading?.collectAsState()?.value == true
+    var failure by remember { mutableStateOf<FloatingFailure?>(null) }
+    fun showFailure(event: ChatWindowLoadFailure?) {
+        val current = event?.takeIf { it.chatId == chatId }
+        if (failure?.event !== current) failure = current?.let(::FloatingFailure)
+    }
+    LaunchedEffect(history) {
+        history?.failure?.collect { showFailure(it) }
+    }
+
+    val rows = remember(messages) { floatingRows(chatId, messages) }
+    val heightMemory = rememberChatMessageHeightMemory(messages)
     val scrollState = rememberLazyListState()
-    val messagesCount = floatContext.messages.size
-    val displayMessages =
-        floatContext.messages
-            .filter { it.sender != "think" }
-            .asReversed()
-    val messageHeightMemory = rememberChatMessageHeightMemory(displayMessages)
-    val coroutineScope = rememberCoroutineScope()
-    val lastMessage = floatContext.messages.lastOrNull()
-    val userMessageColor = MaterialTheme.colorScheme.primaryContainer
-    val aiMessageColor = MaterialTheme.colorScheme.surface
-    val userTextColor = MaterialTheme.colorScheme.onPrimaryContainer
-    val aiTextColor = MaterialTheme.colorScheme.onSurface
-    val systemMessageColor = MaterialTheme.colorScheme.surfaceVariant
-    val systemTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-    val thinkingBackgroundColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
-    val thinkingTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val scope = rememberCoroutineScope()
+    var following by remember { mutableStateOf(true) }
+    var requesting by remember { mutableStateOf(false) }
+    val lastMessage = messages.lastOrNull()
+    val showLoadingIndicator =
+        inputState !is InputProcessingState.Idle &&
+            inputState !is InputProcessingState.Completed &&
+            (lastMessage?.sender == "user" || (lastMessage?.sender == "ai" && lastMessage.content.isBlank()))
 
-    // 滚动状态
-    var autoScrollToBottom by remember { mutableStateOf(true) }
-    val onAutoScrollToBottomChange = remember { { it: Boolean -> autoScrollToBottom = it } }
+    val error = failure
+    fun matchesWindow(): Boolean =
+        history == null || (
+            // 两帧间先清空后恢复的等值列表可能被 Compose 合流，只有失败回执按实例认领。
+            history.chatId.value == chatId && history.messages.value == messages &&
+                history.older.value == older && history.newer.value == newer &&
+                !history.loading.value && history.failure.value === error?.event
+        )
 
-    LaunchedEffect(
-        messagesCount,
-        floatContext.messages.firstOrNull()?.timestamp,
-        floatContext.messages.lastOrNull()?.timestamp,
-        autoScrollToBottom,
-        hasNewerDisplayHistory,
-        isLoadingDisplayWindow,
-        lastMessage?.content?.length,
-    ) {
-        if (autoScrollToBottom && hasNewerDisplayHistory && !isLoadingDisplayWindow && chatCore != null) {
-            chatCore.showLatestMessagesForCurrentChat()
-        } else if (floatContext.messages.isNotEmpty() && autoScrollToBottom) {
+    fun request(follow: Boolean, load: suspend () -> Unit) {
+        if (requesting || loading || !matchesWindow()) return
+        following = follow
+        requesting = true
+        scope.launch {
+            try {
+                if (matchesWindow()) load()
+            } finally {
+                // 快速重试可在两帧间再次产生同值错误，保留委托实际要求的对象身份。
+                showFailure(history?.failure?.value)
+                requesting = false
+            }
+        }
+    }
+
+    val ready = !requesting && !loading && error == null
+    LaunchedEffect(following, ready, error, newer, messages, older, showLoadingIndicator, lastMessage?.content?.length) {
+        if (error != null) following = false
+        if (!following || !ready || newer || rows.isEmpty()) return@LaunchedEffect
+        // 先等消息和提示行进入本次布局。状态变化会取消等待或进行中的对齐。
+        val expectedCount = rows.size + (if (older) 1 else 0) + (if (showLoadingIndicator) 1 else 0)
+        withFrameNanos { }
+        snapshotFlow { scrollState.layoutInfo.totalItemsCount }.first { it == expectedCount }
+        if (following && !requesting && matchesWindow() && scrollState.canScrollBackward) {
             scrollState.animateScrollToItem(0)
         }
     }
 
-    val inputProcessingState = floatContext.inputProcessingState.value
-    val isLoading =
-        inputProcessingState !is InputProcessingState.Idle &&
-            inputProcessingState !is InputProcessingState.Completed
-    val showLoadingIndicator =
-        isLoading &&
-            (
-                lastMessage?.sender == "user" ||
-                    (lastMessage?.sender == "ai" && lastMessage.content.isBlank())
-            )
-    val loadMoreText = stringResource(id = R.string.load_more_history)
-    val loadNewerText = stringResource(id = R.string.load_newer_history)
-    val loadMoreTextStyle = MaterialTheme.typography.bodyMedium
-    val renderItems = buildList<Any> {
-        if (hasNewerDisplayHistory) {
-            add(FloatingLoadNewerItem)
-        }
-        if (showLoadingIndicator) {
-            add(FloatingLoadingItem)
-        }
-        addAll(displayMessages)
-        if (hasOlderDisplayHistory) {
-            add(FloatingLoadOlderItem)
-        }
-    }
-
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize()) {
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize(),
+            modifier = Modifier.fillMaxSize(),
             state = scrollState,
             reverseLayout = true,
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp)
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
         ) {
-            itemsIndexed(
-                items = renderItems,
-                key = { renderIndex, item ->
-                    when (item) {
-                        is com.ai.assistance.operit.data.model.ChatMessage -> "${renderIndex}_${item.timestamp}"
-                        FloatingLoadOlderItem -> "floating_load_older_history"
-                        FloatingLoadNewerItem -> "floating_load_newer_history"
-                        FloatingLoadingItem -> "floating_loading_indicator"
-                        else -> item.hashCode()
+            if (newer && history != null) {
+                item(key = "hint:newer") {
+                    FloatingHistoryLink(R.string.load_newer_history, ready) {
+                        request(follow = false) { history.loadNewer() }
                     }
-                },
-            ) { renderIndex, item ->
-                when (item) {
-                    FloatingLoadOlderItem -> {
-                        Text(
-                            text = loadMoreText,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    if (
-                                        hasOlderDisplayHistory &&
-                                        !isLoadingDisplayWindow &&
-                                        chatCore != null
-                                    ) {
-                                        chatCore.loadOlderMessagesForCurrentChat()
-                                    }
-                                }
-                                .padding(vertical = 16.dp),
-                            style = loadMoreTextStyle,
-                            color = Color.Gray,
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
+                }
+            }
+            if (showLoadingIndicator) {
+                item(key = "hint:loading") {
+                    Box(Modifier.fillMaxWidth().padding(start = 16.dp)) {
+                        LoadingDotsIndicator(MaterialTheme.colorScheme.onSurface)
                     }
-
-                    FloatingLoadNewerItem -> {
-                        Text(
-                            text = loadNewerText,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    if (
-                                        hasNewerDisplayHistory &&
-                                        !isLoadingDisplayWindow &&
-                                        chatCore != null
-                                    ) {
-                                        chatCore.loadNewerMessagesForCurrentChat()
-                                    }
-                                }
-                                .padding(vertical = 16.dp),
-                            style = loadMoreTextStyle,
-                            color = Color.Gray,
-                            textAlign = TextAlign.Center,
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
+                }
+            }
+            items(items = rows, key = { it.key }) { row ->
+                messageContent(chatId.orEmpty(), row.sourceIndex, row.message, heightMemory)
+                Spacer(Modifier.height(8.dp))
+            }
+            if (older && history != null) {
+                item(key = "hint:older") {
+                    FloatingHistoryLink(R.string.load_more_history, ready) {
+                        request(follow = false) { history.loadOlder() }
                     }
-
-                    is ChatMessage -> {
-                        val messageListOffset =
-                            (if (hasNewerDisplayHistory) 1 else 0) +
-                                (if (showLoadingIndicator) 1 else 0)
-                        val displayIndex = renderIndex - messageListOffset
-                        val actualIndex = messagesCount - 1 - displayIndex
-                        val floatingChatId = chatCore?.currentChatId?.value.orEmpty()
-                        val hostContext = remember(floatingChatId, item.timestamp, item.selectedVariantIndex) {
-                            XmlRenderHostContext(
-                                runtimeSlot = "FLOATING",
-                                chatId = floatingChatId,
-                                messageId = item.timestamp,
-                                messageRevision = item.selectedVariantIndex,
-                                readOnly = floatingChatId.isBlank(),
-                            )
-                        }
-
-                        CompositionLocalProvider(LocalXmlRenderHostContext provides hostContext) {
-                            FloatingMessageItem(
-                                index = actualIndex,
-                                message = item,
-                                userMessageColor = userMessageColor,
-                                aiMessageColor = aiMessageColor,
-                                userTextColor = userTextColor,
-                                aiTextColor = aiTextColor,
-                                systemMessageColor = systemMessageColor,
-                                systemTextColor = systemTextColor,
-                                thinkingBackgroundColor = thinkingBackgroundColor,
-                                thinkingTextColor = thinkingTextColor,
-                                heightMemory = messageHeightMemory,
-                                onSelectMessageToEdit = null,
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                    }
-
-                    FloatingLoadingItem -> {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 0.dp)
-                        ) {
-                            Box(modifier = Modifier.padding(start = 16.dp)) {
-                                LoadingDotsIndicator(MaterialTheme.colorScheme.onSurface)
-                            }
-                        }
-                    }
-
-                    else -> Unit
                 }
             }
         }
 
-        // 滚动到底部按钮
         ScrollToBottomButton(
             scrollState = scrollState,
-            coroutineScope = coroutineScope,
-            autoScrollToBottom = autoScrollToBottom,
-            hasNewerDisplayHistory = hasNewerDisplayHistory,
+            coroutineScope = scope,
+            autoScrollToBottom = following,
+            hasNewerDisplayHistory = newer,
             onRequestLatestMessages = {
-                chatCore?.showLatestMessagesForCurrentChat()
+                if (ready && newer && history != null) {
+                    request(follow = true) { history.loadLatest() }
+                }
             },
             reverseLayout = true,
-            onAutoScrollToBottomChange = onAutoScrollToBottomChange,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 16.dp)
+            onAutoScrollToBottomChange = { if (!it || (ready && matchesWindow())) following = it },
+            enabled = ready,
+            modifier = Modifier.align(if (newer) Alignment.BottomEnd else Alignment.BottomCenter)
+                .padding(bottom = 16.dp),
         )
+
+        if (error != null && history != null) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.errorContainer,
+                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+            ) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Text(
+                        stringResource(
+                            if (error.event.historyChanged) R.string.chat_window_history_changed
+                            else R.string.chat_window_load_failed,
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Row {
+                        TextButton(
+                            enabled = !loading && !requesting,
+                            onClick = {
+                                request(follow = error.event.operation == ChatWindowLoadOperation.LATEST) {
+                                    history.retry(error.event)
+                                }
+                            },
+                        ) { Text(stringResource(R.string.chat_window_retry)) }
+                        TextButton(onClick = { history.dismiss(error.event) }) {
+                            Text(stringResource(R.string.close))
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
-private data object FloatingLoadOlderItem
-
-private data object FloatingLoadNewerItem
-
-private data object FloatingLoadingItem
+@Composable
+private fun FloatingHistoryLink(label: Int, enabled: Boolean, onClick: () -> Unit) {
+    Text(
+        text = stringResource(label),
+        modifier = Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick).padding(vertical = 16.dp),
+        style = MaterialTheme.typography.bodyMedium,
+        color = Color.Gray,
+        textAlign = TextAlign.Center,
+    )
+    Spacer(Modifier.height(4.dp))
+}
 
 @Composable
 private fun FloatingMessageItem(
