@@ -69,6 +69,12 @@ private const val DEFAULT_PARAGRAPH_BREAK_DP = 4f
 
 private const val FALLBACK_MAX_TEXT_CHARS = 20_000
 
+private val orderedListPrefix = Regex("""^(\d+)\.\s*""")
+private val unorderedListPrefix = Regex("""^[-*+]\s+""")
+
+internal fun findCanvasListPrefix(itemContent: String, ordered: Boolean): MatchResult? =
+    (if (ordered) orderedListPrefix else unorderedListPrefix).find(itemContent)
+
 /** 扩展函数：去除字符串首尾的所有空白字符 */
 private fun String.trimAll(): String {
     return this.trim { it.isWhitespace() }
@@ -493,14 +499,7 @@ private fun renderNodeContent(
                 nodeKey = nodeKey,
                 node = stableNode,
                 textColor = textColor,
-                bodyMediumSize = fontSizes.bodyMedium,
-                headlineLargeSize = fontSizes.headlineLarge,
-                headlineMediumSize = fontSizes.headlineMedium,
-                headlineSmallSize = fontSizes.headlineSmall,
-                titleLargeSize = fontSizes.titleLarge,
-                titleMediumSize = fontSizes.titleMedium,
-                titleSmallSize = fontSizes.titleSmall,
-                density = density,
+                fontSizes = fontSizes,
                 modifier = modifier,
                 onLinkClick = onLinkClick,
                 fillMaxWidth = fillMaxWidth,
@@ -513,14 +512,7 @@ private fun renderNodeContent(
                 nodeKey = nodeKey,
                 node = stableNode,
                 textColor = textColor,
-                bodyMediumSize = fontSizes.bodyMedium,
-                headlineLargeSize = fontSizes.headlineLarge,
-                headlineMediumSize = fontSizes.headlineMedium,
-                headlineSmallSize = fontSizes.headlineSmall,
-                titleLargeSize = fontSizes.titleLarge,
-                titleMediumSize = fontSizes.titleMedium,
-                titleSmallSize = fontSizes.titleSmall,
-                density = density,
+                fontSizes = fontSizes,
                 modifier = modifier,
                 onLinkClick = onLinkClick,
                 fillMaxWidth = fillMaxWidth,
@@ -741,14 +733,7 @@ private fun UnifiedCanvasRenderer(
     nodeKey: String,
     node: MarkdownNodeStable,
     textColor: Color,
-    bodyMediumSize: TextUnit,
-    headlineLargeSize: TextUnit,
-    headlineMediumSize: TextUnit,
-    headlineSmallSize: TextUnit,
-    titleLargeSize: TextUnit,
-    titleMediumSize: TextUnit,
-    titleSmallSize: TextUnit,
-    density: Density,
+    fontSizes: FontSizes,
     modifier: Modifier = Modifier,
     onLinkClick: ((String) -> Unit)?,
     fillMaxWidth: Boolean = true,
@@ -760,14 +745,13 @@ private fun UnifiedCanvasRenderer(
     val fontFamily = MaterialTheme.typography.bodyMedium.fontFamily
     val resolver = LocalFontFamilyResolver.current
 
+    // 缓存解析请求，在组合中读取最新字体，异步字体就绪后才能刷新布局。
     val normalTypeface = remember(resolver, fontFamily) {
-        (resolver.resolve(fontFamily = fontFamily, fontWeight = FontWeight.Normal).value as? android.graphics.Typeface)
-            ?: android.graphics.Typeface.DEFAULT
-    }
+        resolver.resolve(fontFamily = fontFamily, fontWeight = FontWeight.Normal)
+    }.value as? Typeface ?: Typeface.DEFAULT
     val boldTypeface = remember(resolver, fontFamily) {
-        (resolver.resolve(fontFamily = fontFamily, fontWeight = FontWeight.Bold).value as? android.graphics.Typeface)
-            ?: android.graphics.Typeface.DEFAULT_BOLD
-    }
+        resolver.resolve(fontFamily = fontFamily, fontWeight = FontWeight.Bold)
+    }.value as? Typeface ?: Typeface.DEFAULT_BOLD
 
     BoxWithConstraints(modifier = modifier) {
         val localDensity = LocalDensity.current
@@ -780,32 +764,31 @@ private fun UnifiedCanvasRenderer(
                         node.type == MarkdownProcessorType.ORDERED_LIST ||
                         node.type == MarkdownProcessorType.UNORDERED_LIST)
 
-        val contentKey = node.content.length
-
-        // 计算布局和绘制指令（用于稳定高度/宽度）
+        // 稳定快照的值相等性覆盖类型、正文及整棵子树。等长替换也要同步更新绘制、链接和朗读。
         val layoutResult = remember(
-            contentKey,
+            node,
             textColor,
+            primaryColor,
+            fontSizes,
+            localDensity.density,
+            localDensity.fontScale,
             availableWidthPx,
-            node.type,
             normalTypeface,
             boldTypeface,
             isLastNode,
-            node.children,
-            textLayoutSettings.lineHeightMultiplier,
-            textLayoutSettings.letterSpacingSp
+            textLayoutSettings,
         ) {
             calculateLayout(
                 node = node,
                 textColor = textColor,
                 primaryColor = primaryColor,
-                bodyMediumSize = bodyMediumSize,
-                headlineLargeSize = headlineLargeSize,
-                headlineMediumSize = headlineMediumSize,
-                headlineSmallSize = headlineSmallSize,
-                titleLargeSize = titleLargeSize,
-                titleMediumSize = titleMediumSize,
-                titleSmallSize = titleSmallSize,
+                bodyMediumSize = fontSizes.bodyMedium,
+                headlineLargeSize = fontSizes.headlineLarge,
+                headlineMediumSize = fontSizes.headlineMedium,
+                headlineSmallSize = fontSizes.headlineSmall,
+                titleLargeSize = fontSizes.titleLarge,
+                titleMediumSize = fontSizes.titleMedium,
+                titleSmallSize = fontSizes.titleSmall,
                 normalTypeface = normalTypeface,
                 boldTypeface = boldTypeface,
                 density = localDensity,
@@ -1218,7 +1201,7 @@ private fun calculateLayout(
         
         MarkdownProcessorType.ORDERED_LIST -> {
             val itemContent = content.trimAll()
-            val numberMatch = Regex("""^(\d+)\.\s*""").find(itemContent)
+            val numberMatch = findCanvasListPrefix(itemContent, ordered = true)
             val numberStr = numberMatch?.groupValues?.getOrNull(1) ?: ""
             val itemText = numberMatch?.let { 
                 val startIndex = (it.range.last + 1).coerceAtMost(itemContent.length)
@@ -1307,7 +1290,7 @@ private fun calculateLayout(
         
         MarkdownProcessorType.UNORDERED_LIST -> {
             val itemContent = content.trimAll()
-            val markerMatch = Regex("""^[-*+]\s+""").find(itemContent)
+            val markerMatch = findCanvasListPrefix(itemContent, ordered = false)
             val itemText = markerMatch?.let { 
                 val startIndex = (it.range.last + 1).coerceAtMost(itemContent.length)
                 itemContent.substring(startIndex)
