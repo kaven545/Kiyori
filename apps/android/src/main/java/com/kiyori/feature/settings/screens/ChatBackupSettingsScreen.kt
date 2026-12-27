@@ -57,6 +57,7 @@ import com.kiyori.data.preferences.CharacterCardManager
 import com.kiyori.data.preferences.ModelConfigManager
 import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.data.repository.ChatHistoryManager
+import com.kiyori.data.repository.ChatImportResult
 import com.kiyori.data.repository.MemoryRepository
 import com.kiyori.feature.settings.components.CharacterCardOperation
 import com.kiyori.feature.settings.components.ChatHistoryExportSelectionDialog
@@ -88,6 +89,8 @@ import java.io.File
 import kotlin.system.exitProcess
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -113,6 +116,32 @@ enum class RawSnapshotOperation {
     RESTORING,
     RESTORE_SUCCESS,
     FAILED,
+}
+
+internal class ChatImportOutcome(
+    val result: ChatImportResult,
+    val summary: ConversationAuditStorageSummary?,
+) {
+    val operation = if (result.total > 0) ChatHistoryOperation.IMPORTED else ChatHistoryOperation.FAILED
+}
+
+internal suspend fun importChatsAndRefreshSummary(
+    importChats: suspend () -> ChatImportResult,
+    refresh: suspend () -> ConversationAuditStorageSummary,
+): ChatImportOutcome {
+    currentCoroutineContext().ensureActive()
+    val result = importChats()
+    currentCoroutineContext().ensureActive()
+    // 仓储已返回提交计数，统计读取失败不能撤销该回执或诱导用户再次导入。
+    val summary = try {
+        refresh()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        null
+    }
+    currentCoroutineContext().ensureActive()
+    return ChatImportOutcome(result, summary)
 }
 
 @Composable
@@ -991,57 +1020,69 @@ fun ChatBackupSettingsScreen(onBackPressed: () -> Unit) {
             onConfirm = {
                 showImportFormatDialog = false
                 pendingImportUri?.let { uri ->
+                    val format = selectedImportFormat
                     scope.launch {
                         operationState = ChatHistoryOperation.IMPORTING
-                        try {
-                            val importResult = chatHistoryManager.importChatHistoriesFromUri(uri, selectedImportFormat)
-                            operationMessage =
-                                if (importResult.total > 0) {
-                                    operationState = ChatHistoryOperation.IMPORTED
-                                    val formatName =
-                                        when (selectedImportFormat) {
-                                            ChatFormat.KIYORI_AUDIT -> resources.getString(R.string.backup_format_kiyori_audit)
-                                            ChatFormat.OPERIT -> resources.getString(R.string.backup_format_operit)
-                                            ChatFormat.CHATGPT -> resources.getString(R.string.backup_format_chatgpt)
-                                            ChatFormat.CHATBOX -> resources.getString(R.string.backup_format_chatbox)
-                                            ChatFormat.MARKDOWN -> resources.getString(R.string.backup_format_markdown)
-                                            ChatFormat.GENERIC_JSON -> resources.getString(R.string.backup_format_generic_json)
-                                            ChatFormat.CLAUDE -> resources.getString(R.string.backup_format_claude)
-                                            else -> resources.getString(R.string.backup_format_unknown)
-                                        }
-                                    val skippedText =
-                                        if (importResult.skipped > 0) {
-                                            resources.getString(
-                                                R.string.backup_import_result_skipped,
-                                                importResult.skipped,
-                                            )
-                                        } else {
-                                            ""
-                                        }
-                                    resources.getString(
-                                        R.string.backup_import_result_success,
-                                        formatName,
-                                        importResult.new,
-                                        importResult.updated,
-                                        skippedText,
-                                    )
-                                } else {
-                                    operationState = ChatHistoryOperation.FAILED
-                                    resources.getString(R.string.backup_import_result_failed)
-                                }
-                            conversationAuditStorageSummary = conversationAuditRepository.getStorageSummary()
+                        val outcome = try {
+                            importChatsAndRefreshSummary(
+                                importChats = { chatHistoryManager.importChatHistoriesFromUri(uri, format) },
+                                refresh = { conversationAuditRepository.getStorageSummary() },
+                            )
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (e: Exception) {
+                            currentCoroutineContext().ensureActive()
                             AppLogger.e("ChatBackupSettings", "Chat import failed", e)
                             operationState = ChatHistoryOperation.FAILED
-                            operationMessage =
-                                resources.getString(
-                                    R.string.backup_import_failed_with_reason,
-                                    e.localizedMessage ?: e.toString(),
-                                )
+                            operationMessage = resources.getString(
+                                R.string.backup_import_failed_with_reason,
+                                e.localizedMessage ?: e.toString(),
+                            )
+                            return@launch
                         } finally {
                             pendingImportUri = null
+                        }
+                        val importResult = outcome.result
+                        val receipt =
+                            if (importResult.total > 0) {
+                                val formatName =
+                                    when (format) {
+                                        ChatFormat.KIYORI_AUDIT -> resources.getString(R.string.backup_format_kiyori_audit)
+                                        ChatFormat.OPERIT -> resources.getString(R.string.backup_format_operit)
+                                        ChatFormat.CHATGPT -> resources.getString(R.string.backup_format_chatgpt)
+                                        ChatFormat.CHATBOX -> resources.getString(R.string.backup_format_chatbox)
+                                        ChatFormat.MARKDOWN -> resources.getString(R.string.backup_format_markdown)
+                                        ChatFormat.GENERIC_JSON -> resources.getString(R.string.backup_format_generic_json)
+                                        ChatFormat.CLAUDE -> resources.getString(R.string.backup_format_claude)
+                                        else -> resources.getString(R.string.backup_format_unknown)
+                                    }
+                                val skippedText =
+                                    if (importResult.skipped > 0) {
+                                        resources.getString(
+                                            R.string.backup_import_result_skipped,
+                                            importResult.skipped,
+                                        )
+                                    } else {
+                                        ""
+                                    }
+                                resources.getString(
+                                    R.string.backup_import_result_success,
+                                    formatName,
+                                    importResult.new,
+                                    importResult.updated,
+                                    skippedText,
+                                )
+                            } else {
+                                resources.getString(R.string.backup_import_result_failed)
+                            }
+                        operationState = outcome.operation
+                        operationMessage = if (outcome.summary == null) {
+                            val title = resources.getString(R.string.conversation_audit_storage_title)
+                            val warning = resources.getString(R.string.uidebugger_error_refresh_failed)
+                            "$receipt\n$title · $warning"
+                        } else {
+                            conversationAuditStorageSummary = outcome.summary
+                            receipt
                         }
                     }
                 }
