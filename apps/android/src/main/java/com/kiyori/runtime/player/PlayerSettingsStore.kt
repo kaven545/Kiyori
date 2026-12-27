@@ -297,27 +297,52 @@ internal class PlayerSettingsStore private constructor(context: Context) {
         _state.value = current.copy(videoColor = value)
     }
 
+    private fun shieldWords(raw: String) = raw.lines().map(String::trim).filter(String::isNotEmpty).toSet()
+
     @Synchronized fun setDanmaku(value: PlayerDanmakuSettings) {
+        if (value.blockedWords == current.danmaku.blockedWords) {
+            // 仅修改样式或来源，不读取或重写原同步记录。
+            saveDanmaku(value, encodedLedger = null)
+            return
+        }
         playerDanmakuShieldRules(value.blockedWords)
         val entries = danmakuShieldEntries().toMutableMap()
-        val before = current.danmaku.blockedWords.lines().map(String::trim).filter(String::isNotEmpty).toSet()
-        val after = value.blockedWords.lines().map(String::trim).filter(String::isNotEmpty).toSet()
+        val before = shieldWords(current.danmaku.blockedWords)
+        val after = shieldWords(value.blockedWords)
         val now = System.currentTimeMillis()
-        (before - after).forEach { entries[it] = PlayerShieldEntry(now,true) }
-        (after - before).forEach { entries[it] = PlayerShieldEntry(now,false) }
-        preferences.edit { putString("danmaku_settings", value.toJson()); putString("danmaku_shield_sync",encodePlayerShieldEntries(entries)) }
-        _state.value = current.copy(danmaku = value)
+        (before - after).forEach { entries[it] = PlayerShieldEntry(now, true) }
+        (after - before).forEach { entries[it] = PlayerShieldEntry(now, false) }
+        saveDanmaku(value, encodePlayerShieldEntries(entries))
     }
-    @Synchronized internal fun danmakuShieldEntries(): Map<String,PlayerShieldEntry> {
-        val stored = decodePlayerShieldEntries(preferences.getString("danmaku_shield_sync","{}").orEmpty()).toMutableMap()
-        current.danmaku.blockedWords.lines().map(String::trim).filter(String::isNotEmpty).forEach { word -> stored.putIfAbsent(word,PlayerShieldEntry(0,false)) }
+
+    // 旧版本可能写入了无法回读的删除历史。明确拒绝同步或编辑，不能用空账本替换原文。
+    @Synchronized internal fun danmakuShieldEntries(): Map<String, PlayerShieldEntry> {
+        val raw = try {
+            preferences.getString(KEY_DANMAKU_SHIELD_SYNC, "{}")
+        } catch (_: ClassCastException) {
+            throw IllegalArgumentException("弹幕屏蔽同步记录格式无效，无法同步")
+        }
+        val stored = decodePlayerShieldEntries(raw.orEmpty()).toMutableMap()
+        shieldWords(current.danmaku.blockedWords).forEach { word ->
+            stored.putIfAbsent(word, PlayerShieldEntry(0, false))
+        }
+        validatePlayerShieldEntries(stored)
         return stored
     }
-    @Synchronized internal fun mergeDanmakuShieldEntries(incoming: Map<String,PlayerShieldEntry>) {
-        val entries = mergePlayerShieldEntries(danmakuShieldEntries(),incoming)
+
+    @Synchronized internal fun mergeDanmakuShieldEntries(incoming: Map<String, PlayerShieldEntry>) {
+        val entries = mergePlayerShieldEntries(danmakuShieldEntries(), incoming)
         val value = current.danmaku.copy(blockedWords = projectPlayerShieldWords(entries))
         playerDanmakuShieldRules(value.blockedWords)
-        preferences.edit { putString("danmaku_settings",value.toJson()); putString("danmaku_shield_sync",encodePlayerShieldEntries(entries)) }
+        saveDanmaku(value, encodePlayerShieldEntries(entries))
+    }
+
+    private fun saveDanmaku(value: PlayerDanmakuSettings, encodedLedger: String?) {
+        val settings = value.toJson()
+        preferences.edit {
+            putString(KEY_DANMAKU_SETTINGS, settings)
+            if (encodedLedger != null) putString(KEY_DANMAKU_SHIELD_SYNC, encodedLedger)
+        }
         _state.value = current.copy(danmaku = value)
     }
 
@@ -427,7 +452,7 @@ internal class PlayerSettingsStore private constructor(context: Context) {
             subtitleStyle = readPlayerSubtitleStyle(requireNotNull(preferences.getString("subtitle_style", "{}"))),
             audioOptions = readPlayerAudioOptions(requireNotNull(preferences.getString("audio_options", "{}"))),
             videoColor = readPlayerVideoColorSettings(requireNotNull(preferences.getString(KEY_VIDEO_COLOR, "{}"))),
-            danmaku = readPlayerDanmakuSettings(requireNotNull(preferences.getString("danmaku_settings", "{}"))),
+            danmaku = readPlayerDanmakuSettings(requireNotNull(preferences.getString(KEY_DANMAKU_SETTINGS, "{}"))),
             controls = readPlayerControlSettings(requireNotNull(preferences.getString("control_settings", "{}"))),
             defaultVideoPlayer =
                 PlayerDefaultVideoPlayer.fromPersistedId(
@@ -596,6 +621,8 @@ internal class PlayerSettingsStore private constructor(context: Context) {
 
     companion object {
         private const val PREFERENCES_NAME = "kiyori_player_settings"
+        private const val KEY_DANMAKU_SETTINGS = "danmaku_settings"
+        private const val KEY_DANMAKU_SHIELD_SYNC = "danmaku_shield_sync"
         private const val KEY_DEFAULT_VIDEO_PLAYER = "default_video_player"
         private const val KEY_DECODER_BACKEND = "decoder_backend"
         private const val KEY_RENDERING_PROFILE = "rendering_profile"
