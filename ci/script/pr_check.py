@@ -80,6 +80,9 @@ ANDROID_FULL_PATTERNS = (
     "crates/**",
     "tools/office_native_build/**",
     "tools/mihomo_runtime/**",
+    # BuildShellIdentityLauncherTask feeds both generated assets and jniLibs.
+    "tools/mihomo_parent_launcher/**",
+    "tools/shell_identity_launcher/**",
     # The bridge build produces Android runtime assets, so validate source, bundle and APK together.
     "tools/mcp_bridge/**",
 )
