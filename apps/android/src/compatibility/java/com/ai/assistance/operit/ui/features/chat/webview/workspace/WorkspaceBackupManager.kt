@@ -12,9 +12,11 @@ import com.ai.assistance.operit.data.model.AITool
 import com.ai.assistance.operit.data.model.ToolParameter
 import com.ai.assistance.operit.data.model.ToolResult
 import com.github.difflib.DiffUtils
+import com.kiyori.data.engines.WorkspaceGrantStore
 import com.kiyori.feature.chat.webview.workspace.WorkspacePreviewRefreshBus
 import com.kiyori.feature.chat.webview.workspace.WorkspacePreviewRefreshEvent
 import com.kiyori.feature.chat.webview.workspace.restoreWorkspaceFiles
+import com.kiyori.platform.storage.WorkspaceEnvironment
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.FileUtils
 import com.kiyori.runtime.tools.AIToolHandler
@@ -25,7 +27,10 @@ import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -46,7 +51,11 @@ data class BackupManifest(
     val fileStats: Map<String, FileStat> = emptyMap() // relativePath -> (size, lastModified)
 )
 
-class WorkspaceBackupManager(private val context: Context) {
+class WorkspaceBackupManager internal constructor(
+    private val context: Context,
+    tools: Lazy<AIToolHandler>,
+) {
+    constructor(context: Context) : this(context, lazy { AIToolHandler.getInstance(context) })
 
     companion object {
         private const val TAG = "WorkspaceBackupManager"
@@ -79,7 +88,7 @@ class WorkspaceBackupManager(private val context: Context) {
 
     private val json = Json { prettyPrint = false; ignoreUnknownKeys = true }
 
-    private val toolHandler by lazy { AIToolHandler.getInstance(context) }
+    private val toolHandler by tools
 
     data class WorkspaceFileChange(
         val path: String,
@@ -773,7 +782,10 @@ class WorkspaceBackupManager(private val context: Context) {
         return json.decodeFromString<BackupManifest>(content)
     }
 
-    private suspend fun readBinaryBase64(path: String, workspaceEnv: String?): String? {
+    private suspend fun readBinaryBase64(path: String, workspaceEnv: String?): String? =
+        readBinary(path, workspaceEnv).contentBase64
+
+    private suspend fun readBinary(path: String, workspaceEnv: String?): BinaryFileContentData {
         val res =
             toolHandler.executeTool(
                 AITool(
@@ -782,7 +794,30 @@ class WorkspaceBackupManager(private val context: Context) {
                 )
             )
         check(res.success && res.result is BinaryFileContentData) { "Cannot read workspace backup object" }
-        return res.result.contentBase64
+        return res.result
+    }
+
+    private class VerifiedSnapshot(val base64: String, val bytes: ByteArray)
+
+    private suspend fun readVerifiedSnapshot(path: String, hash: String, workspaceEnv: String?): VerifiedSnapshot {
+        val data = readBinary(path, workspaceEnv)
+        check(data.path == path && WorkspaceEnvironment.normalize(data.env) == WorkspaceEnvironment.normalize(workspaceEnv)) {
+            "Workspace snapshot read returned a different target"
+        }
+        val bytes = java.util.Base64.getDecoder().decode(data.contentBase64)
+        check(data.size == bytes.size.toLong() && WorkspaceGrantStore.sha256Hex(bytes).equals(hash, ignoreCase = true)) {
+            "Workspace snapshot checksum mismatch"
+        }
+        return VerifiedSnapshot(data.contentBase64, bytes)
+    }
+
+    private suspend fun restoreFileExists(path: String, workspaceEnv: String?): Boolean {
+        val data = checkNotNull(fileExistsProvider(path, workspaceEnv))
+        check(data.path == path && WorkspaceEnvironment.normalize(data.env) == WorkspaceEnvironment.normalize(workspaceEnv)) {
+            "Workspace file check returned a different target"
+        }
+        check(!data.isDirectory) { "Cannot revert a directory as a single file" }
+        return data.exists
     }
 
     private suspend fun writeBinaryBase64(path: String, contentBase64: String, workspaceEnv: String?) {
@@ -801,8 +836,11 @@ class WorkspaceBackupManager(private val context: Context) {
         check(result.success) { result.error ?: "Workspace backup write failed" }
     }
 
-    private suspend fun deleteFileProvider(path: String, workspaceEnv: String?) {
-        if (fileExistsProvider(path, workspaceEnv)?.exists != true) return
+    private suspend fun deleteFileProvider(path: String, workspaceEnv: String?, singleFile: Boolean = false) {
+        if (singleFile) {
+            if (!restoreFileExists(path, workspaceEnv)) return
+            currentCoroutineContext().ensureActive()
+        } else if (fileExistsProvider(path, workspaceEnv)?.exists != true) return
         val result = toolHandler.executeTool(
             AITool(
                 name = "delete_file",
@@ -1079,8 +1117,9 @@ class WorkspaceBackupManager(private val context: Context) {
         workspaceEnv: String?
     ): String? {
         val objectPath = checkNotNull(resolveObjectPathForRead(objectsDir, hash, workspaceEnv)) { "Workspace backup object is missing" }
-        val objectBase64 = checkNotNull(readBinaryBase64(objectPath, workspaceEnv)) { "Workspace backup object is unreadable" }
-        return String(Base64.decode(objectBase64, Base64.DEFAULT), Charsets.UTF_8)
+        val bytes = readVerifiedSnapshot(objectPath, hash, workspaceEnv).bytes
+        if (WorkspaceGrantStore.looksBinary(bytes)) return null
+        return WorkspaceGrantStore.decodeUtf8Strict(bytes).getOrNull()
     }
 
     private suspend fun estimateLineCountFromHashProvider(
@@ -1256,7 +1295,7 @@ class WorkspaceBackupManager(private val context: Context) {
         val baselineTimestamp = listBackupsInBackupDir(backupDir, workspaceEnv).firstOrNull() ?: return@withContext null
         val baselineManifest = loadBackupManifestProvider(backupDir, baselineTimestamp, workspaceEnv) ?: return@withContext null
         val hash = baselineManifest.files[relativePath] ?: return@withContext null
-        runCatching { readTextFromObjectHashProvider(objectsDir, hash, workspaceEnv) }.getOrNull()
+        readTextFromObjectHashProvider(objectsDir, hash, workspaceEnv)
     }
 
     /** 将单个文件恢复到本对话初始快照状态（若初始快照不存在则删除该新增文件）。 */
@@ -1271,33 +1310,69 @@ class WorkspaceBackupManager(private val context: Context) {
         val objectsDir = joinPath(backupRootDir, OBJECTS_DIR_NAME)
         val baselineTimestamp = listBackupsInBackupDir(backupDir, workspaceEnv).firstOrNull() ?: return@withContext false
         val baselineManifest = loadBackupManifestProvider(backupDir, baselineTimestamp, workspaceEnv) ?: return@withContext false
+        require(workspacePath.isNotBlank() && !relativePath.substringBefore('/').equals(BACKUP_DIR_NAME, ignoreCase = true)) {
+            "Invalid workspace restore target"
+        }
         val targetPath = joinPath(workspacePath, relativePath)
         val hash = baselineManifest.files[relativePath]
-        if (hash == null) {
-            deleteFileProvider(targetPath, workspaceEnv)
-        } else {
-            val objectPath = resolveObjectPathForRead(objectsDir, hash, workspaceEnv) ?: return@withContext false
-            val base64 = readBinaryBase64(objectPath, workspaceEnv) ?: return@withContext false
-            val parent = targetPath.substringBeforeLast('/', "")
-            if (parent.isNotBlank()) ensureDirectory(parent, workspaceEnv)
-            writeBinaryBase64(targetPath, base64, workspaceEnv)
-        }
-        val currentState = loadCurrentStateManifestProvider(backupDir, workspaceEnv)
-        if (currentState != null) {
+        val current = loadCurrentStateForDiffProvider(backupDir, workspaceEnv)
+        val currentHash = current.files[relativePath]
+        if (hash == null && currentHash == null) return@withContext false
+
+        // 复用整批恢复的相对路径与摘要校验。显式恢复不能凭缓存清单的相同摘要跳过实际写入。
+        var attempted = false
+        try {
+            restoreWorkspaceFiles(
+                currentFiles = if (hash == null) mapOf(relativePath to checkNotNull(currentHash)) else emptyMap(),
+                targetFiles = if (hash != null) mapOf(relativePath to hash) else emptyMap(),
+                resolveObject = { resolveObjectPathForRead(objectsDir, it, workspaceEnv) },
+                writeFile = { _, objectPath, expected ->
+                    val snapshot = readVerifiedSnapshot(objectPath, expected, workspaceEnv)
+                    currentCoroutineContext().ensureActive()
+                    val parent = targetPath.substringBeforeLast('/', "")
+                    if (parent.isNotBlank()) ensureDirectory(parent, workspaceEnv)
+                    currentCoroutineContext().ensureActive()
+                    attempted = true
+                    writeBinaryBase64(targetPath, snapshot.base64, workspaceEnv)
+                    readVerifiedSnapshot(targetPath, expected, workspaceEnv)
+                },
+                deleteFile = {
+                    // 仅撤销本会话记录且内容仍匹配的新增文件，目录或外部改动均保留。
+                    if (restoreFileExists(targetPath, workspaceEnv)) {
+                        readVerifiedSnapshot(targetPath, checkNotNull(currentHash), workspaceEnv)
+                        currentCoroutineContext().ensureActive()
+                        attempted = true
+                        deleteFileProvider(targetPath, workspaceEnv, singleFile = true)
+                    }
+                    check(!restoreFileExists(targetPath, workspaceEnv)) {
+                        "Workspace file removal could not be verified"
+                    }
+                },
+            )
+            currentCoroutineContext().ensureActive()
+            val currentState = loadCurrentStateForDiffProvider(backupDir, workspaceEnv)
+            check(currentState.files[relativePath] == currentHash) { "Workspace state changed during restore" }
             val nextFiles = currentState.files.toMutableMap()
             val nextStats = currentState.fileStats.toMutableMap()
+            nextStats.remove(relativePath)
             if (hash == null) {
                 nextFiles.remove(relativePath)
-                nextStats.remove(relativePath)
             } else {
                 nextFiles[relativePath] = hash
                 baselineManifest.fileStats[relativePath]?.let { nextStats[relativePath] = it }
             }
+            currentCoroutineContext().ensureActive()
             saveCurrentStateManifestProvider(
                 backupDir,
                 workspaceEnv,
                 BackupManifest(System.currentTimeMillis(), nextFiles, nextStats),
             )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            // false 会被现有调用者显示为“未修改文件”，提交后无法确认时必须走错误通道。
+            if (!attempted) throw failure
+            throw IllegalStateException("文件可能已更改，无法确认恢复内容或清单。请先核对工作区。", failure)
         }
         WorkspacePreviewRefreshBus.tryEmit(
             WorkspacePreviewRefreshEvent(
