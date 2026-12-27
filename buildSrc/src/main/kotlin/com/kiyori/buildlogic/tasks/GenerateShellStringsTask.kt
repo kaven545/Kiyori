@@ -1,14 +1,19 @@
 package com.kiyori.buildlogic.tasks
-import org.gradle.api.*
-import org.gradle.api.file.*
+
+import java.io.ByteArrayOutputStream
+import javax.inject.Inject
+import org.gradle.api.DefaultTask
+import org.gradle.api.GradleException
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.provider.Property
 import org.gradle.api.tasks.*
-import java.io.File
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption.ATOMIC_MOVE
-import java.nio.file.StandardCopyOption.REPLACE_EXISTING
-import java.security.MessageDigest
-import java.util.HexFormat
-abstract class GenerateShellStringsTask : DefaultTask() {
+import org.gradle.process.ExecOperations
+
+abstract class GenerateShellStringsTask @Inject constructor(private val exec: ExecOperations) : DefaultTask() {
+    @get:Input
+    abstract val pythonExecutable: Property<String>
+
     @get:InputFile
     @get:PathSensitive(PathSensitivity.NONE)
     abstract val script: RegularFileProperty
@@ -30,22 +35,21 @@ abstract class GenerateShellStringsTask : DefaultTask() {
 
     @TaskAction
     fun generate() {
-        val windows = System.getProperty("os.name").lowercase().contains("windows")
-        val python = listOf(project.rootProject.file(if (windows) ".venv/Scripts/python.exe" else ".venv/bin/python").absolutePath)
-        val pb = ProcessBuilder(
-            python + listOf(
+        val log = ByteArrayOutputStream()
+        val code = exec.exec {
+            commandLine(
+                pythonExecutable.get(),
                 script.get().asFile.absolutePath,
                 "--synced-src", syncedSrcDir.get().asFile.absolutePath,
                 "--also-scan", overridesDir.get().asFile.absolutePath,
                 "--app-i18n", i18nDir.get().asFile.absolutePath,
                 "--out", outDir.get().asFile.absolutePath,
             )
-        )
-        pb.redirectErrorStream(true)
-        val proc = pb.start()
-        val log = proc.inputStream.bufferedReader().readText()
-        val code = proc.waitFor()
-        logger.lifecycle(log.trim())
+            standardOutput = log
+            errorOutput = log
+            isIgnoreExitValue = true
+        }.exitValue
+        logger.lifecycle(log.toString(Charsets.UTF_8).trim())
         if (code != 0) {
             throw GradleException("generateShellStrings failed ($code)")
         }

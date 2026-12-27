@@ -121,6 +121,59 @@ def common(text: str) -> str:
     return text
 
 
+def shell_strings_task(body: str) -> str:
+    """Preserve the locked inputs, ordered script arguments and nonzero exit contract."""
+    body = replace_once(body, 'abstract class GenerateShellStringsTask : DefaultTask() {', '''package com.kiyori.buildlogic.tasks
+
+import java.io.ByteArrayOutputStream
+import javax.inject.Inject
+import org.gradle.api.DefaultTask
+import org.gradle.api.GradleException
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.*
+import org.gradle.process.ExecOperations
+
+abstract class GenerateShellStringsTask @Inject constructor(private val exec: ExecOperations) : DefaultTask() {
+    @get:Input
+    abstract val pythonExecutable: Property<String>
+''', 'shell strings task declaration')
+    start = body.index('        val isWindows =')
+    end = body.index('                script.get().asFile.absolutePath,', start)
+    body = body[:start] + '''        val log = ByteArrayOutputStream()
+        val code = exec.exec {
+            commandLine(
+                pythonExecutable.get(),
+''' + body[end:]
+    return replace_once(body, '''        )
+        pb.redirectErrorStream(true)
+        val proc = pb.start()
+        val log = proc.inputStream.bufferedReader().readText()
+        val code = proc.waitFor()
+        logger.lifecycle(log.trim())''', '''            standardOutput = log
+            errorOutput = log
+            isIgnoreExitValue = true
+        }.exitValue
+        logger.lifecycle(log.toString(Charsets.UTF_8).trim())''', 'shell strings process result')
+
+
+def shell_task_registration(shell: str) -> str:
+    # Match the checked-in Kotlin DSL syntax without changing either sync task's behavior.
+    for name, task_type in (
+        ('syncShellRuntimeSources', 'Sync'),
+        ('generateShellStrings', 'GenerateShellStringsTask'),
+        ('syncShellRuntimeAssets', 'Copy'),
+    ):
+        shell = replace_once(shell, f'val {name} by tasks.registering({task_type}::class) {{',
+                             f'val {name} = tasks.register<{task_type}>("{name}") {{', name)
+    script = '    script.set(rootProject.layout.projectDirectory.file("scripts/generate_shell_strings.py"))'
+    return replace_once(shell, script, '''    val windows = providers.systemProperty("os.name").get().lowercase().contains("windows")
+    val interpreter = if (windows) ".venv/Scripts/python.exe" else ".venv/bin/python"
+    pythonExecutable.set(rootProject.layout.projectDirectory.file(interpreter).asFile.absolutePath)
+''' + script, 'shell strings interpreter')
+
+
 def configure() -> None:
     audit()
     app = (UPSTREAM / 'app/build.gradle.kts').read_text(encoding='utf-8')
@@ -148,15 +201,10 @@ import java.security.MessageDigest
 import java.util.HexFormat
 '''
     for name, body in tasks.items():
-        if name == 'GenerateShellStringsTask':
-            start = body.index('        val isWindows =')
-            end = body.index('        val pb = ProcessBuilder(', start)
-            body = body[:start] + '''        val windows = System.getProperty("os.name").lowercase().contains("windows")
-        val python = listOf(project.rootProject.file(if (windows) ".venv/Scripts/python.exe" else ".venv/bin/python").absolutePath)
-''' + body[end:]
-        write(ROOT / f'buildSrc/src/main/kotlin/com/kiyori/buildlogic/tasks/{name}.kt', task_imports + body)
+        task = shell_strings_task(body) if name == 'GenerateShellStringsTask' else task_imports + body
+        write(ROOT / f'buildSrc/src/main/kotlin/com/kiyori/buildlogic/tasks/{name}.kt', task)
     # Retain upstream shell inclusion/exclusion lists and runtime-only string generation.
-    shell = common(shell)
+    shell = common(shell_task_registration(shell))
     # The template is an independent APK. Keep its API23-compatible Compose ABI;
     # only the embedded host library shares Kiyori's existing Compose runtime.
     shell = shell.replace('implementation(libs.compose.material3)', 'implementation("androidx.compose.material3:material3:1.5.0-alpha17")')
