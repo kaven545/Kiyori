@@ -3,6 +3,7 @@ package com.kiyori.feature.toolbox.weather.data.provider
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import com.kiyori.feature.toolbox.weather.data.QWeatherSnapshot
 import com.kiyori.feature.toolbox.weather.data.WeatherHttpClient
 import com.kiyori.feature.toolbox.weather.data.weatherResult
 import kotlinx.coroutines.CancellationException
@@ -44,8 +45,7 @@ import okhttp3.Request
  * - 严禁调用已禁用的热带气旋、海洋、太阳辐射接口。
  */
 internal class QWeatherProvider(
-    private val rawHostProvider: () -> String?,
-    private val rawKeyProvider: () -> String?,
+    private val snapshot: () -> QWeatherSnapshot,
     private val httpClient: OkHttpClient = WeatherHttpClient.client,
 ) : WeatherProvider {
 
@@ -64,13 +64,12 @@ internal class QWeatherProvider(
         WeatherCapability.GEOCODING,
     )
 
-    fun isConfigured(): Boolean =
-        QWeatherHostPolicy.normalizeAndValidateHost(rawHostProvider()) != null &&
-            !rawKeyProvider()?.trim().isNullOrEmpty()
+    fun isConfigured(): Boolean = snapshot().status().isReady
 
     private fun requireCredentials(): Pair<String, String> {
-        val baseUrl = QWeatherHostPolicy.requireOfficialBaseUrl(rawHostProvider())
-        val apiKey = rawKeyProvider()?.trim().orEmpty()
+        val config = snapshot()
+        val baseUrl = QWeatherHostPolicy.requireOfficialBaseUrl(config.host)
+        val apiKey = config.apiKey?.trim().orEmpty()
         if (apiKey.isEmpty()) {
             throw WeatherProviderException(
                 reason = WeatherFailureReason.QWEATHER_NOT_CONFIGURED,
@@ -351,8 +350,9 @@ internal class QWeatherProvider(
         overrideKey: String? = null,
     ): QWeatherConnectivityResult {
         val started = System.currentTimeMillis()
-        val hostCandidate = overrideHost ?: rawHostProvider()
-        val keyCandidate = (overrideKey ?: rawKeyProvider())?.trim().orEmpty()
+        val config = if (overrideHost == null || overrideKey == null) snapshot() else null
+        val hostCandidate = overrideHost ?: config?.host
+        val keyCandidate = (overrideKey ?: config?.apiKey)?.trim().orEmpty()
         val normalizedHost = QWeatherHostPolicy.normalizeAndValidateHost(hostCandidate)
             ?: return QWeatherConnectivityResult(
                 success = false,

@@ -19,6 +19,27 @@ import com.kiyori.feature.toolbox.weather.domain.WeatherLocation
 import com.kiyori.feature.toolbox.weather.domain.WeatherSourceMode
 import com.kiyori.feature.toolbox.weather.domain.WindSpeedUnit
 
+/** 只随本次调用持有，不进入状态流、缓存或诊断。 */
+internal class QWeatherSnapshot(
+    val host: String?,
+    val apiKey: String?,
+    val defaultCity: String? = null,
+    val generation: Long = 0L,
+) {
+    fun status(): QWeatherCredentialStatus {
+        val rawHost = host.orEmpty().trim()
+        val normalizedHost = QWeatherHostPolicy.normalizeAndValidateHost(rawHost)
+        val rawKey = apiKey.orEmpty().trim()
+        return QWeatherCredentialStatus(
+            apiHost = normalizedHost ?: rawHost,
+            hasApiKey = rawKey.isNotEmpty(),
+            maskedKeyPreview = QWeatherHostPolicy.maskApiKey(rawKey),
+            defaultCity = defaultCity.orEmpty().trim(),
+            hostValid = normalizedHost != null,
+        )
+    }
+}
+
 /**
  * 天气配置存储：
  * - 城市列表、单位与数据源策略存入 `kiyori_weather_v2`；
@@ -50,25 +71,17 @@ internal class WeatherConfigStore(context: Context) {
         }
     }
 
-    fun readQWeatherHost(): String? = envPreferences.getEnv(ENV_QWEATHER_API_HOST)
+    fun <T> withQWeatherSnapshot(use: (QWeatherSnapshot) -> T): T =
+        envPreferences.withEnvSnapshot(QWEATHER_KEYS) { values, generation ->
+            use(QWeatherSnapshot(
+                values[ENV_QWEATHER_API_HOST], values[ENV_QWEATHER_API_KEY],
+                values[ENV_QWEATHER_DEFAULT_CITY], generation,
+            ))
+        }
 
-    fun readQWeatherApiKey(): String? = envPreferences.getEnv(ENV_QWEATHER_API_KEY)
+    fun readQWeatherSnapshot(): QWeatherSnapshot = withQWeatherSnapshot { it }
 
-    fun readQWeatherDefaultCity(): String? = envPreferences.getEnv(ENV_QWEATHER_DEFAULT_CITY)
-
-    fun readQWeatherStatus(): QWeatherCredentialStatus {
-        val rawHost = readQWeatherHost().orEmpty().trim()
-        val normalizedHost = QWeatherHostPolicy.normalizeAndValidateHost(rawHost)
-        val rawKey = readQWeatherApiKey().orEmpty().trim()
-        val defaultCity = readQWeatherDefaultCity().orEmpty().trim()
-        return QWeatherCredentialStatus(
-            apiHost = normalizedHost ?: rawHost,
-            hasApiKey = rawKey.isNotEmpty(),
-            maskedKeyPreview = QWeatherHostPolicy.maskApiKey(rawKey),
-            defaultCity = defaultCity,
-            hostValid = normalizedHost != null,
-        )
-    }
+    fun readQWeatherStatus(): QWeatherCredentialStatus = readQWeatherSnapshot().status()
 
     /** 原子提交和风天气配置到 EnvPreferences；若 apiKey 为 null 则保留既有 Key（支持只改 Host/默认城市）。 */
     fun saveQWeatherConfig(
@@ -105,6 +118,7 @@ internal class WeatherConfigStore(context: Context) {
         const val ENV_QWEATHER_API_HOST = "QWEATHER_API_HOST"
         const val ENV_QWEATHER_API_KEY = "QWEATHER_API_KEY"
         const val ENV_QWEATHER_DEFAULT_CITY = "QWEATHER_DEFAULT_CITY"
+        private val QWEATHER_KEYS = setOf(ENV_QWEATHER_API_HOST, ENV_QWEATHER_API_KEY, ENV_QWEATHER_DEFAULT_CITY)
 
         internal fun encodeConfig(config: WeatherConfig): String =
             JsonObject().apply {

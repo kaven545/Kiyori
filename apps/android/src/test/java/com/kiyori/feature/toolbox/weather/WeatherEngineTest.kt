@@ -6,6 +6,7 @@ import com.kiyori.app.shell.KiyoriShellState
 import com.kiyori.app.shell.PrimaryDestination
 import com.kiyori.app.shell.restoreKiyoriShellState
 import com.kiyori.app.shell.toKiyoriShellSaveableValues
+import com.kiyori.feature.toolbox.weather.data.QWeatherSnapshot
 import com.kiyori.feature.toolbox.weather.data.WeatherCacheStore
 import com.kiyori.feature.toolbox.weather.data.WeatherConfigStore
 import com.kiyori.feature.toolbox.weather.data.WeatherHttpClient
@@ -395,8 +396,7 @@ class WeatherEngineTest {
         if (host.isEmpty() || key.isEmpty()) return
 
         val provider = QWeatherProvider(
-            rawHostProvider = { host },
-            rawKeyProvider = { key },
+            snapshot = { QWeatherSnapshot(host, key) },
             httpClient = OkHttpClient(),
         )
         runBlocking {

@@ -33,6 +33,7 @@ import com.kiyori.platform.util.AppLogger
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -44,6 +45,23 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/** 由仓库在配置同步区使用。删除城市淘汰在途查询，不打断其他城市独立的槽位刷新。 */
+internal class WeatherPublication {
+    class Ticket internal constructor(val route: Long, val cities: Long)
+    private var route = 0L
+    private var cities = 0L
+
+    fun capture() = Ticket(route, cities)
+    fun resetRoute() { route++ }
+    fun forgetCity() { cities++ }
+
+    fun publish(ticket: Ticket, checkCities: Boolean, commit: () -> Unit): Boolean {
+        if (ticket.route != route || (checkCities && ticket.cities != cities)) return false
+        commit()
+        return true
+    }
+}
 
 /**
  * Kiyori 天气唯一状态所有者（Single State Owner）：
@@ -59,10 +77,22 @@ class WeatherRepository private constructor(context: Context) {
     private val locationResolver = WeatherLocationResolver(appContext)
     private val openMeteoProvider = OpenMeteoProvider()
     private val metNorwayProvider = MetNorwayProvider()
-    private val qweatherProvider = QWeatherProvider(
-        rawHostProvider = { configStore.readQWeatherHost() },
-        rawKeyProvider = { configStore.readQWeatherApiKey() },
-    )
+    private val publication = WeatherPublication()
+    private var observedGeneration = 0L
+
+    private class Route(
+        val credentials: QWeatherSnapshot,
+        val mode: WeatherSourceMode,
+        val ticket: WeatherPublication.Ticket,
+        val forSlot: Boolean,
+    ) {
+        val qweatherProvider by lazy { QWeatherProvider({ credentials }) }
+        fun shouldUseQWeather(): Boolean = when (mode) {
+            WeatherSourceMode.SMART_AUTO -> credentials.status().isReady
+            WeatherSourceMode.QWEATHER_ONLY -> true
+            WeatherSourceMode.FREE_ONLY -> false
+        }
+    }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val refreshJobs = ConcurrentHashMap<String, Job>()
@@ -78,7 +108,9 @@ class WeatherRepository private constructor(context: Context) {
 
     private fun buildInitialWorkspaceState(): WeatherWorkspaceState {
         val config = configStore.loadConfig()
-        val qwStatus = configStore.readQWeatherStatus()
+        val snapshot = configStore.readQWeatherSnapshot()
+        observedGeneration = snapshot.generation
+        val qwStatus = snapshot.status()
         val slotIds = config.citySlotIds()
         val activeId = config.activeCityId?.takeIf { it in slotIds } ?: slotIds.firstOrNull()
         val slots = slotIds.map { slotId ->
@@ -104,40 +136,41 @@ class WeatherRepository private constructor(context: Context) {
     fun ensureHydrated() {
         refreshPermissionAndCredentialsSnapshot()
         if (slotsHydratedFromDisk) return
+        val route = captureRoute()
         slotsHydratedFromDisk = true
         scope.launch(Dispatchers.IO) {
             val now = System.currentTimeMillis()
             val slotIds = _workspaceState.value.slots.map { it.slotId }
             val loaded = slotIds.associateWith { id -> cacheStore.readBundle(id, now) }
             withContext(Dispatchers.Main.immediate) {
-                _workspaceState.update { state ->
-                    state.copy(
-                        slots = state.slots.map { slot ->
-                            val cached = WeatherCachePolicy.forSlot(
-                                loaded[slot.slotId], slot.slotId, shouldUseQWeather(), System.currentTimeMillis(),
-                            )
-                            if (slot.bundle == null && cached != null) {
-                                slot.copy(
-                                    location = cached.location,
-                                    bundle = cached,
-                                    isStale = !WeatherCachePolicy.fresh(cached.fetchedAtEpochMillis, now),
+                route.publish {
+                    _workspaceState.update { state ->
+                        state.copy(
+                            slots = state.slots.map { slot ->
+                                val cached = WeatherCachePolicy.forSlot(
+                                    loaded[slot.slotId], slot.slotId, route.shouldUseQWeather(), System.currentTimeMillis(),
                                 )
-                            } else slot
-                        },
-                    )
+                                if (slot.bundle == null && cached != null) {
+                                    slot.copy(
+                                        location = cached.location,
+                                        bundle = cached,
+                                        isStale = !WeatherCachePolicy.fresh(cached.fetchedAtEpochMillis, now),
+                                    )
+                                } else slot
+                            },
+                        )
+                    }
+                    syncHomeSummaryFromPrimary()
                 }
-                syncHomeSummaryFromPrimary()
             }
         }
     }
 
     fun refreshPermissionAndCredentialsSnapshot() {
         val perm = locationResolver.hasLocationPermission()
-        val qwStatus = configStore.readQWeatherStatus()
-        val previous = _workspaceState.value.qweatherStatus
-        _workspaceState.update { it.copy(hasLocationPermission = perm, qweatherStatus = qwStatus) }
-        if (previous != qwStatus && _workspaceState.value.config.sourceMode != WeatherSourceMode.FREE_ONLY) {
-            resetWeatherRoute()
+        configStore.withQWeatherSnapshot { snapshot ->
+            observeCredentialsLocked(snapshot)
+            _workspaceState.update { it.copy(hasLocationPermission = perm) }
         }
     }
 
@@ -183,6 +216,7 @@ class WeatherRepository private constructor(context: Context) {
     }
 
     fun refreshSlot(slotId: String, force: Boolean = false) {
+        val route = captureRoute(forSlot = true)
         val state = _workspaceState.value
         val slot = state.slots.firstOrNull { it.slotId == slotId } ?: return
         val existingJob = refreshJobs[slotId]
@@ -190,7 +224,7 @@ class WeatherRepository private constructor(context: Context) {
         if (force) existingJob?.cancel()
 
         val now = System.currentTimeMillis()
-        val useQWeather = shouldUseQWeather()
+        val useQWeather = route.shouldUseQWeather()
         val inMemory = WeatherCachePolicy.forSlot(slot.bundle, slotId, useQWeather, now)
         if (!force && inMemory != null && WeatherCachePolicy.fresh(inMemory.fetchedAtEpochMillis, now)) {
             return
@@ -202,7 +236,7 @@ class WeatherRepository private constructor(context: Context) {
             return
         }
 
-        val job = scope.launch {
+        val job = scope.launch(start = CoroutineStart.LAZY) {
             val attemptAt = System.currentTimeMillis()
             try {
                 val diskCached = inMemory ?: withContext(Dispatchers.IO) {
@@ -210,28 +244,31 @@ class WeatherRepository private constructor(context: Context) {
                 }
                 val fresh = diskCached != null && WeatherCachePolicy.fresh(diskCached.fetchedAtEpochMillis, attemptAt)
                 val refresh = force || !fresh
-                updateSlot(slotId) { current ->
-                    current.copy(
-                        location = diskCached?.location ?: current.location,
-                        bundle = diskCached,
-                        isLoading = refresh,
-                        errorReason = null,
-                        errorMessage = null,
-                        isStale = diskCached != null && !fresh,
-                    )
+                val accepted = route.publish {
+                    updateSlot(slotId) { current ->
+                        current.copy(
+                            location = diskCached?.location ?: current.location,
+                            bundle = diskCached,
+                            isLoading = refresh,
+                            errorReason = null,
+                            errorMessage = null,
+                            isStale = diskCached != null && !fresh,
+                        )
+                    }
+                    if (isPrimarySlot(slotId)) syncHomeSummaryFromPrimary()
+                    if (refresh) _workspaceState.update {
+                        it.copy(diagnostics = it.diagnostics.copy(lastAttemptAtMillis = attemptAt))
+                    }
                 }
-                if (isPrimarySlot(slotId)) syncHomeSummaryFromPrimary()
+                if (!accepted) return@launch
                 if (!refresh) return@launch
-                _workspaceState.update {
-                    it.copy(diagnostics = it.diagnostics.copy(lastAttemptAtMillis = attemptAt))
-                }
                 val resolvedTarget = if (slotId == WEATHER_AUTO_LOCATION_ID) {
                     val autoCoords = locationResolver.resolveAutoCoordinates()
                     val resolvedLoc = locationResolver.resolveCityMetadata(
                         coordinates = autoCoords.coordinates,
                         ipHintCity = autoCoords.hintCity,
                         previousLocation = diskCached?.location,
-                        qweatherProvider = qweatherProvider.takeIf { shouldUseQWeather() },
+                        qweatherProvider = route.qweatherProvider.takeIf { useQWeather },
                     )
                     resolvedLoc to autoCoords.sourceLabel
                 } else {
@@ -241,7 +278,7 @@ class WeatherRepository private constructor(context: Context) {
                     manualLoc to "手动城市"
                 }
 
-                val bundle = fetchWeatherByRouting(
+                val bundle = route.fetchWeatherByRouting(
                     location = resolvedTarget.first,
                     locationSourceLabel = resolvedTarget.second,
                 )
@@ -249,62 +286,68 @@ class WeatherRepository private constructor(context: Context) {
                 // 编码在后台完成。取消检查、SharedPreferences.apply 和发布在主线程依序执行，
                 // 避免较早的刷新在新刷新或删除城市之后才写入缓存。
                 val encoded = withContext(Dispatchers.Default) { WeatherCacheStore.encodeBundle(bundle) }
-                currentCoroutineContext().ensureActive()
-                cacheStore.writeEncodedBundle(slotId, encoded)
-                aiQueryCache.put(bundle)
-
-                val nowAfter = System.currentTimeMillis()
-                updateSlot(slotId) {
-                    it.copy(
-                        location = bundle.location,
-                        bundle = bundle,
-                        isLoading = false,
-                        errorReason = null,
-                        errorMessage = null,
-                        isStale = false,
-                    )
+                route.publish {
+                    cacheStore.writeEncodedBundle(slotId, encoded)
+                    aiQueryCache.put(bundle)
+                    val nowAfter = System.currentTimeMillis()
+                    updateSlot(slotId) {
+                        it.copy(
+                            location = bundle.location,
+                            bundle = bundle,
+                            isLoading = false,
+                            errorReason = null,
+                            errorMessage = null,
+                            isStale = false,
+                        )
+                    }
+                    if (slotId != WEATHER_AUTO_LOCATION_ID && bundle.location != slot.location) {
+                        updateSavedCityMetadata(bundle.location)
+                    }
+                    _workspaceState.update { st ->
+                        st.copy(
+                            diagnostics = WeatherDiagnostics(
+                                lastAttemptAtMillis = attemptAt,
+                                lastSuccessAtMillis = nowAfter,
+                                locationSource = bundle.attribution.locationSource,
+                                activeProviderName = bundle.attribution.primaryProviderName,
+                                lastErrorDetail = null,
+                            ),
+                        )
+                    }
+                    if (isPrimarySlot(slotId)) syncHomeSummaryFromPrimary()
                 }
-                // 如果手动城市补齐了 qweatherLocationId / timezone，同步回配置持久化
-                if (slotId != WEATHER_AUTO_LOCATION_ID && bundle.location != slot.location) {
-                    updateSavedCityMetadata(bundle.location)
-                }
-                _workspaceState.update { st ->
-                    st.copy(
-                        diagnostics = WeatherDiagnostics(
-                            lastAttemptAtMillis = attemptAt,
-                            lastSuccessAtMillis = nowAfter,
-                            locationSource = bundle.attribution.locationSource,
-                            activeProviderName = bundle.attribution.primaryProviderName,
-                            lastErrorDetail = null,
-                        ),
-                    )
-                }
-                if (isPrimarySlot(slotId)) syncHomeSummaryFromPrimary()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: WeatherLocationException) {
-                handleSlotFailure(slotId, error.reason, error.message ?: "定位失败")
+                route.handleSlotFailure(slotId, error.reason, error.message ?: "定位失败")
             } catch (error: WeatherProviderException) {
-                handleSlotFailure(slotId, error.reason, error.message ?: "天气拉取失败")
+                route.handleSlotFailure(slotId, error.reason, error.message ?: "天气拉取失败")
             } catch (error: Exception) {
                 val safeMsg = WeatherHttpClient.redactSecret(
                     "${error.javaClass.simpleName}: ${error.message.orEmpty()}",
-                    configStore.readQWeatherApiKey(),
+                    route.credentials.apiKey,
                 )
                 AppLogger.w(TAG, "Weather refresh failed for $slotId: $safeMsg")
-                handleSlotFailure(slotId, WeatherFailureReason.NETWORK_UNAVAILABLE, "网络请求失败，请检查网络连接后重试")
+                route.handleSlotFailure(slotId, WeatherFailureReason.NETWORK_UNAVAILABLE, "网络请求失败，请检查网络连接后重试")
             }
         }
-        refreshJobs[slotId] = job
-        job.invokeOnCompletion { refreshJobs.remove(slotId, job) }
+        configStore.withQWeatherSnapshot { current ->
+            observeCredentialsLocked(current)
+            val registered = publication.publish(route.ticket, checkCities = true) {
+                refreshJobs.put(slotId, job)?.cancel()
+                job.invokeOnCompletion { refreshJobs.remove(slotId, job) }
+            }
+            if (!registered) job.cancel()
+        }
+        job.start()
     }
 
-    private fun handleSlotFailure(
+    private suspend fun Route.handleSlotFailure(
         slotId: String,
         reason: WeatherFailureReason,
         message: String,
-    ) {
-        val redacted = WeatherHttpClient.redactSecret(message, configStore.readQWeatherApiKey())
+    ) = publish {
+        val redacted = WeatherHttpClient.redactSecret(message, credentials.apiKey)
         AppLogger.w(TAG, "Weather slot $slotId failure ($reason): $redacted")
         updateSlot(slotId) { current ->
             current.copy(
@@ -320,20 +363,62 @@ class WeatherRepository private constructor(context: Context) {
         if (isPrimarySlot(slotId)) syncHomeSummaryFromPrimary()
     }
 
-    private fun shouldUseQWeather(mode: WeatherSourceMode = _workspaceState.value.config.sourceMode): Boolean =
-        when (mode) {
-            WeatherSourceMode.SMART_AUTO -> qweatherProvider.isConfigured()
-            WeatherSourceMode.QWEATHER_ONLY -> true
-            WeatherSourceMode.FREE_ONLY -> false
+    private fun observeCredentialsLocked(snapshot: QWeatherSnapshot) {
+        if (snapshot.generation == observedGeneration) return
+        observedGeneration = snapshot.generation
+        _workspaceState.update { it.copy(qweatherStatus = snapshot.status()) }
+        if (_workspaceState.value.config.sourceMode == WeatherSourceMode.FREE_ONLY) {
+            // 免费模式的默认城市仍来自环境，不能沿用旧查询。
+            publication.forgetCity()
+            slotsHydratedFromDisk = false
+            aiQueryCache.clear()
+        } else {
+            resetWeatherRouteLocked()
         }
+    }
 
-    private suspend fun fetchWeatherByRouting(
+    private fun captureRoute(forSlot: Boolean = false): Route = configStore.withQWeatherSnapshot { snapshot ->
+        observeCredentialsLocked(snapshot)
+        Route(snapshot, _workspaceState.value.config.sourceMode, publication.capture(), forSlot)
+    }
+
+    private suspend fun Route.publish(commit: () -> Unit): Boolean {
+        val context = currentCoroutineContext()
+        return configStore.withQWeatherSnapshot { current ->
+            context.ensureActive()
+            observeCredentialsLocked(current)
+            // 槽位任务已在同一同步区登记，删除对应城市时会单独取消。
+            publication.publish(ticket, checkCities = !forSlot, commit = commit)
+        }
+    }
+
+    private suspend fun Route.requireCurrent(commit: () -> Unit = {}) {
+        if (!publish(commit = commit)) {
+            throw WeatherProviderException(WeatherFailureReason.INVALID_RESPONSE, "天气配置或城市已变更，本次查询结果已过期。")
+        }
+    }
+
+    private suspend fun <T> query(block: suspend Route.() -> T): T {
+        val route = captureRoute()
+        val result = try {
+            route.block()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            route.requireCurrent()
+            throw error
+        }
+        route.requireCurrent()
+        return result
+    }
+
+    private suspend fun Route.fetchWeatherByRouting(
         location: WeatherLocation,
         locationSourceLabel: String,
         hourlyHours: Int = 48,
         dailyDays: Int = 10,
     ): WeatherBundle {
-        val mode = _workspaceState.value.config.sourceMode
+        requireCurrent()
         return when (mode) {
             WeatherSourceMode.QWEATHER_ONLY -> {
                 if (!qweatherProvider.isConfigured()) {
@@ -358,7 +443,7 @@ class WeatherRepository private constructor(context: Context) {
         }
     }
 
-    private suspend fun fetchFreeWeatherWithBackup(
+    private suspend fun Route.fetchFreeWeatherWithBackup(
         location: WeatherLocation,
         locationSourceLabel: String,
         hourlyHours: Int,
@@ -369,6 +454,7 @@ class WeatherRepository private constructor(context: Context) {
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
+            requireCurrent()
             AppLogger.w(TAG, "Open-Meteo failed, falling back to MET Norway: ${error.message}")
             error
         }
@@ -393,6 +479,9 @@ class WeatherRepository private constructor(context: Context) {
     // ==================== 城市管理 ====================
 
     suspend fun searchCities(query: String, adminFilter: String? = null): List<WeatherLocation> =
+        this.query { searchInRoute(query, adminFilter) }
+
+    private suspend fun Route.searchInRoute(query: String, adminFilter: String?): List<WeatherLocation> =
         withContext(Dispatchers.IO) {
             val trimmed = query.trim()
             if (trimmed.isEmpty()) return@withContext emptyList()
@@ -435,12 +524,16 @@ class WeatherRepository private constructor(context: Context) {
         val state = _workspaceState.value
         val nextConfig = WeatherCityPolicy.remove(state.config, slotId)
         if (nextConfig == state.config) return
-        forgetSlot(slotId)
-        applyConfigChange(nextConfig)
+        configStore.withQWeatherSnapshot {
+            forgetSlotLocked(slotId)
+            applyConfigChange(nextConfig)
+        }
         if (state.activeSlotId == slotId) refreshPrimary()
     }
 
-    private fun forgetSlot(id: String) {
+    private fun forgetSlotLocked(id: String) {
+        publication.forgetCity()
+        slotsHydratedFromDisk = false
         refreshJobs.remove(id)?.cancel()
         aiQueryCache.remove(id)
         cacheStore.removeBundle(id)
@@ -458,7 +551,6 @@ class WeatherRepository private constructor(context: Context) {
         val state = _workspaceState.value
         // 至少保留一个城市槽位（如果没有手动城市则保持自动定位开启）
         if (!enabled && state.config.savedCities.isEmpty()) return
-        if (!enabled) forgetSlot(WEATHER_AUTO_LOCATION_ID)
         val nextActive = when {
             enabled -> WEATHER_AUTO_LOCATION_ID
             state.activeSlotId == WEATHER_AUTO_LOCATION_ID -> state.config.savedCities.firstOrNull()?.id
@@ -468,7 +560,10 @@ class WeatherRepository private constructor(context: Context) {
             useAutoLocation = enabled,
             activeCityId = nextActive,
         )
-        applyConfigChange(nextConfig)
+        configStore.withQWeatherSnapshot {
+            if (!enabled) forgetSlotLocked(WEATHER_AUTO_LOCATION_ID)
+            applyConfigChange(nextConfig)
+        }
         if (enabled || nextActive != state.activeSlotId) refreshPrimary()
     }
 
@@ -478,9 +573,11 @@ class WeatherRepository private constructor(context: Context) {
         val current = _workspaceState.value.config
         if (current.sourceMode == mode) return
         val next = current.copy(sourceMode = mode)
-        configStore.saveConfig(next)
-        _workspaceState.update { it.copy(config = next) }
-        resetWeatherRoute()
+        configStore.withQWeatherSnapshot {
+            configStore.saveConfig(next)
+            _workspaceState.update { it.copy(config = next) }
+            resetWeatherRouteLocked()
+        }
         refreshAfterRouteChange()
     }
 
@@ -514,26 +611,24 @@ class WeatherRepository private constructor(context: Context) {
         defaultCity: String,
     ) {
         configStore.saveQWeatherConfig(apiHost, apiKey, defaultCity)
-        val status = configStore.readQWeatherStatus()
-        _workspaceState.update { it.copy(qweatherStatus = status) }
+        configStore.withQWeatherSnapshot(::observeCredentialsLocked)
         if (_workspaceState.value.config.sourceMode != WeatherSourceMode.FREE_ONLY) {
-            resetWeatherRoute()
             refreshAfterRouteChange()
         }
     }
 
     fun clearQWeatherConfig() {
         configStore.clearQWeatherConfig()
-        val status = configStore.readQWeatherStatus()
-        _workspaceState.update { st ->
-            val nextMode = if (st.config.sourceMode == WeatherSourceMode.QWEATHER_ONLY) {
-                WeatherSourceMode.SMART_AUTO
-            } else st.config.sourceMode
-            val nextConfig = st.config.copy(sourceMode = nextMode)
-            configStore.saveConfig(nextConfig)
-            st.copy(config = nextConfig, qweatherStatus = status)
+        configStore.withQWeatherSnapshot { snapshot ->
+            observedGeneration = snapshot.generation
+            val current = _workspaceState.value.config
+            val next = if (current.sourceMode == WeatherSourceMode.QWEATHER_ONLY) {
+                current.copy(sourceMode = WeatherSourceMode.SMART_AUTO)
+            } else current
+            configStore.saveConfig(next)
+            _workspaceState.update { it.copy(config = next, qweatherStatus = snapshot.status()) }
+            resetWeatherRouteLocked()
         }
-        resetWeatherRoute()
         refreshAfterRouteChange()
     }
 
@@ -542,9 +637,12 @@ class WeatherRepository private constructor(context: Context) {
         refreshPrimary(force = _workspaceState.value.activeSlotId != WEATHER_AUTO_LOCATION_ID || hasLocationPermission())
     }
 
-    private fun resetWeatherRoute() {
+    private fun resetWeatherRouteLocked() {
+        publication.resetRoute()
         refreshJobs.values.toList().forEach { it.cancel() }
         aiQueryCache.clear()
+        // 来源或同源密钥变化后不能再从旧槽位文件填回内存。
+        _workspaceState.value.slots.forEach { cacheStore.removeBundle(it.slotId) }
         _workspaceState.update { state ->
             state.copy(
                 slots = state.slots.map { CityWeatherSlotState(it.slotId, it.location) },
@@ -558,11 +656,12 @@ class WeatherRepository private constructor(context: Context) {
     suspend fun testQWeatherConnection(
         overrideHost: String? = null,
         overrideKey: String? = null,
-    ): QWeatherConnectivityResult = qweatherProvider.testConnectivity(overrideHost, overrideKey)
+    ): QWeatherConnectivityResult =
+        QWeatherProvider(configStore::readQWeatherSnapshot).testConnectivity(overrideHost, overrideKey)
 
     // ==================== AI 工具统一入口（复用缓存 + 多源路由） ====================
 
-    fun isQWeatherReady(): Boolean = qweatherProvider.isConfigured()
+    fun isQWeatherReady(): Boolean = configStore.readQWeatherStatus().isReady
 
     fun getQWeatherStatusSnapshot() = configStore.readQWeatherStatus()
 
@@ -574,12 +673,14 @@ class WeatherRepository private constructor(context: Context) {
     suspend fun resolveLocationForAi(
         cityInput: String?,
         adminFilter: String? = null,
-    ): WeatherLocation {
+    ): WeatherLocation = query { resolveLocation(cityInput, adminFilter) }
+
+    private suspend fun Route.resolveLocation(cityInput: String?, adminFilter: String? = null): WeatherLocation {
         val raw = cityInput?.trim().orEmpty()
         val effectiveInput = when {
             raw.isNotEmpty() && raw.lowercase() != "current" && raw != "当前位置" && raw != "当前" -> raw
             else -> {
-                val envDefault = configStore.readQWeatherDefaultCity()?.trim().orEmpty()
+                val envDefault = credentials.defaultCity?.trim().orEmpty()
                 if (envDefault.isNotEmpty()) envDefault else ""
             }
         }
@@ -621,7 +722,7 @@ class WeatherRepository private constructor(context: Context) {
             if (auto != null) WeatherCityPolicy.findSaved(listOf(auto), effectiveInput)?.let { return it }
         }
 
-        val matches = searchCities(effectiveInput, adminFilter)
+        val matches = searchInRoute(effectiveInput, adminFilter)
         return matches.firstOrNull()
             ?: throw WeatherProviderException(
                 WeatherFailureReason.LOCATION_UNAVAILABLE,
@@ -635,11 +736,12 @@ class WeatherRepository private constructor(context: Context) {
         forceRefresh: Boolean = false,
         hourlyHours: Int = 48,
         dailyDays: Int = 10,
-    ): WeatherBundle {
-        val location = resolveLocationForAi(cityInput)
+    ): WeatherBundle = query {
+        val location = resolveLocation(cityInput)
+        requireCurrent()
         val now = System.currentTimeMillis()
         if (!forceRefresh) {
-            findFreshCachedBundle(location, now, hourlyHours, dailyDays)?.let { return it }
+            findFreshCachedBundle(location, now, hourlyHours, dailyDays)?.let { return@query it }
         }
         val bundle = fetchWeatherByRouting(
             location = location,
@@ -647,38 +749,41 @@ class WeatherRepository private constructor(context: Context) {
             hourlyHours = hourlyHours,
             dailyDays = dailyDays,
         )
-        aiQueryCache.put(bundle)
-        return bundle
+        requireCurrent { aiQueryCache.put(bundle) }
+        bundle
     }
 
-    suspend fun fetchHourlyForAi(cityInput: String?, hours: Int): Pair<WeatherLocation, List<HourlyForecastItem>> {
-        val location = resolveLocationForAi(cityInput)
+    suspend fun fetchHourlyForAi(cityInput: String?, hours: Int): Pair<WeatherLocation, List<HourlyForecastItem>> = query {
+        val location = resolveLocation(cityInput)
+        requireCurrent()
         if (shouldUseQWeather()) {
-            return location to qweatherProvider.fetchHourlyForAi(location, hours)
+            return@query location to qweatherProvider.fetchHourlyForAi(location, hours)
         }
         val bundle = fetchWeatherByRouting(location, "AI 查询", hourlyHours = hours.coerceAtMost(168), dailyDays = 7)
-        return bundle.location to bundle.hourly.take(hours)
+        bundle.location to bundle.hourly.take(hours)
     }
 
-    suspend fun fetchDailyForAi(cityInput: String?, days: Int): Triple<WeatherLocation, List<DailyForecastItem>, String> {
-        val location = resolveLocationForAi(cityInput)
+    suspend fun fetchDailyForAi(cityInput: String?, days: Int): Triple<WeatherLocation, List<DailyForecastItem>, String> = query {
+        val location = resolveLocation(cityInput)
+        requireCurrent()
         if (shouldUseQWeather()) {
             val (items, apiVer) = qweatherProvider.fetchDailyForAi(location, days)
-            return Triple(location, items, apiVer)
+            return@query Triple(location, items, apiVer)
         }
         val bundle = fetchWeatherByRouting(location, "AI 查询", hourlyHours = 24, dailyDays = days.coerceAtMost(16))
-        return Triple(bundle.location, bundle.daily.take(days), bundle.attribution.primaryProviderId)
+        Triple(bundle.location, bundle.daily.take(days), bundle.attribution.primaryProviderId)
     }
 
     suspend fun fetchAirQualityForAi(
         cityInput: String?,
         period: String,
-    ): Triple<WeatherLocation, AirQualityInfo?, JsonObject?> {
-        val location = resolveLocationForAi(cityInput)
+    ): Triple<WeatherLocation, AirQualityInfo?, JsonObject?> = query {
+        val location = resolveLocation(cityInput)
+        requireCurrent()
         if (shouldUseQWeather()) {
             val raw = qweatherProvider.fetchAirQualityRaw(location, period)
             val parsed = if (period == "current") QWeatherProvider.parseAirQualityV1(raw) else null
-            return Triple(location, parsed, raw)
+            return@query Triple(location, parsed, raw)
         }
         if (period != "current") {
             throw WeatherProviderException(
@@ -687,47 +792,50 @@ class WeatherRepository private constructor(context: Context) {
             )
         }
         val aqi = openMeteoProvider.fetchAirQualityOnly(location)
-        return Triple(location, aqi, null)
+        Triple(location, aqi, null)
     }
 
-    suspend fun fetchAlertsForAi(cityInput: String?): Pair<WeatherLocation, List<WeatherAlert>> {
-        val location = resolveLocationForAi(cityInput)
+    suspend fun fetchAlertsForAi(cityInput: String?): Pair<WeatherLocation, List<WeatherAlert>> = query {
+        val location = resolveLocation(cityInput)
+        requireCurrent()
         if (!shouldUseQWeather()) {
             throw WeatherProviderException(
                 WeatherFailureReason.QWEATHER_NOT_CONFIGURED,
                 "官方气象灾害预警需配置和风天气（请在「工具箱 → 天气 → 设置」中填写专属 API Host 与 Key）",
             )
         }
-        return location to qweatherProvider.fetchAlertsForAi(location)
+        location to qweatherProvider.fetchAlertsForAi(location)
     }
 
     suspend fun fetchIndicesForAi(
         cityInput: String?,
         days: Int,
         types: String,
-    ): Pair<WeatherLocation, List<LifeIndex>> {
-        val location = resolveLocationForAi(cityInput)
+    ): Pair<WeatherLocation, List<LifeIndex>> = query {
+        val location = resolveLocation(cityInput)
+        requireCurrent()
         if (!shouldUseQWeather()) {
             throw WeatherProviderException(
                 WeatherFailureReason.QWEATHER_NOT_CONFIGURED,
                 "生活指数需配置和风天气（请在「工具箱 → 天气 → 设置」中填写专属 API Host 与 Key）",
             )
         }
-        return location to qweatherProvider.fetchIndicesForAi(location, days, types)
+        location to qweatherProvider.fetchIndicesForAi(location, days, types)
     }
 
-    suspend fun fetchMinutelyForAi(cityInput: String?): Pair<WeatherLocation, MinutelyPrecipitation> {
-        val location = resolveLocationForAi(cityInput)
+    suspend fun fetchMinutelyForAi(cityInput: String?): Pair<WeatherLocation, MinutelyPrecipitation> = query {
+        val location = resolveLocation(cityInput)
+        requireCurrent()
         if (!shouldUseQWeather()) {
             throw WeatherProviderException(
                 WeatherFailureReason.QWEATHER_NOT_CONFIGURED,
                 "中国 2 小时分钟级降水需配置和风天气（请在「工具箱 → 天气 → 设置」中填写专属 API Host 与 Key）",
             )
         }
-        return location to qweatherProvider.fetchMinutelyForAi(location)
+        location to qweatherProvider.fetchMinutelyForAi(location)
     }
 
-    private fun findFreshCachedBundle(
+    private fun Route.findFreshCachedBundle(
         location: WeatherLocation,
         now: Long,
         requiredHours: Int,

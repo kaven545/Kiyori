@@ -15,6 +15,24 @@ class EnvPreferences private constructor(context: Context) {
     private val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
+    // 只记已订阅键的进程内写入代次，不留存第二份凭据。相同值写回也能识别中途切换。
+    private var sequence = 0L
+    private val observed = mutableMapOf<String, Long>()
+
+    /** 读同一批有效值或执行短暂的提交校验。锁内不得发起网络请求或等待异步任务。 */
+    @Synchronized
+    internal fun <T> withEnvSnapshot(keys: Set<String>, use: (Map<String, String?>, Long) -> T): T {
+        require(keys.isNotEmpty() && keys.all { it.isNotBlank() && it == it.trim() })
+        val generation = keys.maxOf { observed.getOrPut(it) { 0L } }
+        return use(keys.associateWith(::getEnv), generation)
+    }
+
+    private fun markChanged(keys: Collection<String>) {
+        if (observed.isEmpty()) return
+        val next = ++sequence
+        for (key in keys) if (key.trim() in observed) observed[key.trim()] = next
+    }
+
     /**
      * Get effective environment value for the given key.
      *
@@ -44,6 +62,7 @@ class EnvPreferences private constructor(context: Context) {
     fun setEnv(key: String, value: String) {
         val name = key.trim()
         if (name.isEmpty()) return
+        markChanged(listOf(name))
         prefs.edit().putString(name, value).apply()
     }
 
@@ -57,6 +76,7 @@ class EnvPreferences private constructor(context: Context) {
                 if (value.isBlank()) editor.remove(name) else editor.putString(name, value)
             }
         }
+        markChanged(variables.keys)
         editor.apply()
     }
 
@@ -65,6 +85,7 @@ class EnvPreferences private constructor(context: Context) {
     fun removeEnv(key: String) {
         val name = key.trim()
         if (name.isEmpty()) return
+        markChanged(listOf(name))
         prefs.edit().remove(name).apply()
     }
 
@@ -81,6 +102,7 @@ class EnvPreferences private constructor(context: Context) {
     /** Replace all stored environment values with the given map. */
     @Synchronized
     fun setAllEnv(variables: Map<String, String>) {
+        markChanged(observed.keys)
         prefs.edit {
             clear()
             variables.forEach { (k, v) ->
@@ -100,6 +122,8 @@ class EnvPreferences private constructor(context: Context) {
         edits.forEach { (key, edit) ->
             if (edit.value.isBlank()) editor.remove(key) else editor.putString(key, edit.value)
         }
+        // commit 返回 false 时 SharedPreferences 的进程内值也可能已更新。
+        markChanged(edits.keys)
         if (!editor.commit()) throw java.io.IOException("Environment configuration persistence failed")
     }
 
