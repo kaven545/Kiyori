@@ -3,7 +3,6 @@ package com.kiyori.runtime.avatar.impl.dragonbones.control
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import com.dragonbones.DragonBonesController as DragonBonesLibController
-import com.dragonbones.JniBridge
 import com.kiyori.runtime.avatar.common.control.AvatarController
 import com.kiyori.runtime.avatar.common.control.AvatarSettingKeys
 import com.kiyori.runtime.avatar.common.state.AvatarEmotion
@@ -74,7 +73,7 @@ class DragonBonesAvatarController(
 
     override fun estimateEmotionDurationMillis(emotion: AvatarEmotion): Long? {
         val animationName = resolveAnimationForEmotion(emotion) ?: return null
-        val durationSeconds = JniBridge.getAnimationDuration(animationName)
+        val durationSeconds = libController.animationDurationSeconds(animationName)
         if (!durationSeconds.isFinite() || durationSeconds <= 0f) {
             return null
         }
@@ -85,7 +84,7 @@ class DragonBonesAvatarController(
     override fun estimateTriggerDurationMillis(triggerName: String): Long? {
         val animationName =
             resolveAnimationForTrigger(AvatarMoodTypes.normalizeKey(triggerName)) ?: return null
-        val durationSeconds = JniBridge.getAnimationDuration(animationName)
+        val durationSeconds = libController.animationDurationSeconds(animationName)
         if (!durationSeconds.isFinite() || durationSeconds <= 0f) {
             return null
         }

@@ -3,10 +3,16 @@
 #include "dragonBones/DragonBonesHeaders.h"
 #include "opengl/OpenGLFactory.h"
 #include "opengl/OpenGLSlot.h"
+#include "thirdParty/stb/stb_image.h"
 #include <GLES2/gl2.h>
 #include <string>
 #include <vector>
 #include <cstring>
+#include <climits>
+#include <memory>
+#include <mutex>
+#include <thread>
+#include <utility>
 #include "rapidjson/document.h"
 #include "rapidjson/error/en.h"
 
@@ -20,9 +26,13 @@ namespace {
         dragonBones::DragonBones* dragonBones = nullptr;
         dragonBones::Armature* armature = nullptr;
         dragonBones::opengl::OpenGLFactory* factory = nullptr;
+        // 当前 JSONDataParser 用 new char[] 生成帧数据，随模型保活到工厂清理后再成对释放。
+        std::unique_ptr<const char[]> frameData;
         
         // OpenGL ES 2.0 rendering variables
         GLuint programId = 0;
+        GLuint textureId = 0;
+        std::thread::id glThread;
         GLint positionLocation = -1;
         GLint texCoordLocation = -1;
         GLint mvpMatrixLocation = -1;
@@ -43,7 +53,24 @@ namespace {
         bool isDataLoaded = false;
         bool isGlReady = false;
 
+        void releaseArmature(bool deleteTexture) {
+            if (armature) {
+                // dispose 仅排队。先退出时钟并归还骨架，之后才能清空工厂持有的数据。
+                dragonBones->getClock()->remove(armature);
+                armature->dispose();
+                dragonBones->advanceTime(0.0f);
+                armature = nullptr;
+            }
+            if (deleteTexture && textureId) glDeleteTextures(1, &textureId);
+            textureId = 0;
+            if (factory) factory->clear();
+            frameData.reset();
+        }
+
         ~JniBridgeInstance() {
+            // detach 等 GL 线程退出后只能清理 CPU 资源，旧上下文的名字不能在新上下文删除。
+            const bool current = glThread == std::this_thread::get_id() && glGetString(GL_VERSION);
+            releaseArmature(current);
             if (dragonBones) {
                 delete dragonBones;
                 dragonBones = nullptr;
@@ -53,23 +80,86 @@ namespace {
                 factory = nullptr;
             }
             
-            if (programId) {
+            if (current && programId) {
                 glDeleteProgram(programId);
                 programId = 0;
             }
         }
     };
 
-    JniBridgeInstance* instance = nullptr;
+    // 变更与绘制由持有者的 GL 线程串行化。同步查询只短暂借用当前模型。
+    std::mutex modelMutex;
+    JniBridgeInstance* liveInstance = nullptr;
 
-    JniBridgeInstance* getInstance() {
-        if (!instance) {
-            instance = new JniBridgeInstance();
+    JniBridgeInstance* getInstance() { return liveInstance; }
+
+    void fail(JNIEnv* env, const char* message) {
+        if (env->ExceptionCheck()) return;
+        auto error = env->FindClass("java/lang/IllegalStateException");
+        if (error) env->ThrowNew(error, message);
+    }
+
+    bool readName(JNIEnv* env, jstring value, std::string& target) {
+        if (!value || env->ExceptionCheck()) return false;
+        const char* chars = env->GetStringUTFChars(value, nullptr);
+        if (!chars) return false;
+        try {
+            target.assign(chars);
+        } catch (...) {
+            env->ReleaseStringUTFChars(value, chars);
+            fail(env, "Could not read DragonBones name");
+            return false;
         }
-        return instance;
+        env->ReleaseStringUTFChars(value, chars);
+        return !env->ExceptionCheck();
+    }
+
+    void initialize(JniBridgeInstance& value) {
+        value.factory = new dragonBones::opengl::OpenGLFactory();
+        value.dragonBones = new dragonBones::DragonBones(value.factory);
+        value.factory->setDragonBones(value.dragonBones);
+    }
+
+    enum class ModelPart { Skeleton, Atlas, Image };
+
+    bool copyData(JNIEnv* env, jbyteArray input, std::vector<char>& output, ModelPart part) {
+        if (!input) return false;
+        const jsize length = env->GetArrayLength(input);
+        if (env->ExceptionCheck() || length <= 0) return false;
+        const bool text = part != ModelPart::Image;
+        output.resize(static_cast<size_t>(length) + (text ? 1 : 0));
+        env->GetByteArrayRegion(input, 0, length, reinterpret_cast<jbyte*>(output.data()));
+        if (env->ExceptionCheck()) return false;
+        if (text) {
+            output[length] = '\0';
+            rapidjson::Document doc;
+            if (std::memchr(output.data(), '\0', length) ||
+                doc.Parse(output.data()).HasParseError() || !doc.IsObject()) return false;
+            if (part == ModelPart::Skeleton) {
+                // 与本地 DataParser::DATA_VERSIONS 一致，避免进入不支持版本的断言。
+                const auto supported = [&](const char* key) {
+                    if (!doc.HasMember(key) || !doc[key].IsString()) return false;
+                    const std::string version = doc[key].GetString();
+                    return version == "4.0" || version == "4.5" || version == "5.0" || version == "5.5";
+                };
+                if ((!supported("version") && !supported("compatibleVersion")) ||
+                    !doc.HasMember("armature") || !doc["armature"].IsArray() ||
+                    doc["armature"].Empty()) return false;
+            } else if (doc.HasMember("SubTexture") && !doc["SubTexture"].IsArray()) {
+                return false;
+            }
+        }
+        return true;
     }
     
-    void _tryBuildArmature(JniBridgeInstance* instance); // Forward declaration
+    struct TextureUpload {
+        GLint alignment = 4;
+        TextureUpload() {
+            glGetIntegerv(GL_UNPACK_ALIGNMENT, &alignment);
+            glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+        }
+        ~TextureUpload() { glPixelStorei(GL_UNPACK_ALIGNMENT, alignment); }
+    };
 
     // 辅助函数：创建和编译着色器
     GLuint compileShader(GLenum type, const char* source) {
@@ -223,12 +313,22 @@ namespace {
         instance->factory->clear();
 
         std::pair<void*, int> textureInfo = {instance->texturePngDataBuffer.data(), (int)instance->texturePngDataBuffer.size()};
+        int width = 0, height = 0, channels = 0;
+        GLint limit = 0;
+        glGetIntegerv(GL_MAX_TEXTURE_SIZE, &limit);
+        // OpenGLFactory 只上传 RGB/RGBA。其他格式也可能得到非零纹理名，但没有像素。
+        if (!stbi_info_from_memory(static_cast<const stbi_uc*>(textureInfo.first), textureInfo.second,
+                                   &width, &height, &channels) ||
+            (channels != 3 && channels != 4) || width <= 0 || height <= 0 ||
+            width > limit || height > limit || width > INT_MAX / channels / height) return;
+        TextureUpload upload;
         auto* textureAtlasData = instance->factory->parseTextureAtlasData(instance->textureJsonBuffer.data(), &textureInfo);
         if (!textureAtlasData) {
             LOGE("Failed to parse texture atlas data.");
             return;
         }
-        instance->factory->addTextureAtlasData(textureAtlasData);
+        instance->textureId = static_cast<dragonBones::opengl::OpenGLTextureAtlasData*>(textureAtlasData)->textureID;
+        if (!instance->textureId || glGetError() != GL_NO_ERROR) return;
 
         auto* dragonBonesData = instance->factory->parseDragonBonesData(instance->dragonBonesDataBuffer.data());
         if (!dragonBonesData) {
@@ -236,6 +336,9 @@ namespace {
             return;
         }
 
+        // 仅接受 JSON。保留各数组的借用地址，避免 DragonBonesData::_onClear 使用单对象 delete。
+        instance->frameData.reset(dragonBonesData->binary);
+        dragonBonesData->binary = nullptr;
         const auto& armatureNames = dragonBonesData->getArmatureNames();
         std::string armatureNameToBuild;
         if (!armatureNames.empty()) {
@@ -279,111 +382,79 @@ static float viewportHeight = 0.0f;
 
 JNIEXPORT void JNICALL
 Java_com_dragonbones_JniBridge_init(JNIEnv *env, jclass clazz) {
-    auto* instance = getInstance();
-    if (!instance->factory) {
-        instance->factory = new dragonBones::opengl::OpenGLFactory();
+    std::lock_guard<std::mutex> lock(modelMutex);
+    if (liveInstance) return;
+    try {
+        std::unique_ptr<JniBridgeInstance> next(new JniBridgeInstance());
+        initialize(*next);
+        liveInstance = next.release();
+    } catch (...) {
+        fail(env, "Could not initialize DragonBones");
     }
-    if (!instance->dragonBones) {
-        instance->dragonBones = new dragonBones::DragonBones(instance->factory);
-        instance->factory->setDragonBones(instance->dragonBones);
-    }
-    LOGI("DragonBones JNI Initialized");
 }
 
 JNIEXPORT void JNICALL
 Java_com_dragonbones_JniBridge_loadDragonBones(JNIEnv *env, jclass clazz, jbyteArray skeleton_data, jbyteArray texture_json_data, jbyteArray texture_png_data) {
-    auto* instance = getInstance();
-    if (!instance) return;
+    auto* current = getInstance();
+    if (!current || !current->isGlReady) return fail(env, "DragonBones surface is unavailable");
+    try {
+        // 先完整建立候选。失败时归还候选的纹理和骨架，旧模型不会成为新请求的成功结果。
+        JniBridgeInstance next;
+        if (!copyData(env, skeleton_data, next.dragonBonesDataBuffer, ModelPart::Skeleton) ||
+            !copyData(env, texture_json_data, next.textureJsonBuffer, ModelPart::Atlas) ||
+            !copyData(env, texture_png_data, next.texturePngDataBuffer, ModelPart::Image)) {
+            return fail(env, "Invalid DragonBones model data");
+        }
+        initialize(next);
+        next.glThread = current->glThread;
+        next.isGlReady = next.isDataLoaded = true;
+        _tryBuildArmature(&next);
+        if (!next.armature) return fail(env, "Could not load DragonBones model");
 
-    // Clean up previous model if it exists
-    if (instance->armature) {
-        LOGI("Cleaning up previous armature and factory data.");
-        // 1. Dispose of the old armature object. This will queue it for cleanup on the next advanceTime().
-        instance->armature->dispose();
-        instance->armature = nullptr;
-
-        // 2. Clear all parsed data (dragonbones data, texture atlas data) from the factory.
-        // Recreating the factory is dangerous because the DragonBones instance holds a pointer
-        // to it as an event manager. Clearing is the intended way to switch models.
-        instance->factory->clear();
-    }
-    instance->isDataLoaded = false;
-    instance->dragonBonesDataBuffer.clear();
-    instance->textureJsonBuffer.clear();
-    instance->texturePngDataBuffer.clear();
-
-    LOGI("Buffering data from byte arrays...");
-
-    // Skeleton data
-    jbyte* skeleton_bytes = env->GetByteArrayElements(skeleton_data, nullptr);
-    jsize skeleton_len = env->GetArrayLength(skeleton_data);
-    instance->dragonBonesDataBuffer.assign(skeleton_bytes, skeleton_bytes + skeleton_len);
-    env->ReleaseByteArrayElements(skeleton_data, skeleton_bytes, JNI_ABORT);
-    instance->dragonBonesDataBuffer.push_back('\0'); // Null-terminate for string parsing
-
-    // Texture JSON data
-    jbyte* texture_json_bytes = env->GetByteArrayElements(texture_json_data, nullptr);
-    jsize texture_json_len = env->GetArrayLength(texture_json_data);
-    instance->textureJsonBuffer.assign(texture_json_bytes, texture_json_bytes + texture_json_len);
-    env->ReleaseByteArrayElements(texture_json_data, texture_json_bytes, JNI_ABORT);
-    instance->textureJsonBuffer.push_back('\0'); // Null-terminate for string parsing
-
-    // Texture PNG data
-    jbyte* texture_png_bytes = env->GetByteArrayElements(texture_png_data, nullptr);
-    jsize texture_png_len = env->GetArrayLength(texture_png_data);
-    instance->texturePngDataBuffer.assign(texture_png_bytes, texture_png_bytes + texture_png_len);
-    env->ReleaseByteArrayElements(texture_png_data, texture_png_bytes, JNI_ABORT);
-
-    if (instance->dragonBonesDataBuffer.empty() || instance->textureJsonBuffer.empty() || instance->texturePngDataBuffer.empty()) {
-        LOGE("Failed to copy one or more byte arrays.");
-        instance->isDataLoaded = false;
-    } else {
-        LOGI("Data successfully buffered.");
-        instance->isDataLoaded = true;
-        _tryBuildArmature(instance);
+        std::lock_guard<std::mutex> lock(modelMutex);
+        std::swap(current->armature, next.armature);
+        std::swap(current->factory, next.factory);
+        std::swap(current->dragonBones, next.dragonBones);
+        std::swap(current->textureId, next.textureId);
+        current->frameData.swap(next.frameData);
+        current->dragonBonesDataBuffer.swap(next.dragonBonesDataBuffer);
+        current->textureJsonBuffer.swap(next.textureJsonBuffer);
+        current->texturePngDataBuffer.swap(next.texturePngDataBuffer);
+        current->isDataLoaded = true;
+    } catch (...) {
+        fail(env, "Could not prepare DragonBones model");
     }
 }
+
+// GLSurfaceView 在宿主线程负责暂停和恢复。这两个兼容入口不再创建实例。
+JNIEXPORT void JNICALL
+Java_com_dragonbones_JniBridge_onPause(JNIEnv *env, jclass clazz) {}
 
 JNIEXPORT void JNICALL
-Java_com_dragonbones_JniBridge_onPause(JNIEnv *env, jclass clazz) {
-    LOGI("DragonBones onPause");
-    // 暂停动画和渲染
-    if (getInstance()->dragonBones) {
-        // 可以在这里保存状态或暂停动画
-    }
-}
-
-JNIEXPORT void JNICALL
-Java_com_dragonbones_JniBridge_onResume(JNIEnv *env, jclass clazz) {
-    LOGI("DragonBones onResume");
-    // 恢复动画和渲染
-    if (getInstance()->dragonBones) {
-        // 可以在这里恢复之前的状态
-    }
-}
+Java_com_dragonbones_JniBridge_onResume(JNIEnv *env, jclass clazz) {}
 
 JNIEXPORT void JNICALL
 Java_com_dragonbones_JniBridge_onDestroy(JNIEnv *env, jclass clazz) {
-    LOGI("DragonBones onDestroy");
-    auto* currentInstance = getInstance();
-    if (currentInstance) {
-        delete currentInstance;
-        instance = nullptr;
+    std::unique_ptr<JniBridgeInstance> old;
+    {
+        std::lock_guard<std::mutex> lock(modelMutex);
+        old.reset(liveInstance);
+        liveInstance = nullptr;
     }
+    viewportWidth = viewportHeight = 0;
 }
 
 JNIEXPORT void JNICALL
-Java_com_dragonbones_JniBridge_onSurfaceCreated(JNIEnv *env, jclass clazz) {
-    LOGI("DragonBones onSurfaceCreated");
+Java_com_dragonbones_JniBridge_onSurfaceCreated(JNIEnv *env, jclass clazz) try {
+    std::lock_guard<std::mutex> lock(modelMutex);
     auto* instance = getInstance();
-    if (!instance) return;
+    if (!instance) return fail(env, "DragonBones is not initialized");
 
-    // If the surface is recreated, old GL resources are invalid. Clean up the armature.
-    if (instance->armature) {
-        LOGI("GL context recreated. Cleaning up old armature to recreate GL resources.");
-        instance->dragonBones->getClock()->remove(instance->armature);
-        instance->armature = nullptr;
-    }
+    // EGL 重新建上下文时旧名字已失效，不能再用它们删除对象。
+    instance->isGlReady = false;
+    instance->programId = 0;
+    instance->releaseArmature(false);
+    instance->glThread = std::this_thread::get_id();
 
     // 1. Setup GL State
     glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
@@ -395,10 +466,9 @@ Java_com_dragonbones_JniBridge_onSurfaceCreated(JNIEnv *env, jclass clazz) {
     // 2. Create shader program
     instance->programId = createShaderProgram();
     if (!instance->programId) {
-        LOGE("Failed to create shader program");
-        return;
+        return fail(env, "Could not create DragonBones shader");
     }
-    
+
     // 3. Get shader locations
     instance->positionLocation = glGetAttribLocation(instance->programId, "a_position");
     instance->texCoordLocation = glGetAttribLocation(instance->programId, "a_texCoord");
@@ -407,13 +477,16 @@ Java_com_dragonbones_JniBridge_onSurfaceCreated(JNIEnv *env, jclass clazz) {
     
     if (instance->positionLocation < 0 || instance->texCoordLocation < 0 || 
         instance->mvpMatrixLocation < 0 || instance->textureLocation < 0) {
-        LOGE("Failed to get one or more shader variable locations.");
-        return;
+        return fail(env, "Could not link DragonBones shader");
     }
 
-    // 4. Set GL ready flag and attempt to build armature
     instance->isGlReady = true;
     _tryBuildArmature(instance);
+    if (instance->isDataLoaded && !instance->armature) {
+        return fail(env, "Could not restore DragonBones model");
+    }
+} catch (...) {
+    fail(env, "Could not restore DragonBones surface");
 }
 
 JNIEXPORT void JNICALL
@@ -528,46 +601,41 @@ Java_com_dragonbones_JniBridge_onDrawFrame(JNIEnv *env, jclass clazz) {
 
 JNIEXPORT jobjectArray JNICALL
 Java_com_dragonbones_JniBridge_getAnimationNames(JNIEnv *env, jclass clazz) {
+    std::lock_guard<std::mutex> lock(modelMutex);
     auto* instance = getInstance();
-    if (!instance || !instance->armature) {
+    if (!instance || !instance->armature) return nullptr;
+
+    const auto& names = instance->armature->getAnimation()->getAnimationNames();
+    if (names.empty()) return nullptr;
+    if (names.size() > INT_MAX) {
+        fail(env, "Too many DragonBones animations");
         return nullptr;
     }
-
-    const auto& animationNames = instance->armature->getAnimation()->getAnimationNames();
-    if (animationNames.empty()) {
-        return nullptr;
-    }
-
     jclass stringClass = env->FindClass("java/lang/String");
-    jobjectArray stringArray = env->NewObjectArray(animationNames.size(), stringClass, nullptr);
-
-    for (size_t i = 0; i < animationNames.size(); ++i) {
-        jstring javaString = env->NewStringUTF(animationNames[i].c_str());
-        env->SetObjectArrayElement(stringArray, i, javaString);
-        env->DeleteLocalRef(javaString);
+    if (!stringClass || env->ExceptionCheck()) return nullptr;
+    jobjectArray result = env->NewObjectArray(static_cast<jsize>(names.size()), stringClass, nullptr);
+    if (!result || env->ExceptionCheck()) return nullptr;
+    for (size_t i = 0; i < names.size(); ++i) {
+        jstring name = env->NewStringUTF(names[i].c_str());
+        if (!name || env->ExceptionCheck()) return nullptr;
+        env->SetObjectArrayElement(result, static_cast<jsize>(i), name);
+        env->DeleteLocalRef(name);
+        if (env->ExceptionCheck()) return nullptr;
     }
-
-    return stringArray;
+    return result;
 }
 
 JNIEXPORT jfloat JNICALL
 Java_com_dragonbones_JniBridge_getAnimationDuration(JNIEnv *env, jclass clazz, jstring animation_name) {
-    auto* instance = getInstance();
-    if (!instance || !instance->armature || !animation_name) {
-        return 0.0f;
-    }
+    if (!animation_name) return 0.0f;
+    std::unique_lock<std::mutex> lock(modelMutex, std::try_to_lock);
+    if (!lock || !liveInstance || !liveInstance->armature) return 0.0f;
 
-    const char* nameChars = env->GetStringUTFChars(animation_name, nullptr);
-    std::string name(nameChars);
-    env->ReleaseStringUTFChars(animation_name, nameChars);
-
-    const auto& animations = instance->armature->getAnimation()->getAnimations();
+    std::string name;
+    if (!readName(env, animation_name, name)) return 0.0f;
+    const auto& animations = liveInstance->armature->getAnimation()->getAnimations();
     const auto it = animations.find(name);
-    if (it == animations.end() || it->second == nullptr) {
-        return 0.0f;
-    }
-
-    return it->second->duration;
+    return it != animations.end() && it->second ? it->second->duration : 0.0f;
 }
 
 JNIEXPORT void JNICALL
@@ -577,9 +645,8 @@ Java_com_dragonbones_JniBridge_fadeInAnimation(JNIEnv *env, jclass clazz, jstrin
         return;
     }
 
-    const char* nameChars = env->GetStringUTFChars(animation_name, nullptr);
-    std::string name(nameChars);
-    env->ReleaseStringUTFChars(animation_name, nameChars);
+    std::string name;
+    if (!readName(env, animation_name, name)) return;
 
     // playTimes: -1 means use default value, 0 means loop infinitely, [1~N] means repeat N times.
     // The `loop` parameter from Kotlin is: 0 for infinite, 1 for once, etc. This maps directly to playTimes.
@@ -636,9 +703,9 @@ Java_com_dragonbones_JniBridge_overrideBonePosition(JNIEnv *env, jclass clazz, j
     auto* instance = getInstance();
     if (!instance || !instance->armature) return;
 
-    const char* boneNameChars = env->GetStringUTFChars(bone_name, nullptr);
-    auto* bone = instance->armature->getBone(boneNameChars);
-    env->ReleaseStringUTFChars(bone_name, boneNameChars);
+    std::string name;
+    if (!readName(env, bone_name, name)) return;
+    auto* bone = instance->armature->getBone(name);
 
     if (bone) {
         // Convert screen coordinates to armature space
@@ -657,9 +724,9 @@ Java_com_dragonbones_JniBridge_resetBone(JNIEnv *env, jclass clazz, jstring bone
     auto* instance = getInstance();
     if (!instance || !instance->armature) return;
 
-    const char* boneNameChars = env->GetStringUTFChars(bone_name, nullptr);
-    auto* bone = instance->armature->getBone(boneNameChars);
-    env->ReleaseStringUTFChars(bone_name, boneNameChars);
+    std::string name;
+    if (!readName(env, bone_name, name)) return;
+    auto* bone = instance->armature->getBone(name);
 
     if (bone) {
         bone->offsetMode = dragonBones::OffsetMode::None;
@@ -674,9 +741,8 @@ Java_com_dragonbones_JniBridge_stopAnimation(JNIEnv *env, jclass clazz, jstring 
         return;
     }
 
-    const char* nameChars = env->GetStringUTFChars(animation_name, nullptr);
-    std::string name(nameChars);
-    env->ReleaseStringUTFChars(animation_name, nameChars);
+    std::string name;
+    if (!readName(env, animation_name, name)) return;
 
     LOGI("Stopping animation: '%s' via JNI call.", name.c_str());
     instance->armature->getAnimation()->stop(name);

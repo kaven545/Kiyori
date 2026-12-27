@@ -9,10 +9,9 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import kotlin.coroutines.resume
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private const val TAG = "DBController"
 
@@ -27,7 +26,8 @@ private const val TAG = "DBController"
 @Stable
 class DragonBonesController(val coroutineScope: CoroutineScope) {
 
-    private var view: DragonBonesView? = null
+    private class Binding(val view: DragonBonesView)
+    @Volatile private var binding: Binding? = null
 
     /**
      * The list of available animation names for the current model. This state is updated
@@ -53,59 +53,42 @@ class DragonBonesController(val coroutineScope: CoroutineScope) {
      */
     var onSlotTap: ((String) -> Unit)? = null
 
-    /** Destroys the currently associated view, if any. */
+    /** Explicit retirement. Changing the Compose binding only gives the view back. */
     fun destroyView() {
-        Log.d(TAG, "destroyView: Destroying view $view")
-        view?.destroy()
-        view = null
+        val current = binding ?: return
+        detach(current)
+        current.view.destroy()
     }
 
-    /**
-     * Asynchronously fetches the animation names from the current view and updates the state.
-     * This function suspends until the names are retrieved.
-     */
     suspend fun fetchAnimationNames() {
-        Log.d(TAG, "fetchAnimationNames: Starting...")
-        suspendCancellableCoroutine<Unit> { continuation ->
-            val v = view
-            if (v == null) {
-                Log.w(TAG, "fetchAnimationNames: View is null, setting names to empty.")
-                animationNames = emptyList()
-                if (continuation.isActive) {
-                    continuation.resume(Unit)
-                }
-                return@suspendCancellableCoroutine
-            }
-
-            v.getAnimationNames { names ->
-                Log.d(TAG, "fetchAnimationNames: Completed. Names: ${names.joinToString(", ")}")
-                animationNames = names
-                if (continuation.isActive) {
-                    continuation.resume(Unit)
-                }
-            }
+        val current = binding ?: return
+        withContext(Dispatchers.Main.immediate) {
+            if (binding === current) animationNames = current.view.animationNames()
         }
     }
 
-    internal fun setView(dragonBonesView: DragonBonesView?) {
-        // If there's already a view, and we're setting a new one (or null), destroy the old one.
-        if (view != null && view != dragonBonesView) {
-            Log.d(TAG, "setView: Destroying old view during setView.")
-            destroyView()
-        }
-        Log.d(TAG, "setView: Setting view to $dragonBonesView")
-        view = dragonBonesView
-        if (dragonBonesView != null) {
-            dragonBonesView.onSlotTapListener = { slotName -> onSlotTap?.invoke(slotName) }
-            // Fetch names when the view is initially set.
-            coroutineScope.launch {
-                fetchAnimationNames()
-            }
-        } else {
-            // If the view is set to null, clear the animation names.
-            animationNames = emptyList()
-        }
-        // Do NOT clear animationNames here, as it would cause the UI to flicker during recomposition.
+    fun animationDurationSeconds(name: String): Float {
+        val current = binding ?: return 0f
+        val seconds = current.view.animationDuration(name)
+        return if (binding === current) seconds else 0f
+    }
+
+    internal fun bind(view: DragonBonesView): () -> Unit {
+        binding?.let { detach(it) }
+        val current = Binding(view)
+        binding = current
+        animationNames = emptyList()
+        clearAnimationQueue()
+        view.onSlotTapListener = { name -> if (binding === current) onSlotTap?.invoke(name) }
+        return { detach(current) }
+    }
+
+    private fun detach(current: Binding) {
+        if (binding !== current) return
+        binding = null
+        current.view.onSlotTapListener = null
+        clearAnimationQueue()
+        animationNames = emptyList()
     }
 
     /**
@@ -161,12 +144,11 @@ class DragonBonesController(val coroutineScope: CoroutineScope) {
     fun overrideBonePosition(boneName: String, x: Float, y: Float) {
         // This is called frequently, so keep logging minimal or commented out
         // Log.d(TAG, "overrideBonePosition: $boneName to ($x, $y)")
-        view?.overrideBonePosition(boneName, x, y)
+        binding?.view?.overrideBonePosition(boneName, x, y)
     }
 
     fun resetBone(boneName: String) {
-        Log.d(TAG, "resetBone: $boneName")
-        view?.resetBone(boneName)
+        binding?.view?.resetBone(boneName)
     }
 
     internal fun setAnimationNames(names: List<String>) {

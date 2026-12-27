@@ -2,238 +2,380 @@ package com.dragonbones
 
 import android.content.Context
 import android.graphics.PixelFormat
+import android.opengl.GLES20
 import android.opengl.GLSurfaceView
+import android.os.Handler
+import android.os.Looper
 import android.util.AttributeSet
-import android.util.Log
 import android.view.GestureDetector
 import android.view.MotionEvent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.RememberObserver
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import java.io.File
-import java.io.IOException
-import java.lang.ref.WeakReference
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 
-private const val TAG = "DragonBonesView"
+/** XML、Compose 与重建的 GL 线程共用一次登记。关闭中仍占用名额，销毁失败不能交接。 */
+internal class DragonBonesOwnership {
+    class Occupied : IllegalStateException("Only one DragonBonesView instance can be active at a time.")
 
-/** DragonBones 骨骼动画视图组件 使用 C++ JNI 和 OpenGL ES 进行渲染，以获得高性能 */
+    private var owner: Any? = null
+    private var closing = false
+    private var destroying = false
+    private val releases = MutableStateFlow(Any())
+
+    @Synchronized fun occupied() = owner != null
+    @Synchronized fun competing() = owner != null && !closing
+
+    suspend fun awaitAvailable() {
+        // 首次订阅也检查当前状态，避免漏掉构造失败到启动 effect 之间的交接。
+        releases.first { !occupied() }
+    }
+
+    @Synchronized fun register(): Any {
+        if (owner != null) throw Occupied()
+        return Any().also { owner = it }
+    }
+
+    @Synchronized fun accepts(token: Any) = owner === token && !closing
+
+    @Synchronized fun beginClose(token: Any): Boolean {
+        if (!accepts(token)) return false
+        closing = true
+        return true
+    }
+
+    fun finishClose(token: Any, release: Runnable): Boolean {
+        synchronized(this) {
+            if (owner !== token || !closing || destroying) return false
+            destroying = true
+        }
+        // 不在登记锁内执行 JNI，避免查询或重入等待 GL。
+        release.run()
+        synchronized(this) {
+            owner = null
+            closing = false
+            destroying = false
+        }
+        releases.value = Any()
+        return true
+    }
+}
+
+/** 只在 GL 线程操作。EGL 重建可恢复持续动作，不能重放一次性命令。 */
+internal class DragonBonesLoops {
+    private val layers = mutableMapOf<Int, FadeInAnimationCommand>()
+
+    fun played(command: FadeInAnimationCommand) {
+        if (command.loop == 0) layers[command.layer] = command else layers.remove(command.layer)
+    }
+
+    fun stopped(name: String) {
+        layers.values.removeAll { it.name == name }
+    }
+
+    fun snapshot() = layers.values.toList()
+}
+
 class DragonBonesView
 @JvmOverloads
 constructor(context: Context, attrs: AttributeSet? = null, zOrderOnTop: Boolean = true) :
-        GLSurfaceView(context, attrs) {
-
-    private val renderer: DragonBonesRenderer
-    var onSlotTapListener: ((String) -> Unit)? = null
-    var onRenderStart: (() -> Unit)? = null
-    var onRenderFrame: (() -> Unit)? = null
-    var onRenderEnd: (() -> Unit)? = null
+        GLSurfaceView(context, attrs), RememberObserver {
 
     companion object {
-        private var activeInstance: WeakReference<DragonBonesView>? = null
-
-        fun isInstanceActive(): Boolean {
-            return activeInstance?.get() != null
-        }
+        internal val ownership = DragonBonesOwnership()
+        fun isInstanceActive() = ownership.occupied()
     }
+
+    private class ModelData(val skeleton: ByteArray, val atlas: ByteArray, val texture: ByteArray)
+    private class Request(val onError: () -> Unit) {
+        val loops = DragonBonesLoops()
+        @Volatile var data: ModelData? = null
+        @Volatile var loaded = false
+        @Volatile var names = emptyList<String>()
+        var onComplete: (() -> Unit)? = null
+        var failureReported = false
+    }
+
+    private val main = Handler(Looper.getMainLooper())
+    private val owner: Any
+    @Volatile private var request = Request {}
+    private var detached = false
+    private var initialized = false
+    private var surfaceReady = false
+    @Volatile private var surfaceFailed = false
+    @Volatile private var worldScale = 0.5f
+    @Volatile private var translation = 0f to 0f
+    var onSlotTapListener: ((String) -> Unit)? = null
+    @Volatile var onRenderStart: (() -> Unit)? = null
+    @Volatile var onRenderFrame: (() -> Unit)? = null
+    @Volatile var onRenderEnd: (() -> Unit)? = null
 
     init {
-        if (isInstanceActive()) {
-            throw IllegalStateException(
-                    "Only one DragonBonesView instance can be active at a time."
-            )
-        }
-
-        JniBridge.init()
-
-        // 1. 设置EGL配置以支持Alpha通道，实现透明背景
         setEGLConfigChooser(8, 8, 8, 8, 16, 0)
         holder.setFormat(PixelFormat.TRANSLUCENT)
-
-        // 2. 设置OpenGL ES 2.0上下文
         setEGLContextClientVersion(2)
-
-        // 3. 创建并设置渲染器
-        renderer =
-                DragonBonesRenderer(
-                        onSurfaceCreated = { onRenderStart?.invoke() },
-                        onDrawFrame = { onRenderFrame?.invoke() },
-                        onSurfaceDestroyed = { onRenderEnd?.invoke() }
-                )
-        setRenderer(renderer)
-
-        // 4. 设置渲染模式为连续渲染，以驱动动画
-        renderMode = RENDERMODE_CONTINUOUSLY
-
-        // 5. 将视图的背景设置为透明，并置于顶层
         setBackgroundColor(0x00000000)
         setZOrderOnTop(zOrderOnTop)
-
-        activeInstance = WeakReference(this)
-
-        val gestureDetector =
-                GestureDetector(
-                        context,
-                        object : GestureDetector.SimpleOnGestureListener() {
-                            override fun onSingleTapUp(e: MotionEvent): Boolean {
-                                onSlotTapListener?.let { listener ->
-                                    queueEvent {
-                                        val slotName = JniBridge.containsPoint(e.x, e.y)
-                                        if (slotName != null) {
-                                            post { // run on UI thread
-                                                listener(slotName)
-                                            }
-                                        }
-                                    }
-                                }
-                                return true
-                            }
-                        }
-                )
-
-        setOnTouchListener { _, event ->
-            // Let the gesture detector handle the event.
-            // Return true if the event was consumed, false otherwise.
-            // This allows unconsumed events to be passed up to Compose's pointer input handlers.
-            val handled = gestureDetector.onTouchEvent(event)
-            if (event.actionMasked == MotionEvent.ACTION_UP && handled) {
-                performClick()
+        val gestures = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onSingleTapUp(e: MotionEvent): Boolean {
+                // MotionEvent 在返回后可能被回收，点击与回调都属于此时的模型。
+                val x = e.x
+                val y = e.y
+                val listener = onSlotTapListener ?: return true
+                queueForModel { model ->
+                    val name = JniBridge.containsPoint(x, y) ?: return@queueForModel
+                    main.post {
+                        if (isCurrent(model) && onSlotTapListener === listener) listener(name)
+                    }
+                }
+                return true
             }
+        })
+        setOnTouchListener { _, event ->
+            val handled = gestures.onTouchEvent(event)
+            if (event.actionMasked == MotionEvent.ACTION_UP && handled) performClick()
             handled
+        }
+
+        owner = ownership.register()
+        try {
+            setRenderer(DragonBonesRenderer())
+        } catch (error: Throwable) {
+            ownership.beginClose(owner)
+            ownership.finishClose(owner) {}
+            throw error
         }
     }
 
-    /** GL渲染器，负责调用JNI代码执行实际的OpenGL绘制 */
-    private class DragonBonesRenderer(
-            private val onSurfaceCreated: () -> Unit,
-            private val onDrawFrame: () -> Unit,
-            private val onSurfaceDestroyed: () -> Unit
-    ) : Renderer {
+    private fun isCurrent(model: Request) = ownership.accepts(owner) && model === request
+
+    private fun queueForModel(block: (Request) -> Unit) {
+        val model = request
+        if (!isCurrent(model) || !model.loaded) return
+        queueEvent { if (isCurrent(model) && model.loaded && surfaceReady) block(model) }
+    }
+
+    private fun failed(model: Request) {
+        model.loaded = false
+        model.names = emptyList()
+        main.post {
+            if (isCurrent(model) && !model.loaded && !model.failureReported) {
+                model.failureReported = true
+                model.onComplete = null
+                model.onError()
+            }
+        }
+    }
+
+    private fun transform() {
+        JniBridge.setWorldScale(worldScale)
+        val (x, y) = translation
+        JniBridge.setWorldTranslation(x, y)
+    }
+
+    private inner class DragonBonesRenderer : Renderer {
         override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
-            JniBridge.onSurfaceCreated()
-            onSurfaceCreated.invoke()
+            if (!ownership.accepts(owner)) return
+            surfaceReady = false
+            val model = request
+            try {
+                if (!initialized) {
+                    JniBridge.init()
+                    initialized = true
+                }
+                JniBridge.onSurfaceCreated()
+                surfaceReady = true
+                surfaceFailed = false
+                transform()
+                if (model.loaded && isCurrent(model)) {
+                    for (loop in model.loops.snapshot()) {
+                        JniBridge.fadeInAnimation(loop.name, loop.layer, loop.loop, loop.fadeInTime)
+                    }
+                }
+            } catch (_: IllegalStateException) {
+                surfaceFailed = true
+                failed(model)
+                return
+            }
+            if (ownership.accepts(owner)) onRenderStart?.invoke()
         }
 
         override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
-            JniBridge.onSurfaceChanged(width, height)
+            if (ownership.accepts(owner) && surfaceReady) JniBridge.onSurfaceChanged(width, height)
         }
 
         override fun onDrawFrame(gl: GL10?) {
+            val model = request
+            if (!isCurrent(model) || !surfaceReady) return
+            // queueEvent 可在 EGL 创建之前执行，只有本回调保证纹理上传时已有上下文。
+            model.data?.let { data ->
+                model.data = null
+                try {
+                    JniBridge.loadDragonBones(data.skeleton, data.atlas, data.texture)
+                    if (!isCurrent(model)) return
+                    transform()
+                    model.names = JniBridge.getAnimationNames()?.toList().orEmpty()
+                    model.loaded = true
+                    main.post {
+                        if (isCurrent(model) && model.loaded) {
+                            val complete = model.onComplete
+                            model.onComplete = null
+                            complete?.invoke()
+                        }
+                    }
+                } catch (_: IllegalStateException) {
+                    failed(model)
+                }
+            }
+            if (!model.loaded || !isCurrent(model)) {
+                GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+                return
+            }
             JniBridge.onDrawFrame()
-            onDrawFrame.invoke()
+            if (isCurrent(model)) onRenderFrame?.invoke()
         }
     }
 
-    private fun readBytesFromPath(path: String): ByteArray {
-        return try {
-            if (path.startsWith("/")) { // Absolute file path
-                File(path).readBytes()
-            } else { // Asset path
-                context.assets.open(path).readBytes()
-            }
-        } catch (e: IOException) {
-            throw IOException("Failed to read data from path: $path", e)
-        }
+    private fun readBytes(path: String): ByteArray =
+        if (path.startsWith("/")) File(path).readBytes() else context.assets.open(path).use { it.readBytes() }
+
+    private fun readModel(model: DragonBonesModel) =
+        ModelData(readBytes(model.skeletonPath), readBytes(model.textureJsonPath), readBytes(model.textureImagePath))
+
+    internal fun resetModel(onError: () -> Unit = {}) {
+        request = Request(onError)
     }
 
     fun loadModel(model: DragonBonesModel, onComplete: (() -> Unit)? = null) {
-        try {
-            Log.d(TAG, "loadModel: Reading data for ${model.skeletonPath}")
-            val skeletonData = readBytesFromPath(model.skeletonPath)
-            val textureJsonData = readBytesFromPath(model.textureJsonPath)
-            val textureImageData = readBytesFromPath(model.textureImagePath)
-            queueEvent {
-                Log.d(TAG, "loadModel: Queuing JNI call for ${model.skeletonPath}")
-                JniBridge.loadDragonBones(skeletonData, textureJsonData, textureImageData)
-                onComplete?.let { post(it) }
-            }
-        } catch (e: IOException) {
-            // Forward exception to be handled by the caller, e.g., in Compose
-            throw e
+        val current = Request(request.onError)
+        request = current
+        current.onComplete = onComplete
+        current.data = readModel(model)
+    }
+
+    internal suspend fun loadBoundModel(model: DragonBonesModel, onComplete: () -> Unit) {
+        val current = request
+        if (surfaceFailed) {
+            failed(current)
+            return
+        }
+        val data = try {
+            withContext(Dispatchers.IO) { readModel(model) }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            failed(current)
+            return
+        }
+        if (isCurrent(current)) {
+            current.onComplete = onComplete
+            current.data = data
         }
     }
 
     override fun onPause() {
-        queueEvent {
-            super.onPause()
-            JniBridge.onPause()
-        }
+        // 父类会等待 GL 线程确认。切勿把它排回 GL 队列。
+        if (ownership.accepts(owner)) queueEvent { if (ownership.accepts(owner) && initialized) JniBridge.onPause() }
+        super.onPause()
     }
 
     override fun onResume() {
-        queueEvent {
-            super.onResume()
-            JniBridge.onResume()
-        }
+        super.onResume()
+        if (ownership.accepts(owner)) queueEvent { if (ownership.accepts(owner) && initialized) JniBridge.onResume() }
     }
+
+    override fun onAttachedToWindow() {
+        detached = false
+        super.onAttachedToWindow()
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        detached = true
+        // 父类已停掉旧 GL 线程。临时脱离且未请求销毁时仍保留登记供重新挂载。
+        finishDestroy()
+    }
+
+    override fun onRemembered() = Unit
+    override fun onForgotten() = destroy()
+    override fun onAbandoned() = destroy()
 
     fun destroy() {
-        Log.d(TAG, "destroy() called on view $this")
-        queueEvent {
-            JniBridge.onDestroy()
-            onRenderEnd?.invoke()
-        }
-        if (activeInstance?.get() == this) {
-            activeInstance?.clear()
-        }
+        if (!ownership.beginClose(owner)) return
+        resetModel()
+        onSlotTapListener = null
+        if (detached) finishDestroy() else queueEvent { finishDestroy() }
     }
 
-    /**
-     * 异步获取当前模型所有可播放的动画名称列表。
-     *
-     * @param callback 回调函数，将在UI线程上接收一个包含所有动画名称的列表。
-     * ```
-     *                 如果模型未加载或没有动画，将返回一个空列表。
-     * ```
-     */
+    private fun finishDestroy() {
+        val released = ownership.finishClose(owner) {
+            if (initialized) JniBridge.onDestroy()
+        }
+        if (released) onRenderEnd?.invoke()
+    }
+
+    internal fun animationDuration(name: String): Float {
+        val model = request
+        if (!isCurrent(model) || !model.loaded || name !in model.names) return 0f
+        val seconds = JniBridge.getAnimationDuration(name)
+        return if (isCurrent(model) && model.loaded) seconds else 0f
+    }
+
+    internal fun animationNames(): List<String> {
+        val model = request
+        return if (isCurrent(model) && model.loaded) model.names else emptyList()
+    }
+
     fun getAnimationNames(callback: (List<String>) -> Unit) {
-        queueEvent {
-            val names = JniBridge.getAnimationNames()?.toList() ?: emptyList()
-            post { // 确保回调在UI线程上执行
-                callback(names)
-            }
-        }
+        val model = request
+        main.post { callback(if (isCurrent(model)) animationNames() else emptyList()) }
     }
 
-    /**
-     * 播放指定名称的动画。 如果动画名称不存在，将不会播放任何动画（并会在logcat中打印警告）。
-     *
-     * @param name 要播放的动画的名称。
-     */
     fun fadeInAnimation(name: String, layer: Int, loop: Int, fadeInTime: Float) {
-        Log.d(TAG, "JNI Call: Queueing fadeInAnimation for '$name' on layer $layer")
-        queueEvent { JniBridge.fadeInAnimation(name, layer, loop, fadeInTime) }
+        queueForModel { model ->
+            JniBridge.fadeInAnimation(name, layer, loop, fadeInTime)
+            if (name in model.names) model.loops.played(FadeInAnimationCommand(name, layer, loop, fadeInTime))
+        }
     }
 
     fun stopAnimation(name: String) {
-        Log.d(TAG, "JNI Call: Queueing stopAnimation for '$name'")
-        queueEvent { JniBridge.stopAnimation(name) }
+        queueForModel { model ->
+            JniBridge.stopAnimation(name)
+            model.loops.stopped(name)
+        }
     }
 
     fun setWorldScale(scale: Float) {
-        queueEvent { JniBridge.setWorldScale(scale) }
+        worldScale = scale
+        queueForModel { JniBridge.setWorldScale(scale) }
     }
 
     fun setWorldTranslation(x: Float, y: Float) {
-        queueEvent { JniBridge.setWorldTranslation(x, y) }
+        translation = x to y
+        queueForModel { JniBridge.setWorldTranslation(x, y) }
     }
 
     fun overrideBonePosition(boneName: String, x: Float, y: Float) {
-        queueEvent { JniBridge.overrideBonePosition(boneName, x, y) }
+        queueForModel { JniBridge.overrideBonePosition(boneName, x, y) }
     }
 
     fun resetBone(boneName: String) {
-        Log.d("DragonBonesView", "Queueing resetBone: $boneName")
-        queueEvent { JniBridge.resetBone(boneName) }
+        queueForModel { JniBridge.resetBone(boneName) }
     }
 }
 
@@ -260,98 +402,70 @@ fun DragonBonesViewCompose(
         onRenderFrame: () -> Unit = {},
         onRenderEnd: () -> Unit = {}
 ) {
-    var creationError by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
-
-    // The view instance is now stable and will not be recreated.
-    val viewInstance = remember {
+    val currentError by rememberUpdatedState(onError)
+    val currentStart by rememberUpdatedState(onRenderStart)
+    val currentFrame by rememberUpdatedState(onRenderFrame)
+    val currentEnd by rememberUpdatedState(onRenderEnd)
+    // 视图持有唯一实例，控制器和模型只借用它。创建被放弃时 RememberObserver 也会退登记。
+    var attempt by remember { mutableStateOf(Any()) }
+    val view = remember(attempt) {
         try {
             DragonBonesView(context, zOrderOnTop = zOrderOnTop).apply {
-                this.onRenderStart = onRenderStart
-                this.onRenderFrame = onRenderFrame
-                this.onRenderEnd = onRenderEnd
+                this.onRenderStart = { currentStart() }
+                this.onRenderFrame = { currentFrame() }
+                this.onRenderEnd = { currentEnd() }
             }
-        } catch (e: IllegalStateException) {
-            creationError = e.message ?: "Failed to create DragonBonesView"
+        } catch (_: DragonBonesOwnership.Occupied) {
             null
         }
     }
-
-    if (viewInstance != null) {
-        // This effect now triggers whenever the model object changes.
-        // It loads the new model data into the existing, stable view.
-        LaunchedEffect(viewInstance, model) {
-            if (model != null) {
-                Log.d(TAG, "LaunchedEffect for model change. New model: ${model.skeletonPath}")
-                try {
-                    // CRITICAL: Immediately clear animation names to prevent effects
-                    // from using stale data on the new model.
-                    controller.setAnimationNames(emptyList())
-                    // IMPORTANT: Clear any pending animation commands from the previous model.
-                    controller.clearAnimationQueue()
-
-                    // Load the model and then fetch the animation names for the new model.
-                    // This guarantees a sequential, race-free state update.
-                    // CRUCIALLY, we use the controller's stable scope, which is not
-                    // cancelled when this LaunchedEffect is restarted.
-                    viewInstance.loadModel(model) {
-                        Log.d(
-                                TAG,
-                                "loadModel onComplete: Fetching animations for ${model.skeletonPath}"
-                        )
-                        controller.coroutineScope.launch { controller.fetchAnimationNames() }
-                    }
-                } catch (e: Exception) {
-                    Log.e(TAG, "Error in model change effect", e)
-                    onError("Failed to load model: ${e.message}")
-                }
-            }
+    if (view == null) {
+        LaunchedEffect(attempt) {
+            val registry = DragonBonesView.ownership
+            if (registry.competing()) currentError("Only one DragonBonesView instance can be active at a time.")
+            registry.awaitAvailable()
+            attempt = Any()
         }
-
-        // Update render callbacks when they change
-        LaunchedEffect(onRenderStart, onRenderFrame, onRenderEnd) {
-            viewInstance.onRenderStart = onRenderStart
-            viewInstance.onRenderFrame = onRenderFrame
-            viewInstance.onRenderEnd = onRenderEnd
-        }
-
-        // This effect runs only once to associate the view with the controller.
-        LaunchedEffect(viewInstance) { controller.setView(viewInstance) }
-
-        // This robust, single-instance effect handles the command queue processing.
-        // It's decoupled from recomposition and safe from race conditions.
-        LaunchedEffect(viewInstance, controller) {
-            while (true) {
-                controller.consumeNextAnimationCommand()?.let { command ->
-                    when (command) {
-                        is FadeInAnimationCommand -> {
-                            viewInstance.fadeInAnimation(
-                                    name = command.name,
-                                    layer = command.layer,
-                                    loop = command.loop,
-                                    fadeInTime = command.fadeInTime
-                            )
-                        }
-                        is StopAnimationCommand -> {
-                            viewInstance.stopAnimation(command.name)
-                        }
-                    }
-                }
-                kotlinx.coroutines.delay(16) // Check for new commands roughly every frame
-            }
-        }
-
-        LaunchedEffect(controller.scale) { viewInstance.setWorldScale(controller.scale) }
-
-        LaunchedEffect(controller.translationX, controller.translationY) {
-            viewInstance.setWorldTranslation(controller.translationX, controller.translationY)
-        }
-
-        // The view is disposed only when the composable leaves the screen entirely.
-        DisposableEffect(viewInstance) { onDispose { controller.destroyView() } }
-
-        AndroidView(factory = { viewInstance }, modifier = modifier)
-    } else if (creationError != null) {
-        LaunchedEffect(creationError) { onError(creationError!!) }
+        return
     }
+
+    DisposableEffect(view, controller, model) {
+        val detach = controller.bind(view)
+        view.resetModel {
+            controller.setAnimationNames(emptyList())
+            currentError("Failed to load DragonBones model")
+        }
+        onDispose {
+            view.resetModel()
+            detach()
+        }
+    }
+
+    LaunchedEffect(view, controller, model) {
+        if (model != null) {
+            view.loadBoundModel(model) { controller.setAnimationNames(view.animationNames()) }
+        }
+    }
+
+    LaunchedEffect(view, controller, model) {
+        while (true) {
+            if (controller.animationNames.isNotEmpty()) {
+                when (val command = controller.consumeNextAnimationCommand()) {
+                    is FadeInAnimationCommand -> view.fadeInAnimation(
+                        command.name, command.layer, command.loop, command.fadeInTime
+                    )
+                    is StopAnimationCommand -> view.stopAnimation(command.name)
+                    null -> Unit
+                }
+            }
+            kotlinx.coroutines.delay(16)
+        }
+    }
+
+    LaunchedEffect(view, controller, model, controller.scale) { view.setWorldScale(controller.scale) }
+    LaunchedEffect(view, controller, model, controller.translationX, controller.translationY) {
+        view.setWorldTranslation(controller.translationX, controller.translationY)
+    }
+    AndroidView(factory = { view }, modifier = modifier)
 }
