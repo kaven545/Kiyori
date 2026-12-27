@@ -7,6 +7,7 @@ import android.os.Looper
 import com.ai.assistance.operit.data.db.AppDatabase
 import com.ai.assistance.operit.data.db.ObjectBoxManager
 import com.kiyori.data.backup.DataMaintenanceCoordinator
+import com.kiyori.data.backup.RestoreCommitProtocol
 import com.kiyori.data.backup.RestoreJournalEntry
 import com.kiyori.data.backup.RestoreRollbackIncompleteException
 import com.kiyori.data.backup.RestoreTransactionJournal
@@ -635,7 +636,7 @@ object RawSnapshotBackupManager {
                         throw incomplete
                     } catch (failure: Exception) {
                         AppLogger.e(TAG, "Raw snapshot replace failed; rolling back ${rollbackEntries.size} entries", failure)
-                        val rollbackComplete = rollbackRecordedChanges(rollbackEntries, failure)
+                        val rollbackComplete = rollbackRecordedChanges(rollbackEntries, rollbackDir, failure)
                         if (rollbackComplete) {
                             try {
                                 persistJournal(RestoreTransactionJournal.PHASE_COMMITTED)
@@ -1042,7 +1043,7 @@ object RawSnapshotBackupManager {
         if (!payloadDatabasesDir.isDirectory || !liveDatabasesDir.isDirectory) return
         val payloadFiles = payloadDatabasesDir.listFiles()?.filter { it.isFile }.orEmpty()
         val payloadNames = payloadFiles.map { it.name }.toSet()
-        val sidecarsToDelete = mutableListOf<File>()
+        val sidecarsToDelete = mutableListOf<RestoreJournalEntry>()
         for (payloadFile in payloadFiles) {
             val name = payloadFile.name
             if (name.endsWith("-wal") || name.endsWith("-shm") || name.endsWith("-journal")) continue
@@ -1068,7 +1069,7 @@ object RawSnapshotBackupManager {
                                 backupVerified = true
                             )
                         )
-                        sidecarsToDelete.add(liveSidecar)
+                        sidecarsToDelete.add(rollbackEntries.last())
                     }
                 }
             }
@@ -1076,10 +1077,9 @@ object RawSnapshotBackupManager {
         if (sidecarsToDelete.isNotEmpty()) {
             // Write-ahead: persist all planned sidecar deletions AFTER fsyncing backups and BEFORE deleting live files.
             persistBeforeMutation()
-            for (liveSidecar in sidecarsToDelete) {
-                if (liveSidecar.exists() && !liveSidecar.delete()) {
-                    throw IOException("Failed to remove stale database sidecar: ${liveSidecar.absolutePath}")
-                }
+            for (entry in sidecarsToDelete) {
+                RestoreCommitProtocol.requireOriginal(entry)
+                Files.delete(File(entry.targetPath).toPath())
             }
         }
     }
@@ -1125,6 +1125,7 @@ object RawSnapshotBackupManager {
 
         // Phase A (write-ahead): durably copy & fsync EVERY pre-existing live target into rollbackDir
         // and persist the updated recovery journal BEFORE overwriting ANY live file in this directory.
+        val firstEntry = rollbackEntries.size
         for ((_, target) in plannedFiles) {
             if (target.isFile) {
                 val sha = RestoreTransactionRecovery.sha256Hex(target)
@@ -1162,46 +1163,28 @@ object RawSnapshotBackupManager {
         for (dir in plannedDirs) {
             dir.mkdirs()
         }
-        for ((source, target) in plannedFiles) {
+        for ((offset, pair) in plannedFiles.withIndex()) {
+            val (source, target) = pair
             target.parentFile?.mkdirs()
-            RestoreTransactionRecovery.copyWithSync(source, target)
+            val index = firstEntry + offset
+            rollbackEntries[index] = RestoreCommitProtocol.placeSnapshotFile(rollbackEntries[index], source)
+        }
+        // A crash before this directory checkpoint leaves any unconfirmed placements locked.
+        if (plannedFiles.isNotEmpty()) {
+            persistBeforeMutation()
         }
     }
 
     private fun rollbackRecordedChanges(
         rollbackEntries: List<RestoreJournalEntry>,
+        rollbackDir: File,
         cause: Exception
-    ): Boolean {
-        var allSucceeded = true
-        for (entry in rollbackEntries.asReversed()) {
-            val target = File(entry.targetPath)
-            val backupCopy = entry.backupPath?.let { File(it) }
-            runCatching {
-                if (entry.existedBefore) {
-                    if (backupCopy != null && backupCopy.isFile) {
-                        target.parentFile?.mkdirs()
-                        RestoreTransactionRecovery.copyWithSync(backupCopy, target)
-                        if (entry.originalSha256 != null &&
-                            RestoreTransactionRecovery.sha256Hex(target) != entry.originalSha256
-                        ) {
-                            throw java.io.IOException("Rollback hash verification failed for ${target.absolutePath}")
-                        }
-                    } else if (!(target.isFile && entry.originalSha256 != null &&
-                            RestoreTransactionRecovery.sha256Hex(target) == entry.originalSha256)
-                    ) {
-                        throw java.io.IOException("Missing rollback backup for ${target.absolutePath}")
-                    }
-                } else if (target.isFile) {
-                    if (!target.delete()) {
-                        throw java.io.IOException("Failed to delete newly created file during rollback: ${target.absolutePath}")
-                    }
-                }
-            }.onFailure { restoreErr ->
-                allSucceeded = false
-                cause.addSuppressed(restoreErr)
-            }
-        }
-        return allSucceeded
+    ): Boolean = try {
+        RestoreCommitProtocol.rollback(rollbackEntries, rollbackDir)
+        true
+    } catch (restoreErr: Exception) {
+        cause.addSuppressed(restoreErr)
+        false
     }
 
     private fun ZipInputStream.readBytesSafely(maxBytes: Int): ByteArray {
