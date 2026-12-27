@@ -10,37 +10,42 @@ class RelocateMarkingTargetUseCase {
 
     /** Returns only a unique best match, leaving ambiguous targets for user confirmation. */
     fun locate(anchor: TextProcessAnchor, candidates: List<Candidate>): Target? {
-        val matches = candidates.flatMap { candidate ->
-            occurrences(candidate.content, anchor.selectedText).map { position ->
-                Match(Target(candidate.chapterIndex, position), score(candidate, position, anchor))
+        val text = anchor.selectedText
+        if (text.isBlank()) return null
+        val before = anchor.contextBefore.takeUnless { it.isBlank() }
+        val after = anchor.contextAfter.takeUnless { it.isBlank() }
+        var best: Target? = null
+        var bestScore = -1
+        var tied = false
+        for ((chapterIndex, content) in candidates) {
+            var position = content.indexOf(text)
+            while (position >= 0) {
+                val end = position + text.length
+                if (content.isBoundary(position) && content.isBoundary(end)) {
+                    var score = 0
+                    if (before != null && content.regionMatches(position - before.length, before, 0, before.length)) {
+                        score += 4
+                    }
+                    if (after != null && content.regionMatches(end, after, 0, after.length)) {
+                        score += 4
+                    }
+                    when {
+                        score > bestScore -> {
+                            best = Target(chapterIndex, position)
+                            bestScore = score
+                            tied = false
+                        }
+                        score == bestScore -> tied = true
+                    }
+                }
+                // Overlapping hits count independently. Advance just past the first code point.
+                val next = position + 1
+                position = content.indexOf(text, if (content.isBoundary(next)) next else next + 1)
             }
         }
-        val best = matches.maxByOrNull { it.score } ?: return null
-        return best.target.takeIf { target -> matches.count { it.score == best.score } == 1 }
+        return if (tied) null else best
     }
 
-    private fun occurrences(content: String, text: String): List<Int> {
-        if (text.isBlank()) return emptyList()
-        val result = mutableListOf<Int>()
-        var position = content.indexOf(text)
-        while (position >= 0) {
-            result += position
-            position = content.indexOf(text, position + text.length)
-        }
-        return result
-    }
-
-    private fun score(candidate: Candidate, position: Int, anchor: TextProcessAnchor): Int {
-        val end = position + anchor.selectedText.length
-        var score = 0
-        if (anchor.contextBefore.isNotBlank() &&
-            candidate.content.substring(0, position).endsWith(anchor.contextBefore)
-        ) score += 4
-        if (anchor.contextAfter.isNotBlank() &&
-            candidate.content.substring(end).startsWith(anchor.contextAfter)
-        ) score += 4
-        return score
-    }
-
-    private data class Match(val target: Target, val score: Int)
+    private fun String.isBoundary(index: Int): Boolean =
+        index == 0 || index == length || !this[index - 1].isHighSurrogate() || !this[index].isLowSurrogate()
 }
