@@ -15,6 +15,11 @@ internal object AntigravityCoordinator {
         val kind: LeaseKind,
     )
 
+    sealed interface TurnAdmission {
+        class Granted(val lease: ActiveLease, val identity: AntigravityIdentityState) : TurnAdmission
+        class Rejected(val code: String) : TurnAdmission
+    }
+
     private val lock = Any()
     private var current: ActiveLease? = null
     private var quota: ActiveLease? = null
@@ -26,6 +31,34 @@ internal object AntigravityCoordinator {
         }
         if (current != null || (quota != null && kind != LeaseKind.TURN_SESSION)) return@synchronized null
         ActiveLease(id = id, kind = kind).also { current = it }
+    }
+
+    // 文件读取不持有协调器的监视器。账户操作和目录探测由回合租约排除，额度仍可并行。
+    fun acquireVerifiedTurn(
+        store: AntigravityIdentityStore,
+        id: String,
+        expectedRegistrationId: String,
+        expectedGrantEpoch: Long,
+    ): TurnAdmission {
+        val lease = tryAcquire(id, LeaseKind.TURN_SESSION)
+            ?: return TurnAdmission.Rejected("RUNTIME_BUSY")
+        var handedOff = false
+        try {
+            val identity = try {
+                store.read()
+            } catch (_: Exception) {
+                return TurnAdmission.Rejected("IDENTITY_UNAVAILABLE")
+            }
+            if (!identity.signedInVerified || identity.grantEpoch <= 0L) {
+                return TurnAdmission.Rejected("AUTH_REQUIRED")
+            }
+            if (identity.registrationId != expectedRegistrationId || identity.grantEpoch != expectedGrantEpoch) {
+                return TurnAdmission.Rejected("IDENTITY_EPOCH_MISMATCH")
+            }
+            return TurnAdmission.Granted(lease, identity).also { handedOff = true }
+        } finally {
+            if (!handedOff) release(lease)
+        }
     }
 
     fun release(lease: ActiveLease): Boolean = synchronized(lock) {

@@ -5,6 +5,15 @@ observed_on: 2026-12-11
 
 # 企业级产品全面审计
 
+## Antigravity 配套身份与回合准入（W040 · G344）
+
+同一身份文件的读取、首次初始化和变更在进程内串行。回合入口先持租约再核实注册和授权代际。
+测试源码使用临时目录与合成状态，覆盖标记删除失败及身份异常脱敏，保留原文件、标识生成方式和额度并行策略。
+
+V43-12 为 `verification_pending`。待执行
+`./gradlew.bat :antigravity-runtime:testDebugUnitTest --tests "*LeaseIdentityTest" --tests "*ProbeTest"`。
+同文件的退出监督和进程回收仍归 W045 的 G341、V43-08。异常时停用新准入，不重置原身份。
+
 ## 三轮整改统一交付（2026-12-11）
 
 用户授权将三轮审计相关改动全部提交并推送至 `origin/main`。本轮基线为

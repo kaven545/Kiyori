@@ -42,15 +42,16 @@ internal class Probe(
                 begin(Step.LOGIN, "退出 Google 账号")
                 cli.logout()
                 if (cli.signedIn()) throw ProbeFailure("官方程序仍报告已登录")
-                if (marker.exists() && !marker.delete()) throw ProbeFailure("未能清理验证标记")
+                // 标记只用于冷启动提示。清理失败不能让已经退出的旧授权仍可用于会话。
                 identityStore?.recordSignedOut()
+                if (marker.exists() && !marker.delete()) throw ProbeFailure("未能清理验证标记")
                 record(Result.ACTION, "已退出登录")
                 return
             }
             if (!cli.signedIn()) {
+                identityStore?.recordSignedOut()
                 val previous = marker.exists()
                 if (previous && !marker.delete()) throw ProbeFailure("无法更新上次验证标记")
-                identityStore?.recordSignedOut()
                 if (login == null) {
                     record(Result.ACTION, "请使用系统浏览器授权")
                     if (previous) {
