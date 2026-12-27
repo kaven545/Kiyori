@@ -9,6 +9,7 @@ import com.ai.assistance.operit.data.model.ActivePrompt
 import com.ai.assistance.operit.data.model.CharacterCard
 import com.ai.assistance.operit.data.model.CharacterCardChatModelBindingMode
 import com.ai.assistance.operit.data.model.CharacterCardMemoryProfileBindingMode
+import com.ai.assistance.operit.data.model.CharacterGroupCard
 import com.ai.assistance.operit.data.model.ChatMessage
 import com.ai.assistance.operit.data.model.ChatMessageDisplayMode
 import com.ai.assistance.operit.data.model.ChatTurnOptions
@@ -156,6 +157,47 @@ internal fun freezeSendInput(
         attachments = input.attachments.toList(),
         consumeComposerDraftOnAccept = !autoContinuation && input.consumeComposerDraftOnAccept,
     )
+}
+
+internal sealed interface GroupPersonaAdmission {
+    sealed interface Accepted : GroupPersonaAdmission
+    data class Single(val activeCardId: String? = null) : Accepted
+    data class ReadyGroup(val group: CharacterGroupCard) : Accepted
+    enum class Rejected : GroupPersonaAdmission { Unavailable, Empty }
+}
+
+/** 群意图只读取一次。已选群不可用时必须拒绝，不能交给单卡入口解析成默认角色。 */
+internal suspend fun resolveGroupPersonaAdmission(
+    eligible: Boolean,
+    promptFunctionType: PromptFunctionType,
+    roleCardIdOverride: String?,
+    activePrompt: suspend () -> ActivePrompt,
+    groupById: suspend (String) -> CharacterGroupCard?,
+): GroupPersonaAdmission {
+    if (!eligible || promptFunctionType != PromptFunctionType.CHAT || !roleCardIdOverride.isNullOrBlank()) {
+        return GroupPersonaAdmission.Single()
+    }
+    return try {
+        when (val prompt = activePrompt()) {
+            is ActivePrompt.CharacterCard -> GroupPersonaAdmission.Single(prompt.id)
+            is ActivePrompt.CharacterGroup -> {
+                val group = prompt.id.takeIf { it.isNotBlank() }?.let { groupById(it) }
+                when {
+                    group == null || group.id != prompt.id -> GroupPersonaAdmission.Rejected.Unavailable
+                    group.members.isEmpty() -> GroupPersonaAdmission.Rejected.Empty
+                    group.members.any { it.characterCardId.isBlank() } -> GroupPersonaAdmission.Rejected.Unavailable
+                    else -> GroupPersonaAdmission.ReadyGroup(
+                        group.copy(members = group.members.sortedBy { it.orderIndex })
+                    )
+                }
+            }
+        }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        currentCoroutineContext().ensureActive()
+        GroupPersonaAdmission.Rejected.Unavailable
+    }
 }
 
 /** 当作用域在调度前已取消，launch 块和它的 catch 都不会运行。正常返回可能已移交给群聊或压缩。 */
@@ -638,15 +680,17 @@ class MessageCoordinationDelegate(
     private suspend fun resolveRoleCardId(
         chatId: String?,
         roleCardId: String?,
-        preferActiveRoleCard: Boolean = false
+        preferActiveRoleCard: Boolean = false,
+        activeCardId: String? = null,
     ): String {
         if (roleCardId != null) {
             return roleCardId
         }
         if (preferActiveRoleCard) {
-            return activePromptManager.resolveActiveCardIdForSend()
+            return activeCardId ?: activePromptManager.resolveActiveCardIdForSend()
         }
         return resolveBoundRoleCardId(chatId)
+            ?: activeCardId
             ?: activePromptManager.resolveActiveCardIdForSend()
     }
 
@@ -1137,6 +1181,33 @@ class MessageCoordinationDelegate(
             )
             return
         }
+        // 群组意图必须在引擎路由、修复历史及消费草稿之前确认。旧的定向入口仍按原规则发送。
+        val admission = resolveGroupPersonaAdmission(
+            eligible = turnOptions.persistTurn && enableGroupOrchestration &&
+                !isContinuation && !isAutoContinuation && !skipSummaryCheck &&
+                proxySenderNameOverride.isNullOrBlank() &&
+                (frozenComposerSubmission != null ||
+                    (messageTextOverride.isNullOrBlank() && effectiveChatIdOverride.isNullOrBlank())),
+            promptFunctionType = promptFunctionType,
+            roleCardIdOverride = roleCardIdOverride,
+            activePrompt = activePromptManager::getActivePrompt,
+            groupById = characterGroupCardManager::getCharacterGroupCard,
+        )
+        currentCoroutineContext().ensureActive()
+        val persona: GroupPersonaAdmission.Accepted = when (admission) {
+            is GroupPersonaAdmission.Accepted -> admission
+            is GroupPersonaAdmission.Rejected -> {
+                val reason = context.getString(
+                    when (admission) {
+                        GroupPersonaAdmission.Rejected.Empty -> R.string.group_member_empty_hint
+                        GroupPersonaAdmission.Rejected.Unavailable -> R.string.no_available_character_groups_dropdown
+                    }
+                )
+                submissionDeferred?.complete(ChatTurnSubmissionResult.Rejected(chatId, reason))
+                uiStateDelegate.showErrorMessage(reason)
+                return
+            }
+        }
         val localChoice = try {
             withContext(Dispatchers.IO) {
                 com.kiyori.integration.ai.engines.EngineAssembly.getInstance(context).localLinkStore.choice(chatId)
@@ -1185,7 +1256,8 @@ class MessageCoordinationDelegate(
                 val originAllowed = input.entryOrigin == com.kiyori.capability.engines.EntryOrigin.FOREGROUND_COMPOSER ||
                     input.entryOrigin == com.kiyori.capability.engines.EntryOrigin.QUEUED_USER_CONFIRMED
                 check(input.replyToMessage == null) { "ENGINE_REPLY_UNSUPPORTED" }
-                check(!isBackgroundSend && !isGroupChatSession(chatId) && !isGroupOrchestrationTurn &&
+                check(!isBackgroundSend && persona !is GroupPersonaAdmission.ReadyGroup &&
+                    !isGroupChatSession(chatId) && !isGroupOrchestrationTurn &&
                     !isAutoContinuation && !isContinuation && turnOptions.persistTurn &&
                     originAllowed &&
                     (input.text.isNotBlank() || input.attachments.isNotEmpty()))
@@ -1279,31 +1351,14 @@ class MessageCoordinationDelegate(
         if (!isAutoContinuation) {
             cancelPendingAutoContinuation(chatId, restoreIdleIfPendingState = false)
         }
-        if (
-            turnOptions.persistTurn &&
-            enableGroupOrchestration &&
-            shouldRunGroupOrchestration(
-                promptFunctionType = promptFunctionType,
-                isContinuation = isContinuation,
-                isAutoContinuation = isAutoContinuation,
-                skipSummaryCheck = skipSummaryCheck,
-                roleCardIdOverride = roleCardIdOverride,
-                proxySenderNameOverride = proxySenderNameOverride,
-                messageTextOverride = if (frozenComposerSubmission != null) null else messageTextOverride,
-                chatIdOverride = if (frozenComposerSubmission != null) null else effectiveChatIdOverride
-            )
-        ) {
-            // GROUP-01 / GROUP-03：在任何写操作之前冻结群组、正文、附件与回复快照并校验群组与非空输入。
-            val targetGroup = resolveTargetGroupForChat(chatId)
-            val orderedMembers = targetGroup?.members
-                ?.sortedBy { it.orderIndex }
-                ?.filter { it.characterCardId.isNotBlank() }
-                .orEmpty()
-            val frozenGroupText = effectiveMessageTextOverride.trim()
-            val frozenGroupAttachments = frozenAttachmentsSnapshot
-            val frozenGroupReply = replyForSend
-
-            if (targetGroup != null && orderedMembers.isNotEmpty()) {
+        val activeCardId = when (persona) {
+            is GroupPersonaAdmission.Single -> persona.activeCardId
+            is GroupPersonaAdmission.ReadyGroup -> {
+                val targetGroup = persona.group
+                val orderedMembers = targetGroup.members
+                val frozenGroupText = effectiveMessageTextOverride.trim()
+                val frozenGroupAttachments = frozenAttachmentsSnapshot
+                val frozenGroupReply = replyForSend
                 if (frozenGroupText.isBlank() && frozenGroupAttachments.isEmpty()) {
                     AppLogger.d(TAG, "群组编排拒绝：输入为空且无附件, chatId=$chatId")
                     submissionDeferred?.complete(
@@ -1393,7 +1448,8 @@ class MessageCoordinationDelegate(
             resolveRoleCardId(
                 chatId = chatId,
                 roleCardId = roleCardIdOverride,
-                preferActiveRoleCard = preferActiveRoleCard
+                preferActiveRoleCard = preferActiveRoleCard,
+                activeCardId = activeCardId,
             )
         val resolvedOverrides = try {
             if (promptFunctionType == PromptFunctionType.CHAT) {
@@ -1632,27 +1688,6 @@ class MessageCoordinationDelegate(
         }
 
         dispatchMessage()
-    }
-
-    private suspend fun shouldRunGroupOrchestration(
-        promptFunctionType: PromptFunctionType,
-        isContinuation: Boolean,
-        isAutoContinuation: Boolean,
-        skipSummaryCheck: Boolean,
-        roleCardIdOverride: String?,
-        proxySenderNameOverride: String?,
-        messageTextOverride: String?,
-        chatIdOverride: String?
-    ): Boolean {
-        if (promptFunctionType != PromptFunctionType.CHAT) return false
-        if (isContinuation || isAutoContinuation || skipSummaryCheck) return false
-        if (!roleCardIdOverride.isNullOrBlank()) return false
-        if (!proxySenderNameOverride.isNullOrBlank()) return false
-        if (!messageTextOverride.isNullOrBlank()) return false
-        if (!chatIdOverride.isNullOrBlank()) return false
-        val activePrompt = activePromptManager.getActivePrompt()
-        if (activePrompt !is ActivePrompt.CharacterGroup) return false
-        return true
     }
 
     private data class FrozenGroupOrchestrationInput(
@@ -2074,28 +2109,6 @@ class MessageCoordinationDelegate(
             members = group.members,
             memberCardsById = memberCardsById
         )
-    }
-
-    private suspend fun resolveTargetGroupForChat(chatId: String): com.ai.assistance.operit.data.model.CharacterGroupCard? {
-        val activePrompt = activePromptManager.getActivePrompt()
-        val activeGroupId = (activePrompt as? ActivePrompt.CharacterGroup)
-            ?.id
-            ?.takeIf { it.isNotBlank() }
-        if (!activeGroupId.isNullOrBlank()) {
-            return characterGroupCardManager.getCharacterGroupCard(activeGroupId)
-        }
-
-        val boundGroupId = chatHistoryDelegate.chatHistories.value
-            .firstOrNull { it.id == chatId }
-            ?.characterGroupId
-            ?.takeIf { it.isNotBlank() }
-        if (!boundGroupId.isNullOrBlank()) {
-            AppLogger.d(
-                TAG,
-                "发送判定按当前选择执行，忽略会话绑定群组: chatId=$chatId, boundGroupId=$boundGroupId"
-            )
-        }
-        return null
     }
 
     private fun extractEffectiveSpeechContent(content: String): String {
